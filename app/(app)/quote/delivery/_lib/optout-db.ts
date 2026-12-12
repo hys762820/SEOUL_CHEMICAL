@@ -76,3 +76,21 @@ export async function optoutConfirm(code: string): Promise<boolean> {
   }
   return true;
 }
+
+export type OptoutRow = { code: string; apt: string | null; tail: string; outAt: number };
+
+/** 운영 관리 '문자 수신거부': 거부한 번호 (최근 순). 번호는 끝 4자리만 내보낸다 */
+export async function optoutList(): Promise<OptoutRow[]> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db.from("quote_delivery_optouts").select("phone, code, apt, out_at").not("out_at", "is", null).order("out_at", { ascending: false });
+  if (error) throw new Error(`수신거부 읽기: ${error.message}`);
+  return ((data ?? []) as Pick<Row, "phone" | "code" | "apt" | "out_at">[]).map((r) => ({ code: r.code, apt: r.apt, tail: r.phone.slice(-4), outAt: Date.parse(r.out_at!) }));
+}
+
+/** [다시 받기]: 거부를 푼다. 다음 안내 문자부터 다시 간다 (링크 코드는 그대로) */
+export async function optoutUndo(code: string): Promise<void> {
+  if (!OPTOUT_CODE_RE.test(code)) throw new Error("잘못된 항목입니다");
+  const db = createSupabaseAdminClient();
+  const { error } = await db.from("quote_delivery_optouts").update({ out_at: null }).eq("code", code);
+  if (error) throw new Error(`수신거부 풀기: ${error.message}`);
+}

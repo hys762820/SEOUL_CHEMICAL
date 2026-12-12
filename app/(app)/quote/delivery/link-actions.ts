@@ -9,11 +9,12 @@ import { photosOf } from "./_lib/photo-db";
 import { modeMismatch, type DeliveryMode } from "./_lib/sample-mode";
 import { finishAllByOffice, handle, kstDate, sendDayBefore } from "./_lib/driver-core";
 import { ackPlaceAlert } from "./_lib/place-check-db";
+import { optoutList, optoutUndo, type OptoutRow } from "./_lib/optout-db";
 import { dispatchStatusRows, STATUS_HEADER, STATUS_NUMBER_COLS, STATUS_TIME_COLS, STATUS_TIME_OPTIONS } from "./_lib/dispatch-status";
 import { readOrderLines } from "./_lib/history-db";
 import type { OrderLine } from "./_lib/history";
 import { readDrivers } from "./_lib/store-db";
-import { cancelRoutes, company, createLink, attentionDates, historyState, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setKeepMonths, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
+import { cancelRoutes, company, createLink, attentionDates, historyState, linksWithQuotes, loadLink, officeState, lateMsgSetting, runOnLink, sendLink, setKeepMonths, setLateMsgMin, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
 import { driverLinkBase, driverPath, linkMessage, TOKEN_RE, type HistoryRoute, type NewLinkInput, type OfficeState } from "./_lib/driver-view";
 
 type Done = { ok: true } | { ok: false; error: string };
@@ -309,6 +310,47 @@ export async function sendDayBeforeMessages(token: string): Promise<Done> {
   try {
     const r = await runOnLink(token, (l, ctx) => sendDayBefore(l.route, ctx));
     return r.ok ? { ok: true } : { ok: false, error: r.error };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 운영 관리 '문자 수신거부' 목록 */
+export async function loadOptouts(): Promise<{ ok: true; rows: OptoutRow[] } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, rows: await optoutList() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 운영 관리 '지연 안내 기준' (분) */
+export async function loadLateMsgMin(): Promise<{ ok: true; min: number } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, min: await lateMsgSetting() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function saveLateMsgMin(min: number): Promise<Done> {
+  const user = await requireAllowedUser();
+  try {
+    await setLateMsgMin(Number(min), user.email ?? "");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 운영 관리 [다시 받기]: 수신거부를 푼다 */
+export async function undoOptout(code: string): Promise<Done> {
+  await requireAllowedUser();
+  try {
+    await optoutUndo(String(code));
+    return { ok: true };
   } catch (e) {
     return fail(e);
   }

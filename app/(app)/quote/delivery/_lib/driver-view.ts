@@ -272,6 +272,8 @@ export type OfficeLinkView = {
   plannedStart: number;
   departedAt: number | null;
   returnAt: number;
+  /** 마지막 곳 하차 끝 (마지막 운행이면 퇴근 시각) */
+  endAt: number;
   allDone: boolean;
   expiresAt: number;
   stopKey: string;
@@ -301,6 +303,7 @@ export function officeView(
     plannedStart: r.plannedStart,
     departedAt: r.departedAt,
     returnAt: c.returnAt,
+    endAt: c.endAt,
     allDone: c.allDone,
     expiresAt: meta.expiresAt,
     stopKey: meta.stopKey,
@@ -354,7 +357,7 @@ export type OfficeState = {
   today: string;
 };
 
-export const MSG_KIND_LABEL: Record<MsgKind | "link", string> = { link: "기사 링크", dayBefore: "전날", depart: "출발", soon: "30분 전", done: "완료" };
+export const MSG_KIND_LABEL: Record<MsgKind | "link", string> = { link: "기사 링크", dayBefore: "전날", depart: "출발", soon: "다음 차례", done: "완료", late: "지연" };
 
 /** 카톡용 링크 문구. 배송일이 오늘이면 "오늘", 내일이면 "내일", 그 밖에는 "12/5(금)" */
 export function linkMessage(opts: { company: string; driver: string; url: string; deliveryDate: string; today: string }): string {

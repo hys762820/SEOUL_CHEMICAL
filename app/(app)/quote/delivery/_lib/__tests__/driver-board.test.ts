@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardLine, whereText } from "../driver-board";
+import { boardLine, messageState, messageTo, whereText } from "../driver-board";
 import { finishAllByOffice, handle, newEffects, type Ctx, type LinkRoute, type LinkStop } from "../driver-core";
 import { finishedRoute, officeView } from "../driver-view";
 
@@ -100,6 +100,8 @@ describe("상황판 한 줄", () => {
     expect(b.dots.map((d) => d.kind)).toEqual(["done", "failed", "done"]);
     expect(b.status.text).toBe("못 내림");
     expect(whereText(view(r, at(10)), at(10))).toBe("완료");
+    // 그날 마지막 운행이면 창고로 안 가고 퇴근: 마지막 곳 끝나면 바로 완료
+    expect(boardLine(view(r, at(9, 10)), at(9, 10), true).where).toBe("완료");
   });
 
   it("늦음 N분", () => {
@@ -166,5 +168,21 @@ describe("배송 완료 기록", () => {
     expect(h.stops[1].note).toBe("받는 사람 없음");
     expect(h.stops[2].note).toBe("일정 변경 (사무실)");
     expect(JSON.stringify(h)).not.toContain("가상시");
+  });
+});
+
+describe("고객 문자 탭: 상태와 받는 곳", () => {
+  it("보냄 · 모의 · 못 보냄 · 수신거부 · 번호 없음", () => {
+    expect(messageState({ channel: "sms", ok: true, result: "보냄" })).toBe("sent");
+    expect(messageState({ channel: "mock", ok: true, result: "모의 발송" })).toBe("mock");
+    expect(messageState({ channel: "sms", ok: false, result: "발신번호 미등록" })).toBe("fail");
+    expect(messageState({ channel: "mock", ok: false, result: "수신거부한 번호라 안 보냄" })).toBe("optout");
+    expect(messageState({ channel: "mock", ok: false, result: "받는 번호 없음" })).toBe("nonum");
+    expect(messageState({ channel: "mock", ok: true, result: "받는 번호 없음 · 모의 발송" })).toBe("nonum");
+  });
+  it("받는 곳 글에서 배송지와 끝자리", () => {
+    expect(messageTo("A-1단지 담당자 010-****-0001")).toEqual({ apt: "A-1단지", tail: "0001" });
+    expect(messageTo("A-2단지 담당자 (번호 없음)")).toEqual({ apt: "A-2단지", tail: null });
+    expect(messageTo(" 담당자 010-****-0002")).toEqual({ apt: "(배송지)", tail: "0002" });
   });
 });
