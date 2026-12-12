@@ -7,16 +7,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { loadDriverList, removeDriver, saveDriver } from "../actions";
 import { driverWarnings, EMPLOYMENT_LABEL, formatPhone, VEHICLE_TYPES } from "../_lib/drivers";
-import { AREA_GROUPS, tonLabel, type Driver } from "../_lib/fleet";
+import { tonLabel, type Driver } from "../_lib/fleet";
 import { DateField } from "./date-field";
+import { PlaceSettingRow } from "./place-setting";
 import { badge, btn, input, sectionTitle } from "./ui";
 
 type Row = Driver & { dirty?: boolean; isNew?: boolean };
-
-function areaOf(d: Driver): string {
-  const key = [...d.regions].sort().join(",");
-  return AREA_GROUPS.find((g) => [...g.regions].sort().join(",") === key)?.id ?? "all";
-}
 
 /** cm·kg 값 ↔ 화면의 m·톤 글자 */
 const toText = (v: number | undefined, div: number) => (v == null ? "" : String(Number((v / div).toFixed(2))));
@@ -59,7 +55,7 @@ export function DriverAdmin() {
   }
 
   async function remove(r: Row) {
-    if (!window.confirm(`${r.name} 기사를 지울까요?\n\n이미 확정한 회전은 기사 이름을 따로 갖고 있어 그대로 남습니다.`)) return;
+    if (!window.confirm(`${r.name} 기사를 지울까요?\n\n이미 확정한 운행은 기사 이름을 따로 갖고 있어 그대로 남습니다.`)) return;
     if (r.isNew) return setRows((list) => list?.filter((x) => x.id !== r.id) ?? null);
     setBusy(r.id);
     const res = await removeDriver(r.id);
@@ -77,7 +73,7 @@ export function DriverAdmin() {
   const missingPhone = rows?.filter((r) => !r.phone?.trim()).length ?? 0;
 
   return (
-    <section id="drivers" className="scroll-mt-20 rounded-xl border border-line bg-white px-5 py-4">
+    <section id="drivers" className="scroll-mt-20 rounded-card shadow-card border border-line bg-white px-5 py-4">
       <h2 className={sectionTitle}>
         기사 관리
         {rows && <span className={badge.info}>{rows.length}명</span>}
@@ -86,19 +82,16 @@ export function DriverAdmin() {
           + 기사 추가
         </button>
       </h2>
-      <p className="mb-3 text-[12.5px] text-muted">
-        한 번 등록하면 계속 씁니다. 배차 계획에서는 여기 있는 기사 중 <b>오늘 나올 사람만</b> 고릅니다. <b>휴대폰</b>은 회전 안내 문자, <b>차량번호</b>는 출고지시서, <b>차 높이·길이·총중량</b>은 TMAP
-        화물차 경로(높이·중량 제한 길 피하기)에 쓰입니다. 비워 두면 차 톤수 기본값(높이 3.5m)을 씁니다. 위치 동의 날짜가 없으면 기사 위치를 받지 않습니다.
-      </p>
-      {error && <p className="mb-2 rounded-md border border-[#f3b4b4] bg-[#fdecec] px-3 py-2 text-[13px] text-[#8f1d1d]">{error}</p>}
-      {!rows && !error && <p className="text-[13px] text-muted">기사 목록을 불러오는 중…</p>}
-      {rows?.length === 0 && <p className="text-[13px] text-muted">아직 등록한 기사가 없습니다. [+ 기사 추가]를 누르세요.</p>}
+      <PlaceSettingRow />
+      {error && <p className="mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-body text-red-700">{error}</p>}
+      {!rows && !error && <p className="text-body text-muted">기사 목록을 불러오는 중…</p>}
+      {rows?.length === 0 && <p className="text-body text-muted">아직 등록한 기사가 없습니다. [+ 기사 추가]를 누르세요.</p>}
 
       <div className="grid gap-3 xl:grid-cols-2">
         {rows?.map((r) => {
           const warn = driverWarnings(r);
           return (
-            <article key={r.id} className={`rounded-lg border px-3 py-3 ${r.dirty ? "border-brand-sky bg-brand-sky-pale/30" : "border-line"}`}>
+            <article key={r.id} className={`rounded-card border px-3 py-3 ${r.dirty ? "border-brand-sky bg-brand-sky-pale/30" : "border-line"}`}>
               <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 <input className={`${input} w-[200px] font-bold`} value={r.name} onChange={(e) => patch(r.id, { name: e.target.value })} aria-label="기사 이름" />
                 <span className={badge.info}>{tonLabel(r.capacityKg)}</span>
@@ -110,7 +103,7 @@ export function DriverAdmin() {
                 ))}
                 {savedId === r.id && !r.dirty && <span className={badge.ok}>저장됨</span>}
               </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[12px] text-muted sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sub text-muted sm:grid-cols-3">
                 <Field label="휴대폰">
                   <input type="tel" className={input} placeholder="010-0000-0000" value={r.phone ?? ""} onChange={(e) => patch(r.id, { phone: e.target.value })} />
                 </Field>
@@ -119,7 +112,7 @@ export function DriverAdmin() {
                 </Field>
                 <Field label="차 톤수">
                   <select className={input} value={r.capacityKg} onChange={(e) => patch(r.id, { capacityKg: Number(e.target.value) })}>
-                    {[4500, 4700, 5000].map((kg) => (
+                    {[4500, 4700, 5000, 25000].map((kg) => (
                       <option key={kg} value={kg}>
                         {tonLabel(kg)}
                       </option>
@@ -142,23 +135,25 @@ export function DriverAdmin() {
                 <Field label="차 길이 (m)">
                   <NumText value={toText(r.lengthCm, 100)} placeholder="8.2" onCommit={(t) => patch(r.id, { lengthCm: fromText(t, 100) })} />
                 </Field>
-                <Field label="총중량 (톤, 차+짐)">
+                <Field label="총중량 (톤, 등록증 차량총중량)">
                   <NumText value={toText(r.totalKg, 1000)} placeholder="11.5" onCommit={(t) => patch(r.id, { totalKg: fromText(t, 1000) })} />
                 </Field>
-                <Field label="주 방면">
-                  <select className={input} value={areaOf(r)} onChange={(e) => patch(r.id, { regions: AREA_GROUPS.find((g) => g.id === e.target.value)?.regions ?? [] })}>
-                    {AREA_GROUPS.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="정직원 / 용달">
+                <Field label="기사님 / 용달">
                   <select className={input} value={r.employment ?? ""} onChange={(e) => patch(r.id, { employment: (e.target.value || undefined) as Driver["employment"] })}>
                     <option value="">모름</option>
-                    <option value="direct">{EMPLOYMENT_LABEL.direct} (늘 나옴)</option>
+                    <option value="direct">{EMPLOYMENT_LABEL.direct} (시즌 고정)</option>
                     <option value="contract">{EMPLOYMENT_LABEL.contract} (필요할 때 부름)</option>
+                  </select>
+                </Field>
+                <Field label="도착 위치 확인">
+                  <select
+                    className={input}
+                    value={r.arriveCheck ? "on" : ""}
+                    onChange={(e) => patch(r.id, { arriveCheck: e.target.value === "on" })}
+                    title="켜면 [도착] 누를 때 위치를 확인해요. 동의한 날이 없으면 기사님 화면에 동의 확인이 떠요"
+                  >
+                    <option value="">꺼짐</option>
+                    <option value="on">{r.locationConsentOn ? "켜짐" : "켜짐 (동의 기다리는 중)"}</option>
                   </select>
                 </Field>
                 <Field label="위치 수집 동의한 날">
@@ -180,7 +175,7 @@ export function DriverAdmin() {
           );
         })}
       </div>
-      <p className="mt-3 text-[12px] text-faint">
+      <p className="mt-3 text-sub text-faint">
         휴대폰은 회사 DB 에만 저장하고 이 브라우저에는 남기지 않습니다. 기사 위치를 받으려면 기사 본인의 위치정보 수집 동의가 먼저 필요합니다. 배차 화면을 열어 둔 채 여기서 바꿨으면 배차 화면을 새로
         고침하세요.
       </p>

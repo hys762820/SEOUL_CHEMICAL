@@ -20,7 +20,7 @@ import { NoticeList, NoticeOpenLine } from "./notice-parts";
 import { dotDate } from "./view";
 import type { ViewState } from "./view";
 
-const PILL = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+const PILL = "inline-block rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
 
 export function AdPeriodBadge({ p, today }: { p: AdPeriod; today: string }) {
   const left = adDaysLeft(p, today);
@@ -49,10 +49,10 @@ function RuleItem({ r, today, items }: { r: AdRuleView; today: string; items: Ma
         <AdPeriodBadge p={p} today={today} />
       </div>
       <Meta parts={[`공급국 ${r.countries || "원문 확인"}`, `관세율 ${adRateText(r.rateValues)}`, `부과 기간 ${adPeriodText(p)}`, `공포 ${dotDate(r.promulgatedOn)}`]} />
-      {p.kind === "years" && <p className="mt-0.5 text-[12.5px] text-ink">원문: “{p.sentence}”</p>}
+      {p.kind === "years" && <p className="mt-0.5 text-body text-ink">원문: “{p.sentence}”</p>}
       {/* 공급국·공급자·관세율(고시 첨부 원문 그대로, 2026-12-04 31단계) */}
       {r.rateRows.length > 0 && (
-        <table className="mt-1.5 w-full border-collapse text-left text-[12.5px] text-ink">
+        <table className="mt-1.5 w-full border-collapse text-left text-body text-ink">
           <caption className="sr-only">공급국·공급자별 관세율</caption>
           <thead>
             <tr className="border-b border-line">
@@ -72,10 +72,10 @@ function RuleItem({ r, today, items }: { r: AdRuleView; today: string; items: Ma
           </tbody>
         </table>
       )}
-      <p className="mt-0.5 text-[12.5px] text-ink">
+      <p className="mt-0.5 text-body text-ink">
         {r.name}
       </p>
-      <ul className="mt-1 space-y-0.5 text-[12.5px]">
+      <ul className="mt-1 space-y-0.5 text-body">
         {r.matched.map((m) => (
           <li key={m.no}>
             <span className="font-semibold text-brand-navy">
@@ -118,7 +118,7 @@ export function AntidumpingDetail({
     .filter((p) => (adDaysLeft(p, today) ?? -1) >= 0)
     .sort((a, b) => (adDaysLeft(a, today) ?? 0) - (adDaysLeft(b, today) ?? 0))[0];
   return (
-    <article className="space-y-3 text-[13.5px] text-ink">
+    <article className="space-y-3 text-body text-ink">
       <div>
         <DetailTags
           kind="법령"
@@ -132,7 +132,7 @@ export function AntidumpingDetail({
         />
         <DetailTitle
           title={AD_GROUP_NAME}
-          note={<p className="mt-1 text-[12.5px] text-muted">감시 까닭: 우리 품목에 덤핑방지관세(반덤핑)가 붙는지. 규칙(재정경제부령)과 잠정 고시를 매일 확인합니다.</p>}
+          note={<p className="mt-1 text-sub text-muted">감시 까닭: 우리 품목에 덤핑방지관세(반덤핑)가 붙는지. 규칙(재정경제부령)과 잠정 고시를 매일 확인합니다.</p>}
         />
         <DateBoxes boxes={[{ label: "최근 공포", value: dotDate(ad.latestPromulgatedOn) }]} />
       </div>
@@ -158,7 +158,7 @@ export function AntidumpingDetail({
         )}
       </div>
       <NoticeList notices={notices} today={today} />
-      <p className="text-[12.5px] text-ink">
+      <p className="text-body text-ink">
         그 밖 {ad.others}건(우리 품목 아님){ad.endedHits > 0 ? ` · 부과 기간이 끝난 걸림 ${ad.endedHits}건` : ""}
       </p>
       {/* 무역위원회 공고(2026-12-05, 37단계): 관보에 실린 우리 품목 무역위원회·덤핑 공고. 발행일 · 제목 원문 · 관보 ↗ */}
@@ -168,10 +168,10 @@ export function AntidumpingDetail({
           <ul className="mt-1 divide-y divide-line">
             {ad.gazette.map((g) => (
               <li key={g.id} className="flex flex-col gap-0.5 py-1.5 md:flex-row md:items-baseline md:gap-3">
-                <span className="shrink-0 text-[12.5px] whitespace-nowrap text-ink tabular-nums">{dotDate(g.publishedOn)}</span>
+                <span className="shrink-0 text-body whitespace-nowrap text-ink tabular-nums">{dotDate(g.publishedOn)}</span>
                 <span className="min-w-0 break-words text-ink">
                   {g.title}
-                  <a href={g.url} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                  <a href={g.url} target="_blank" rel="noopener noreferrer" className="ml-2 text-body font-semibold whitespace-nowrap text-brand-sky hover:underline">
                     관보 ↗<span className="sr-only"> (새 창에서 열림)</span>
                   </a>
                 </span>
@@ -181,7 +181,7 @@ export function AntidumpingDetail({
         </div>
       )}
       {/* 조사 단계(개시·판정)는 무역위원회 화면에서 직접 본다(바깥 링크만, 35단계) */}
-      <p className="text-[12.5px]">
+      <p className="text-body">
         <a href={KTC_INVEST_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-sky hover:underline">
           {KTC_INVEST_LABEL} ↗<span className="sr-only"> (새 창에서 열림)</span>
         </a>

@@ -37,11 +37,11 @@ export function AnalysisRebuild({ steps }: { steps: number }) {
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <button type="button" onClick={start} disabled={running} className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale disabled:opacity-60">
+      <button type="button" onClick={start} disabled={running} className="h-8 rounded-md border border-line bg-white px-3 text-body font-bold text-brand-navy hover:bg-brand-sky-pale disabled:opacity-60">
         {running ? `전체 다시 집계하는 중… ${done}/${steps}` : "전체 다시 집계"}
       </button>
       {message && (
-        <span role="status" className={`text-[12.5px] ${message.ok ? "text-muted" : "font-semibold text-red-700"}`}>
+        <span role="status" className={`text-body ${message.ok ? "text-muted" : "font-semibold text-red-700"}`}>
           {message.text}
         </span>
       )}

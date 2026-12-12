@@ -8,21 +8,24 @@
 // 견적명·견적일·부가세 방식·견적조건 글, 줄의 공급가액·세액·합계 덮어쓰기와 비고는 견적서에만 쓰는 값이라 저장하지 않는다.
 
 import { useState, useTransition } from "react";
+import { DownloadButton } from "./download-link";
 import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, type TemplateTarget, type VatMode } from "../_lib/estimate";
 import { withCommas } from "../_lib/format";
 import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
-import { PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unloadValue, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
+import { PAYMENT_METHODS, PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unloadValue, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
-import { SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
+import { FaxButton, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { headButtonClass, headPrimaryButtonClass, headSecondaryButtonClass } from "./fields";
 import { STAGE_TONE } from "./history-filters";
 import { SavedProgress } from "./progress-panel";
 import { timeWindowText, type DeliveryAlert, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
+import { DateInput } from "./date-input";
 import { OrderFiles } from "./order-files";
 import { TempBadge } from "./temp-badge";
 import { useFlash } from "./use-flash";
+import { formatDateTime } from "@/lib/shared/date-format";
 
 type DocOnly = { title: string | null; date: string; vatMode: VatMode; conditions: string | null };
 /** 견적서 줄에만 쓰는 값 */
@@ -157,9 +160,9 @@ export function ReceiptDetail({
     <>
       {/* 접수 내역 보기에서는 흰 카드가 화면 아래 끝까지 늘어난다(2026-12-05 담당자 요청).
           위쪽 메뉴 64 + 본문 위 여백 24 + '← 이력관리 목록' 줄 40 + 아래 여백 24 + 카드 아래 4 = 156px 을 뺀 높이. */}
-      <section className={`mb-1 rounded-xl border border-line bg-white px-4 pt-2.5 pb-3 ${view === "sheet" ? "min-[900px]:min-h-[calc(100dvh-156px)]" : ""}`}>
+      <section className={`mb-1 rounded-card shadow-card border border-line bg-white px-4 pt-2.5 pb-3 ${view === "sheet" ? "min-[900px]:min-h-[calc(100dvh-156px)]" : ""}`}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="min-w-0 text-[20px] leading-tight font-extrabold tracking-[-0.03em] break-words">{draft.apartmentName || record.apartment_name}</h1>
+          <h1 className="min-w-0 text-card leading-tight font-bold tracking-[-0.03em] break-words">{draft.apartmentName || record.apartment_name}</h1>
           <span className="flex items-center gap-3">
             <StageBadge record={record} />
             <SavedProgress key={record.id} receiptId={record.id} quoteNo={record.quote_no} isQuoted={record.is_quoted} isOrdered={record.is_ordered} />
@@ -173,9 +176,9 @@ export function ReceiptDetail({
                   엑셀 내려받기
                 </button>
               ) : (
-                <a href={`/quote/history/export?ids=${record.id}`} download className={headPrimaryButtonClass}>
+                <DownloadButton href={`/quote/history/export?ids=${record.id}`} fallbackName={`접수내역_${record.quote_no}.xlsx`} className={headPrimaryButtonClass}>
                   엑셀 내려받기
-                </a>
+                </DownloadButton>
               )
             ) : (
               <DetailDownload estimate={estimate} target={{ id: record.id, createdAt: record.created_at }} />
@@ -206,7 +209,7 @@ export function ReceiptDetail({
         {/* 본문 바꾸기: 접수 내역 표(기본) | 견적서. 두 쪽은 같은 값을 쓴다. */}
         <div className="mt-1.5 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <ViewSwitch view={view} onChange={setView} />
-          <p aria-live="polite" className={`text-[12.5px] font-semibold ${Object.keys(errors).length ? "text-red-700" : dirty ? "text-brand-navy" : "text-faint"}`}>
+          <p aria-live="polite" className={`text-body font-semibold ${Object.keys(errors).length ? "text-red-700" : dirty ? "text-brand-navy" : "text-faint"}`}>
             {message ||
               (dirty
                 ? "고친 내용이 있습니다. '수정 저장'을 눌러야 접수에 저장됩니다."
@@ -245,17 +248,16 @@ export function ReceiptDetail({
 
 /** 배차 알림 상태. 발주 확정 건의 배차용 값(주소·품목·연락처 등)이 바뀌면 DB가 배차에 알림을 남긴다. */
 function AlertBadge({ alert }: { alert: DeliveryAlert }) {
-  const when = (value: string) =>
-    new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const when = (value: string) => formatDateTime(value);
   const what = { ordered: "발주 확정", unordered: "발주 확정 취소", updated: "내용 변경", deleted: "접수 삭제" }[alert.kind];
   return alert.acknowledged_at ? (
-    <span className="text-[12px] text-faint" title={`배차에 알린 '${what}'을 배차가 확인했습니다.`}>
+    <span className="text-sub text-faint" title={`배차에 알린 '${what}'을 배차가 확인했습니다.`}>
       배차 확인함 · {when(alert.acknowledged_at)}
       {alert.acknowledged_by && ` · ${alert.acknowledged_by.split("@")[0]}`}
     </span>
   ) : (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full border border-[#e0a73a] bg-[#fbf1dc] px-2.5 py-0.5 text-[12px] font-bold text-[#8a5f0e]"
+      className="inline-flex items-center gap-1.5 rounded-full border border-[#e0a73a] bg-[#fbf1dc] px-2.5 py-0.5 text-body font-bold text-[#8a5f0e]"
       title="발주 확정 건이라 바뀐 내용을 배차에 알렸습니다. 배차가 확인하면 '배차 확인함'으로 바뀝니다."
     >
       <span aria-hidden className="size-1.5 rounded-full bg-[#e0a73a]" />
@@ -270,7 +272,7 @@ function StageBadge({ record }: { record: ReceiptRecord }) {
   const tone = STAGE_TONE[stage.key];
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-2.5 py-0.5 text-[12.5px] font-extrabold whitespace-nowrap"
+      className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-2.5 py-0.5 text-body font-bold whitespace-nowrap"
       style={{ background: tone.soft, borderColor: tone.color, color: tone.ink }}
     >
       <span aria-hidden className="size-2 rounded-full" style={{ background: tone.color }} />
@@ -287,7 +289,7 @@ function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: 
       type="button"
       role="tab"
       aria-selected={view === key}
-      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3.5 text-[12.5px] font-bold transition-colors focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3.5 text-body font-bold transition-colors focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
         view === key ? "bg-brand-navy text-white shadow-[0_2px_6px_rgba(31,42,97,0.25)]" : "text-muted hover:bg-white hover:text-brand-navy"
       }`}
       onClick={() => onChange(key)}
@@ -323,9 +325,9 @@ function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: 
 // ---------- 접수 내역: '이름 | 값'을 옆으로 붙여 촘촘히 늘어놓는다 ----------
 
 const line = "border-r border-b border-[#c9d1de]";
-const labelCell = `${line} flex items-center bg-[#eef3fa] px-3 text-[13px] font-bold whitespace-nowrap text-ink`;
+const labelCell = `${line} flex items-center bg-[#eef3fa] px-3 text-body font-bold whitespace-nowrap text-ink`;
 const input =
-  "h-[38px] w-full min-w-0 bg-transparent px-3 text-[14.5px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky read-only:cursor-default read-only:focus:bg-transparent disabled:cursor-default disabled:opacity-100";
+  "h-[38px] w-full min-w-0 bg-transparent px-3 text-body text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky read-only:cursor-default read-only:focus:bg-transparent disabled:cursor-default disabled:opacity-100";
 /** 넓으면 한 줄에 '이름 | 값' 네 쌍, 좁으면 한 쌍 */
 const pairs = "grid grid-cols-[auto_minmax(0,1fr)] border-t border-l border-[#c9d1de] min-[900px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]";
 
@@ -398,7 +400,7 @@ function ReceiptSheet({
   );
   const setItem = (index: number, patch: Partial<ReceiptInput["items"][number]>) =>
     onChange({ items: draft.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) });
-  const head = `${line} bg-[#eef3fa] px-3 py-1.5 text-[13px] font-bold whitespace-nowrap text-ink`;
+  const head = `${line} bg-[#eef3fa] px-3 py-1.5 text-body font-bold whitespace-nowrap text-ink`;
   const errorList = Object.values(errors);
 
   return (
@@ -410,6 +412,11 @@ function ReceiptSheet({
       </datalist>
       <datalist id="sheet-specs">
         {SPECS.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
+      <datalist id="sheet-payment-methods">
+        {PAYMENT_METHODS.map((p) => (
           <option key={p} value={p} />
         ))}
       </datalist>
@@ -431,24 +438,25 @@ function ReceiptSheet({
 
       <div className={pairs}>
         <Pair label="견적번호">
-          <span className="flex h-[38px] items-center px-3 text-[14.5px] font-bold text-ink">{quoteNo}</span>
+          <span className="flex h-[38px] items-center px-3 text-body font-bold text-ink">{quoteNo}</span>
         </Pair>
         {text("receiptDate", "접수일 *", "", { type: "date" })}
-        {text("apartmentName", "아파트명 *")}
+        {text("apartmentName", "거래처명 *")}
         {text("contactName", "견적 담당자")}
         {text("mobile", "핸드폰", "", { type: "tel" })}
         {text("officePhone", "사무실번호", "", { type: "tel" })}
         {text("fax", "팩스", "", { type: "tel" })}
         {text("email", "이메일", "", { type: "email" })}
+        {/* 구는 시/군/구에 합쳤다('성남시 분당구', 2026-12-09 담당자 요청). 한 줄 4쌍: 도 · 시군구 · 결제방식 · 결제일, 다음 줄 상세주소 */}
         {text("sido", "도/광역시")}
         {text("sigungu", "시/군/구")}
-        {text("district", "구")}
+        {text("paymentMethod", "결제방식", "", { list: "sheet-payment-methods" })}
         {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
-        {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
+        {text("addressDetail", "상세주소", "min-[900px]:col-span-7")}
         {/* 하차방식: 고칠 때는 다른 칸처럼 직접 적을 수 있고, 수작업·지게차·직상·택배를 제안한다. 평소에는 글자만 보인다. */}
         <Pair label="하차방식" error={errors.unloadMethod}>
           {readOnly ? (
-            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{unloadLabel(draft.unloadMethod)}</span>
+            <span className="flex h-[38px] items-center px-3 text-body text-ink">{unloadLabel(draft.unloadMethod)}</span>
           ) : (
             <input
               aria-label="하차방식"
@@ -463,20 +471,19 @@ function ReceiptSheet({
         {text("floorInfo", "지상/지하", "", { list: "sheet-floors" })}
         {amount("undergroundTruckFee", "지하독차(원)")}
         {amount("deliveryFee", "배송료(원)")}
-        {text("specialNote", "특이사항")}
+        {/* 특이사항은 비고에 합쳤다(2026-12-09 담당자 요청, mergeSpecialIntoMemo) */}
         {/* 발주일: 배차 쪽 값이라 옆 세 칸과 같은 옅은 회색. 넣고 '수정 저장'하면 '발주 확정'이 자동으로 체크된다. 옆 세 칸은 배차 탭에서 정하는 값이라 여기서는 보기만 한다. */}
         <Pair label="발주일" tone="grey" error={errors.orderDate} title="발주일을 넣고 저장하면 '발주 확정'이 자동으로 체크됩니다.">
           {readOnly ? (
             // 고치는 중이 아니면 날짜 고르기 표시('연도-월-일')를 보이지 않고 글자만 보인다.
-            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{draft.orderDate ?? ""}</span>
+            <span className="flex h-[38px] items-center px-3 text-body text-ink">{draft.orderDate ?? ""}</span>
           ) : (
-            <input
-              aria-label="발주일"
-              className={input}
-              type="date"
+            // 달력은 연 · 월을 목록에서 고르는 날짜 칸(date-input.tsx, 2026-12-10 담당자 요청)
+            <DateInput
+              label="발주일"
+              className="flex h-[38px] w-full px-3 text-body text-ink focus-within:bg-[#fffbe6]"
               value={draft.orderDate ?? ""}
-              aria-invalid={Boolean(errors.orderDate)}
-              onChange={(e) => onChange({ orderDate: e.target.value })}
+              onChange={(v) => onChange({ orderDate: v })}
             />
           )}
         </Pair>
@@ -488,14 +495,14 @@ function ReceiptSheet({
           ] as const
         ).map(([label, value]) => (
           <Pair key={label} label={label} tone="grey" title="배차 탭에서 정하는 값입니다. 견적서에는 나오지 않습니다.">
-            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{value}</span>
+            <span className="flex h-[38px] items-center px-3 text-body text-ink">{value}</span>
           </Pair>
         ))}
         {text("memo", "비고", "min-[900px]:col-span-7")}
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] table-fixed border-collapse border-t border-l border-[#c9d1de] text-[14.5px] tabular-nums">
+        <table className="w-full min-w-[560px] table-fixed border-collapse border-t border-l border-[#c9d1de] text-body tabular-nums">
           <colgroup>
             <col />
             <col className="w-[100px]" />
@@ -544,7 +551,7 @@ function ReceiptSheet({
                       aria-label={`${index + 1}번 품목 지우기`}
                       title="이 품목 지우기"
                       disabled={readOnly || draft.items.length === 1}
-                      className={`cursor-pointer px-2 text-[16px] text-muted hover:text-red-700 disabled:cursor-default disabled:opacity-30 ${readOnly ? "invisible" : ""}`}
+                      className={`cursor-pointer px-2 text-body text-muted hover:text-red-700 disabled:cursor-default disabled:opacity-30 ${readOnly ? "invisible" : ""}`}
                       onClick={() => onChange({ items: draft.items.filter((_, i) => i !== index) })}
                     >
                       ×
@@ -556,7 +563,7 @@ function ReceiptSheet({
           </tbody>
         </table>
       </div>
-      {errorList.length > 0 && <p className="text-[12px] text-red-700">{[...new Set(errorList)].join(" · ")}</p>}
+      {errorList.length > 0 && <p className="text-body text-red-700">{[...new Set(errorList)].join(" · ")}</p>}
     </div>
   );
 }
@@ -568,13 +575,8 @@ function DetailDownload({ estimate, target }: { estimate: Estimate; target: Temp
   const pdf = usePdfEstimate(estimate, template);
   return (
     <>
-      <SaveMenu
-        label="견적서 내려받기"
-        small
-        busy={pdf.busy}
-        onPdf={() => void pdf.savePdf()}
-        onPrint={printer.print}
-      />
+      {/* FAX 보내기(회사 복합기 PC-FAX) + ▾ PDF · 인쇄. 진행 상태 체크가 바로 옆에 있어 보낸 뒤 따로 묻지 않는다 */}
+      <FaxButton fax={estimate.recipient.fax} onPrint={printer.print} onPdf={() => void pdf.savePdf()} pdfBusy={pdf.busy} />
       {printer.portal}
       {pdf.portal}
     </>

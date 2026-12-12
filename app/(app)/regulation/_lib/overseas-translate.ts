@@ -8,6 +8,7 @@
 //   해외 확인 실행(regulation-overseas-*)과 이름을 나눠, 연속 실패 팝업·해외 "마지막 확인" 시각에 섞이지 않게 했다.
 // 매일 해외 확인(run-overseas-check, overseas-check.ts runOverseasCheck)이 끝날 때와 run-overseas-check.mjs --translate-titles 가 쓴다.
 
+import { BROAD_TERMS_CS } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
@@ -60,13 +61,14 @@ export async function translateOverseasTitles(opts: {
   const todayStart = new Date(`${SEOUL_DAY.format(startedAt)}T00:00:00+09:00`).toISOString();
   const { count: doneToday, error: e1 } = await db.from(TABLE).select("id", { count: "exact", head: true }).gte("title_ko_at", todayStart);
   if (e1) throw new Error(`표 읽기 실패: ${e1.message}`);
-  // 한국어 출처(KOTRA 동향 중국·일본, 2026-12-04)와 EU 수입 조치 변경 줄(제목을 한국어로 만든다, 44단계)은 번역하지 않는다
+  // 한국어 출처(KOTRA 동향 중국·일본, 2026-12-04)와 EU 수입 조치 변경 줄(44단계)·미국 무역위원회 조사 바뀜 줄(46단계)은 제목을 한국어로 만들어 번역하지 않는다
   const { data: pendingRows, error: e2 } = await db
     .from(TABLE)
     .select("id, source, title")
     .is("title_ko", null)
     .eq("is_active", true)
-    .not("source", "in", `(${[...KOTRA_SOURCES, "eu-a2m"].join(",")})`)
+    .not("source", "in", `(${[...KOTRA_SOURCES, "eu-a2m", "us-itc"].join(",")})`)
+    .not("matched_terms", "cs", BROAD_TERMS_CS) // 58단계: 화학 전반 줄은 화면에 없으므로 번역하지 않는다(품목을 더해 재매칭되면 그때 번역)
     .order("id");
   if (e2) throw new Error(`표 읽기 실패: ${e2.message}`);
   const pending = pendingRows ?? [];

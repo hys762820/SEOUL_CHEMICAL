@@ -3,11 +3,13 @@ import type { ReactNode } from "react";
 import { LIST_ANCHOR } from "./pager";
 import { FitFrame } from "./fit-frame";
 import { RowKeys } from "./row-keys";
+import { Marked, markNode } from "./marked";
 
 // 규제 화면 탭들이 같이 쓰는 "왼쪽 표 + 오른쪽 상세" 틀(2026-12-05). 서버에서 그린다(펼치기·화살표 키만 row-keys.tsx).
 // - 넓은 화면(md 이상): 왼쪽 표 약 40% | 사이 16px | 오른쪽 상세 약 60%. 두 상자는 같은 높이로 고정(창 아래 끝까지, 최소 640px, fit-frame.tsx).
 //   왼쪽은 안쪽 스크롤 없이 한 쪽 줄 수(?size=)를 상자 높이에 맞춰 꽉 채우고, 쪽 넘김("전체 N건" + ‹ 1 2 ›)은 왼쪽 상자 맨 아래.
 //   오른쪽 상세가 길면 오른쪽 상자 안에서만 스크롤(다른 줄을 고르면 맨 위). 머리줄 메뉴가 상자 밖으로 펼쳐져야 해서 왼쪽 상자는 넘침을 자르지 않는다.
+//   (2026-12-08) 오른쪽 상자는 relative: 안쪽 링크의 sr-only(absolute) 글자가 상자 밖 페이지 기준으로 놓여 바깥 페이지가 빈 공간만큼 더 스크롤되던 것을 막는다.
 // - 좁은 화면: 높이 고정 없이 10줄, 오른쪽 상자 없이 한 줄씩 쌓고, 고른 줄(주소에 ?sel= 이 있을 때) 바로 아래에 상세.
 // - 상자: 흰 바탕, 1px 테두리 #dfe4ee, 모서리 6px. 머리줄: 옅은 회색 #f3f5f9, 13px 굵게, 아래 1px 선.
 //   줄: 위아래 11px · 좌우 16px, 줄 사이 1px 옅은 선, 세로 가운데. 마우스를 올리면 아주 옅은 바탕. 고른 줄은 옅은 하늘색 #e8f4fb 만(왼쪽 띠 없음).
@@ -30,6 +32,11 @@ export type MasterRow = {
   key: string; // ?sel= 값
   href: string; // 이 줄을 고르는 주소
   item: ReactNode; // 품목 칸(글자, 링크 아님: 줄 전체가 링크)
+  /**
+   * 품목이 여러 개일 때 전체 이름(2026-12-08). 있으면 품목 칸을 두 줄로: 첫 품목 이름(칸보다 길 때만 "…") / 아래 작은 회색 "외 N개".
+   * 마우스를 올리면 전체 이름("글루콘산소다, 인산, …")이 뜬다. 없거나 하나면 item 글자 그대로 한 줄
+   */
+  itemNames?: string[];
   title: string; // 이름(굵게, 한 줄로 자르고 전체는 title)
   titleLang?: string;
   sub?: ReactNode; // 이름 아래 작은 회색 한 줄
@@ -49,7 +56,9 @@ export function MasterDetail({
   noItem = false,
   size,
   page,
+  highlight = [],
 }: {
+  highlight?: readonly string[]; // 검색 단어(61단계, list-search.ts searchTerms): 품목·이름·작은 줄에서 걸린 글자를 굵게
   head: ReactNode; // 머리줄(MasterHead)
   rows: MasterRow[];
   selectedKey: string | null; // 넓은 화면에서 고른 줄(없으면 첫 줄)
@@ -69,12 +78,12 @@ export function MasterDetail({
         id={LIST_ANCHOR}
         aria-label={label}
         data-list-box
-        className={`flex min-w-0 scroll-mt-4 flex-col overflow-visible rounded-md border ${MD_BORDER} bg-white ${MD_FIT_HEIGHT}`}
+        className={`flex min-w-0 scroll-mt-4 flex-col overflow-visible rounded-card shadow-card border ${MD_BORDER} bg-white ${MD_FIT_HEIGHT}`}
       >
         {above && <div data-list-above>{above}</div>}
         {head}
         {rows.length === 0 ? (
-          <div className="flex-1 px-4 py-10 text-center text-[14px] text-ink">{empty}</div>
+          <div className="flex-1 px-4 py-10 text-center text-body text-ink">{empty}</div>
         ) : (
           <RowKeys className="flex-1">
             <ul className="divide-y divide-line-soft">
@@ -91,14 +100,22 @@ export function MasterDetail({
                         on ? MD_SELECTED_BG : "hover:bg-canvas"
                       }`}
                     >
-                      {!noItem && <span className="min-w-0 truncate text-[13px] font-semibold text-brand-navy">{r.item}</span>}
+                      {!noItem &&
+                        (r.itemNames && r.itemNames.length > 1 ? (
+                          <span className="min-w-0" title={r.itemNames.join(", ")}>
+                            <span className="block truncate text-body leading-snug font-semibold text-brand-navy">{markNode(r.itemNames[0], highlight)}</span>
+                            <span className="block text-sub leading-snug text-muted">외 {r.itemNames.length - 1}개</span>
+                          </span>
+                        ) : (
+                          <span className="min-w-0 truncate text-body font-semibold text-brand-navy">{markNode(r.item, highlight)}</span>
+                        ))}
                       <span className="min-w-0">
-                        <span lang={r.titleLang} title={r.title} className="block truncate text-[14px] leading-snug font-bold text-ink">
-                          {r.title}
+                        <span lang={r.titleLang} title={r.title} className="block truncate text-body leading-snug font-bold text-ink">
+                          <Marked text={r.title} terms={highlight} />
                         </span>
-                        {r.sub && <span className="block truncate text-[12px] leading-snug text-muted">{r.sub}</span>}
+                        {r.sub && <span className="block truncate text-sub leading-snug text-muted">{markNode(r.sub, highlight)}</span>}
                       </span>
-                      {r.date ? <span className={`text-[12.5px] whitespace-nowrap text-ink tabular-nums ${noItem ? "text-right" : "md:text-right"}`}>{r.date}</span> : <span />}
+                      {r.date ? <span className={`text-body whitespace-nowrap text-ink tabular-nums ${noItem ? "text-right" : "md:text-right"}`}>{r.date}</span> : <span />}
                     </Link>
                     {/* 좁은 화면: 고른 줄 바로 아래 상세 */}
                     {r.key === mobileOpenKey && <div className="border-t border-line-soft bg-white px-4 py-4 md:hidden">{detail}</div>}
@@ -118,9 +135,9 @@ export function MasterDetail({
       <section
         key={selectedKey ?? "none"}
         aria-label="자세히"
-        className={`hidden min-w-0 rounded-md border ${MD_BORDER} bg-white px-6 py-5 md:block md:overflow-y-auto ${MD_FIT_HEIGHT}`}
+        className={`relative hidden min-w-0 rounded-card shadow-card border ${MD_BORDER} bg-white px-6 py-5 md:block md:overflow-y-auto ${MD_FIT_HEIGHT}`}
       >
-        {rows.length === 0 ? <p className="py-10 text-center text-[14px] text-ink">고를 줄이 없습니다.</p> : detail}
+        {rows.length === 0 ? <p className="py-10 text-center text-body text-ink">고를 줄이 없습니다.</p> : detail}
       </section>
     </FitFrame>
   );
@@ -135,7 +152,7 @@ function anchorOf(rows: MasterRow[], explicitKey: string | null, size: number, p
 /** 머리줄: 품목 | 이름 | 날짜 칸 이름(거르기 단추가 들어간다) */
 export function MasterHead({ item, title, date, noItem = false }: { item?: ReactNode; title: ReactNode; date?: ReactNode; noItem?: boolean }) {
   return (
-    <div data-list-head className={`${noItem ? MD_COLS_2 : MD_COLS} rounded-t-md border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-[13px] font-bold text-ink`}>
+    <div data-list-head className={`${noItem ? MD_COLS_2 : MD_COLS} rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-body font-bold text-ink`}>
       {!noItem && <div className="min-w-0">{item}</div>}
       <div className="min-w-0">{title}</div>
       <div className={noItem ? "text-right" : "md:text-right"}>{date}</div>
@@ -148,8 +165,8 @@ export function MasterHead({ item, title, date, noItem = false }: { item?: React
 /** 태그 줄: 구분(작은 남색 테두리) + 세부 글자 + 기한 배지 */
 export function DetailTags({ kind, detail, badges }: { kind: ReactNode; detail?: ReactNode; badges?: ReactNode }) {
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-2 text-[12.5px]">
-      <span className="inline-block rounded border border-brand-navy px-1.5 py-px text-[11.5px] font-bold text-brand-navy">{kind}</span>
+    <div className="mb-2 flex flex-wrap items-center gap-2 text-body">
+      <span className="inline-block rounded border border-brand-navy px-1.5 py-px text-sub font-bold text-brand-navy">{kind}</span>
       {detail && <span className="font-semibold text-brand-navy">{detail}</span>}
       {badges}
     </div>
@@ -160,12 +177,12 @@ export function DetailTags({ kind, detail, badges }: { kind: ReactNode; detail?:
 export function DetailTitle({ title, lang, links = [], note }: { title: string; lang?: string; links?: { label: string; url: string }[]; note?: ReactNode }) {
   return (
     <div className="mb-4">
-      <h2 lang={lang} className="text-[20.5px] leading-snug font-extrabold tracking-[-0.02em] break-words text-brand-navy">
+      <h2 lang={lang} className="text-card leading-snug font-bold tracking-[-0.02em] break-words text-brand-navy">
         {title}
       </h2>
       {note}
       {links.length > 0 && (
-        <p className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px]">
+        <p className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-body">
           {links.map((l) => (
             <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-sky hover:underline">
               {l.label} ↗<span className="sr-only"> (새 창에서 열림)</span>
@@ -184,8 +201,8 @@ export function DateBoxes({ boxes }: { boxes: { label: string; value: ReactNode;
     <div className="mb-4 flex flex-wrap gap-2">
       {boxes.map((b) => (
         <div key={b.label} className="min-w-[120px] rounded-md bg-canvas px-3 py-2">
-          <p className="text-[11.5px] font-semibold text-muted">{b.label}</p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-ink tabular-nums">
+          <p className="text-sub font-semibold text-muted">{b.label}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body font-semibold text-ink tabular-nums">
             {b.value}
             {b.badge}
           </p>
@@ -198,8 +215,8 @@ export function DateBoxes({ boxes }: { boxes: { label: string; value: ReactNode;
 /** 상세 한 칸(작은 남색 제목 + 내용) */
 export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mb-4 text-[13.5px] text-ink">
-      <h3 className="mb-1 text-[12.5px] font-bold text-brand-navy">{title}</h3>
+    <section className="mb-4 text-body text-ink">
+      <h3 className="mb-1 text-body font-bold text-brand-navy">{title}</h3>
       {children}
     </section>
   );
@@ -207,5 +224,5 @@ export function DetailSection({ title, children }: { title: string; children: Re
 
 /** 맨 아래 가는 선 위 출처 한 줄 */
 export function DetailSource({ children }: { children: ReactNode }) {
-  return <p className="mt-5 border-t border-line-soft pt-3 text-[12.5px] text-muted">{children}</p>;
+  return <p className="mt-5 border-t border-line-soft pt-3 text-sub text-muted">{children}</p>;
 }

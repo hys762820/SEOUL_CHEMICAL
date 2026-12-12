@@ -1,11 +1,12 @@
 // 환경설정 서버 전용 코드. 호출하는 쪽(actions.ts)에서 먼저 로그인과 허용 목록을 확인한다.
-// 입찰·뉴스·규제의 품목·키워드와 지금 켜짐 여부는 각 탭의 코드·표에서 읽기만 한다(그 표에는 쓰지 않는다).
-// 켜고 끈 값과 환경설정에서 더한 품목·키워드는 settings_toggles 에만 저장한다. 그래서 지금은 각 탭의 수집·화면에 영향이 없다.
+// 입찰·뉴스의 품목·키워드와 지금 켜짐 여부는 각 탭의 코드·표에서 읽기만 하고, 켜고 끈 값과 더한 품목·키워드는 settings_toggles 에만 저장한다(각 탭에는 아직 반영 안 됨).
+// 규제는 2026-12-11(규제 110단계, minji 허락)부터 연동: 규제 public.ts 의 listRegulationItems 로 읽고, 바꾸기는 actions.ts 가 규제 public.ts 함수로 규제 표에 쓴다(settings_toggles 는 쓰지 않음).
 
+import { formatDateTime } from "../../../../lib/shared/date-format";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { searchItemCandidates } from "../../bid/_lib/items";
 import { PRODUCTS } from "../../news/_lib/keywords";
-import { REGULATION_ITEMS } from "../../regulation/_lib/items";
+import { listRegulationItems } from "../../regulation/_lib/public";
 import type { BidCandidate, ItemRow, KeywordKind, KeywordRow, ToggleTarget, Topic, TopicData } from "./types";
 
 const TABLE = "settings_toggles";
@@ -26,9 +27,8 @@ type Saved = { values: Map<string, boolean>; added: SavedRow[]; changed: Map<str
 const keyOf = (topic: Topic, itemKey: string, kind: string, keyword: string) => `${topic}\u0000${itemKey}\u0000${kind}\u0000${keyword}`;
 const itemOf = (topic: Topic, itemKey: string) => `${topic}\u0000${itemKey}`;
 
-/** 서울 시각 "YYYY-MM-DD HH:mm" */
-const SEOUL = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
-const seoulTime = (iso: string | null | undefined) => (iso ? SEOUL.format(new Date(iso)) : undefined);
+/** 화면 표시용 서울 시각 "YYYY-MM-DD HH:mm"(UI 통일 3단계: 공용 formatDateTime) */
+const seoulTime = (iso: string | null | undefined) => (iso ? formatDateTime(iso) : undefined);
 
 /** 환경설정에 저장한 값 */
 async function loadSaved(): Promise<Saved> {
@@ -144,49 +144,28 @@ async function newsItems(saved: Saved): Promise<ItemRow[]> {
   return [...tab, ...added].sort(byName);
 }
 
-type Slot = { default?: string; code?: string; enabled?: boolean };
-
-/** 규제: 기본 28종(items.ts) + 더한 품목(regulation_custom_items), 알림 켜기·HS코드 켜기는 regulation_item_settings */
-async function regulationItems(saved: Saved): Promise<ItemRow[]> {
-  const db = createSupabaseAdminClient();
-  const [settings, custom] = await Promise.all([
-    db.from("regulation_item_settings").select("item_no, alerts_enabled, code_slots, updated_at, updated_by"),
-    db.from("regulation_custom_items").select("item_no, name_ko, cas, hsk10, is_active, updated_at, created_by").eq("is_active", true).order("item_no"),
-  ]);
-  if (settings.error || custom.error) throw new Error("규제 품목을 읽지 못했습니다.");
-  const byNo = new Map(settings.data.map((r) => [r.item_no as number, r]));
-  const base = [
-    ...REGULATION_ITEMS.map((i) => ({ no: i.no, name: i.nameKo, cas: i.cas, codes: i.hsk10, at: null as string | null, by: null as string | null })),
-    ...custom.data.map((r) => ({
-      no: r.item_no as number,
-      name: r.name_ko as string,
-      cas: r.cas as string,
-      codes: (r.hsk10 as { code: string; label: string }[]) ?? [],
-      at: r.updated_at as string | null,
-      by: r.created_by as string | null,
-    })),
-  ];
-  const tab = base.map((item) => {
-    const s = byNo.get(item.no);
-    const slots = Array.isArray(s?.code_slots) ? (s.code_slots as Slot[]) : null;
-    // HS코드: 규제 탭에서 코드를 바꿨으면 바꾼 코드와 켜기 여부, 아니면 items.ts 후보 전부 켜짐
-    const codes: Omit<KeywordRow, "enabled">[] = slots
-      ? slots.filter((x) => x.code).map((x) => ({ kind: "hs_code" as const, keyword: x.code as string, tabEnabled: x.enabled !== false }))
-      : item.codes.map((c) => ({ kind: "hs_code" as const, keyword: c.code, label: c.label || undefined, tabEnabled: true }));
-    return withSaved("regulation", saved, {
-      key: String(item.no),
-      name: item.name,
-      sub: item.cas || undefined,
-      tabEnabled: (s?.alerts_enabled as boolean | undefined) ?? true,
-      keywords: codes,
-      tabChange: s ? { at: s.updated_at as string | null, by: s.updated_by as string | null } : { at: item.at, by: item.by },
-    });
-  });
-  const added = addedItems("regulation", saved, new Set(tab.map((i) => i.key)), (r) => r.sub || undefined);
-  return [...tab, ...added].sort(byName);
+/**
+ * 규제(2026-12-11 연동): 규제 public.ts listRegulationItems(기본 28종 + 추가 품목)를 그대로 보인다. settings_toggles 는 보지 않는다.
+ * 품목 켜기 = 알림 받기(규제 표 regulation_item_settings), HS코드 = 규제 탭이 지금 조회하는 10자리(보기 전용), 추가 품목은 뺄 수 있음.
+ */
+async function regulationItems(): Promise<ItemRow[]> {
+  const rows = await listRegulationItems();
+  return rows
+    .map((r) => ({
+      key: String(r.no),
+      name: r.nameKo,
+      sub: r.cas || undefined,
+      tabEnabled: r.alertsEnabled,
+      enabled: r.alertsEnabled,
+      removable: r.removable,
+      changedAt: seoulTime(r.changedAt),
+      changedBy: r.changedBy || undefined,
+      keywords: r.hs10.map((c) => ({ kind: "hs_code" as const, keyword: c.code, label: c.label || undefined, tabEnabled: true, enabled: true })),
+    }))
+    .sort(byName);
 }
 
-const LOADERS: Record<Topic, (s: Saved) => Promise<ItemRow[]>> = { bid: bidItems, news: newsItems, regulation: regulationItems };
+const LOADERS: Record<Topic, (s: Saved) => Promise<ItemRow[]>> = { bid: bidItems, news: newsItems, regulation: () => regulationItems() };
 
 /** 팝업에 보일 세 주제. 한 주제를 못 읽어도 나머지는 보인다. */
 export async function loadSettings(): Promise<TopicData[]> {

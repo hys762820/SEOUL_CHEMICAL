@@ -99,10 +99,12 @@ export function createRealLawAdapter(oc: string): LawAdapter {
           ? `${(range.from ?? "1900-01-01").replaceAll("-", "")}~${(range.to ?? "2999-12-31").replaceAll("-", "")}`
           : null;
       const maxPages = range?.maxPages ?? 10;
+      // 공포번호(53단계, 법령만): 타법개정 판을 만든 다른 법령을 찾을 때. ancNo
+      const no: Record<string, string> = kind === "law" && range?.promulgationNo ? { ancNo: range.promulgationNo } : {};
       const rows =
         kind === "law"
           ? await searchAll(
-              { target: "eflaw", query, nw: "1,2,3", sort: "ddes", ...(span ? { ancYd: span } : {}) },
+              { target: "eflaw", ...(query ? { query } : {}), nw: "1,2,3", sort: "ddes", ...(span ? { ancYd: span } : {}), ...no },
               `eflaw ${query}`,
               maxPages,
             )

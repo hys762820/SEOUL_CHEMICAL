@@ -5,8 +5,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { VAT_LABEL, type Estimate, type VatMode } from "../_lib/estimate";
-import { EstimateDocument, SaveMenu, usePdfEstimate, usePrintEstimate } from "./estimate-output";
-import { useTemplate } from "./estimate-template";
+import { EstimateDocument, FaxButton, usePdfEstimate, usePrintEstimate } from "./estimate-output";
+import { FavoritePresets, PresetPicker, useTemplate } from "./estimate-template";
 import { headButtonClass } from "./fields";
 import { FitPage } from "./fit-page";
 import { Modal } from "./modal";
@@ -71,15 +71,20 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
 
   return (
     // 넓은 화면에서는 왼쪽 입력 상자와 같은 높이로 늘어난다.
-    <section className="mb-4 flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-white @min-[900px]:absolute @min-[900px]:inset-x-0 @min-[900px]:top-0 @min-[900px]:bottom-0 @min-[900px]:mb-4">
+    <section className="mb-4 flex min-h-0 flex-col overflow-hidden rounded-card shadow-card border border-line bg-white @min-[900px]:absolute @min-[900px]:inset-x-0 @min-[900px]:top-0 @min-[900px]:bottom-0 @min-[900px]:mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-5 py-3">
         <h2 className="font-extrabold">견적서 미리보기</h2>
-        <span className="ml-auto flex gap-2">
+        <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+          {/* 이 접수의 견적서에 쓸 양식(계열사마다 다른 상호·양식, 2026-12-07 회사 피드백). 저장하면 그 접수에 이어 붙는다 */}
+          <PresetPicker />
           <button type="button" className={`${headButtonClass} w-[35px] !px-0`} aria-label="견적서 크게 보기" title="크게 보기" onClick={() => setLarge(true)}>
             <MagnifyIcon />
           </button>
-          <SaveMenu disabled={empty} busy={pdf.busy} onPdf={() => void pdf.savePdf()} onPrint={print} />
+          {/* FAX 보내기(회사 피드백). 내려받기(PDF · 인쇄)는 같은 버튼 오른쪽 ▾ 에 */}
+          <FaxButton fax={estimate.recipient.fax} disabled={empty} onPrint={print} onPdf={() => void pdf.savePdf()} pdfBusy={pdf.busy} />
         </span>
+        {/* 즐겨찾는 양식을 바로 고르는 줄(있을 때만) */}
+        <FavoritePresets className="w-full justify-end" />
         {/* 부가세는 세 가지 중 하나를 누른다. */}
         <div
           role="radiogroup"
@@ -90,7 +95,7 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
           onFocus={() => setVatHover(true)}
           onBlur={() => setVatHover(false)}
         >
-          <span className="text-[12.5px] font-semibold whitespace-nowrap text-muted">부가세</span>
+          <span className="text-sub font-semibold whitespace-nowrap text-muted">부가세</span>
           <span className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg bg-[#f1f3f7] p-1">
             {(Object.keys(VAT_SHORT) as VatMode[]).map((mode) => (
               <button
@@ -99,7 +104,7 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
                 role="radio"
                 aria-checked={estimate.vatMode === mode}
                 title={VAT_LABEL[mode]}
-                className={`h-8 min-w-0 cursor-pointer truncate rounded-md px-1 text-[12.5px] font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
+                className={`h-8 min-w-0 cursor-pointer truncate rounded-md px-1 text-body font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
                   estimate.vatMode === mode ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"
                 }`}
                 onClick={() => {
@@ -129,7 +134,7 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
           </div>
           <span
             aria-hidden
-            className="pointer-events-none absolute top-2 right-2 flex items-center gap-1 rounded-md bg-brand-navy/85 px-2 py-1 text-[11.5px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            className="pointer-events-none absolute top-2 right-2 flex items-center gap-1 rounded-md bg-brand-navy/85 px-2 py-1 text-sub font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
           >
             <MagnifyIcon /> 크게 보기
           </span>

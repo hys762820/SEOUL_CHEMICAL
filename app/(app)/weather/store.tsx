@@ -4,10 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { aggregate, type RegionAgg } from "@/lib/weather/aggregate";
 import { regionInfo, type Cell, type RegionInfo, type SnowWarn } from "@/lib/weather/engine";
-import { calendar, fmt, fromInputs, hm, isoDate, REGION_META, STAGE_NAMES, whenTxt, type Cal, type RegionMeta } from "@/lib/weather/forecast";
+import { calendar, fmt, fromInputs, hm, isoDate, REGION_META, STAGE_NAMES, type Cal, type RegionMeta } from "@/lib/weather/forecast";
 import { stages as stagesOf, type Stage } from "@/lib/weather/history";
-import { mailHTML, message, type Message } from "@/lib/weather/message";
-import { applyRecipientPatch, bundleKey, bundleTargets, defaultChannels, includedRowNames, inBundle, sigOn, sigUnits, type BundleKey, type Target } from "@/lib/weather/recipients";
+import { formatDateTime } from "@/lib/shared/date-format";
+import { SMS_NAME_MARK, forRecipient, mailHTML, message, smsText, type Message } from "@/lib/weather/message";
+import { applyRecipientPatch, bundleKey, bundleTargets, defaultChannels, includedRowNames, inBundle, sigOn, sigUnits, unitNameOf, type BundleKey, type Target } from "@/lib/weather/recipients";
 import type { Settings } from "@/lib/weather/settings";
 import { KIND_NAME, KINDS, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
 import type { NewRecipient, RecipientPatch } from "@/lib/weather/server/recipients";
@@ -36,11 +37,16 @@ export type ModalState = {
    * 채널별 승인 흐름 (2026-12-07): home 채널 고르기 → check 수신처·번호 확인 → approve 미리보기 승인·발송 → home (다음 채널).
    * 승인 창에 담은 묶음 전체를 채널 하나씩 한 번에 보낸다. auto = '승인 후 발송'(팩스부터 차례로 이어짐)
    */
-  step?: "home" | "check" | "approve";
+  /** home 1 채널 고르기 · check 2 번호 확인 · preview 3 알림 미리보기(2026-12-09) · approve 4 최종 확인 및 발송 */
+  step?: "home" | "check" | "preview" | "approve";
   chan?: Channel;
   sent?: Channel[];
   skipped?: Channel[];
   auto?: boolean;
+  /** 개별 발송으로 이미 보낸 시·군·구 줄 (`채널|시·도|유형|줄 이름`, 2026-12-08) */
+  sentUnits?: string[];
+  /** 3단계에서 '개별 발송' 목록을 펼쳤는지 */
+  each?: boolean;
 };
 export type SettingsTab = "tpl" | "rule";
 export type RegionView = RegionMeta & { cells: Cell[]; warn: SnowWarn | null; info: RegionInfo; agg: RegionAgg };
@@ -403,13 +409,16 @@ function useWeatherState(data: WeatherData) {
   const modalWhen = (m: ModalState): Date | null => (m.send === "now" ? null : fromInputs(m.date, m.time));
 
   /** 묶음 하나를 고른 채널로 승인하고 바로 보낸다 (서버가 수신처를 다시 세고 승인한 건만 보낸다) */
-  const approveBundle = async (it: QueueItem, chs: Channel[], when: Date | null = null) => {
+  const approveBundle = async (it: QueueItem, chs: Channel[], when: Date | null = null, sigs?: string[]) => {
     const t = target(it.k, it.kind);
     const msg = messageFor(it.k, it.kind, it.stage);
     const r = byKey[it.k];
     const mail = chs.includes("mail");
+    // sms: 실제 문자 글 = 알림 미리보기의 문자 (2026-12-11). 관공서는 받는 곳 이름 자리표를 서버가 이름으로 바꾼다
+    const sms = (x: Message) => (chs.includes("sms") ? smsText(x.kind === "gov" ? forRecipient(x, SMS_NAME_MARK) : x) : undefined);
     // 시·군·구(줄)마다 안내문 한 장. 서버는 수신처의 시·군·구로 골라 보낸다 (맞는 줄이 없으면 시·도 안내문)
-    const pack = (x: Message) => ({ subject: x.subject, title: x.title, lines: [...x.lines, x.source], html: mail ? mailHTML(x, "") : undefined });
+    // sender: 관공서 문자 맨 끝 발신 서명용 (2026-12-10)
+    const pack = (x: Message) => ({ subject: x.subject, title: x.title, lines: [...x.lines, x.source], html: mail ? mailHTML(x, "") : undefined, sender: x.set.sender, sms: sms(x) });
     const bySig: Record<string, ReturnType<typeof pack>> = {};
     for (const row of unitRows(it.k, it.kind)) {
       if (!row.unit) continue;
@@ -421,13 +430,14 @@ function useWeatherState(data: WeatherData) {
       kind: it.kind,
       stage: it.stage,
       issuedAt: F.issuedAt,
-      sigungu: [...sigOnOf(it.k, it.kind)],
+      // sigs: 개별·남은 곳 발송이면 그 시·군·구만 (2026-12-08)
+      sigungu: sigs ?? [...sigOnOf(it.k, it.kind)],
       excludedIds: [...unitOffOf(it.k, it.kind)].filter((id) => t.all.some((x) => x.id === id)),
       channels: chs,
       scheduledAt: when ? when.toISOString() : null,
       periodText: r.info.ev ? cal.periodText(r.info.ev) : null,
       // html: 실제 메일 본문 (알림 미리보기의 메일과 같은 모양 · 로고 그림은 메일에서 깨지지 않게 뺌)
-      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [], html: msg && mail ? mailHTML(msg, "") : undefined, bySig },
+      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [], html: msg && mail ? mailHTML(msg, "") : undefined, sender: msg?.set.sender, sms: msg ? sms(msg) : undefined, bySig },
       alertId: alertFor(it.k)?.id ?? null,
       isSample: sample,
     });
@@ -447,37 +457,81 @@ function useWeatherState(data: WeatherData) {
     if (!modal || !ch) return;
     setModal({ ...modal, step: "check", chan: ch, auto: auto || !!modal.auto });
   };
-  /** 번호 확인 → 미리보기 승인 (알림 미리보기도 그 채널로) */
+  /** 번호 확인 → 알림 미리보기 (2026-12-09 새 단계) */
+  const toPreviewStep = () => {
+    if (!modal?.chan) return;
+    setCh(modal.chan);
+    setModal({ ...modal, step: "preview" });
+  };
+  /** 알림 미리보기 → 최종 확인 및 발송 */
   const toApproveStep = () => {
     if (!modal?.chan) return;
     setCh(modal.chan);
     setModal({ ...modal, step: "approve" });
   };
-  const backStep = () => modal && setModal({ ...modal, step: modal.step === "approve" ? "check" : "home", auto: modal.step === "approve" ? modal.auto : false });
+  /** 이전: 최종 확인 → 알림 미리보기 → 번호 확인 → 채널 고르기 */
+  const backStep = () => {
+    if (!modal) return;
+    const prev = modal.step === "approve" ? "preview" : modal.step === "preview" ? "check" : "home";
+    setModal({ ...modal, step: prev, auto: prev === "home" ? false : modal.auto });
+  };
   /** 한 채널을 마친 뒤: '승인 후 발송'으로 시작했으면 다음 채널 확인으로, 아니면 첫 화면으로 */
   const afterChan = (m: ModalState) => {
     const c = m.auto ? nextChan(m) : null;
     setModal(c ? { ...m, step: "check", chan: c } : { ...m, step: "home", chan: undefined, auto: false });
   };
   const skipChan = () => modal?.chan && afterChan({ ...modal, skipped: [...(modal.skipped ?? []), modal.chan] });
-  /** 미리보기 승인: 담은 묶음마다 이 채널로 승인·발송 (이 채널로 받을 곳이 없는 묶음은 건너뜀) */
-  const sendChan = async () => {
+  /* 개별 발송 (2026-12-08): 줄(시·군·구 한 줄, 예: '수원시')마다 따로 승인·발송한다 */
+  const unitKey = (ch: Channel, k: string, kind: RecipientKind, name: string) => `${ch}|${k}|${kind}|${name}`;
+  /** 줄 하나에 들어가는 켜진 시·군·구 이름들 (구가 있는 시는 그 시의 구들) */
+  const unitSigs = (it: QueueItem, name: string) => [...sigOnOf(it.k, it.kind)].filter((s) => (unitNameOf(it.k, s) ?? s) === name);
+  /**
+   * 미리보기 승인·발송.
+   * - unit 없음 = 일괄 발송: 담은 묶음마다 이 채널로, 개별로 이미 보낸 시·군·구는 빼고 남은 곳 전부 (이 채널로 받을 곳이 없는 묶음은 건너뜀)
+   * - unit 있음 = 개별 발송: 그 줄(시·군·구)만
+   */
+  const sendChan = async (unit?: { k: string; kind: RecipientKind; name: string }) => {
     const m = modal;
     if (!m || m.busy || !m.chan) return;
     const ch = m.chan;
     setModal({ ...m, busy: true });
     let ok = 0;
     const fails: string[] = [];
-    for (const it of flowItems(m)) {
+    let note = ""; // 문자 테스트 번호 발송 결과 (서버가 '승인하고 발송 처리 · …' 뒤에 붙여 줌)
+    const sentUnits = [...(m.sentUnits ?? [])];
+    const list = unit ? flowItems(m).filter((it) => it.k === unit.k && it.kind === unit.kind) : flowItems(m);
+    for (const it of list) {
       if (!chanRecipients(it, ch).length) continue;
-      const res = await approveBundle(it, [ch]);
-      if (res.ok) ok++;
-      else fails.push(`${KIND_NAME[it.kind]} · ${byKey[it.k].n}: ${res.msg}`);
+      const pre = `${ch}|${it.k}|${it.kind}|`;
+      const done = new Set(sentUnits.filter((x) => x.startsWith(pre)).flatMap((x) => unitSigs(it, x.slice(pre.length))));
+      const sigs = unit ? unitSigs(it, unit.name) : [...sigOnOf(it.k, it.kind)].filter((s) => !done.has(s));
+      if (!sigs.length) continue;
+      const res = await approveBundle(it, [ch], null, unit || done.size ? sigs : undefined);
+      if (res.ok) {
+        ok++;
+        note = res.msg.split(" · ").slice(1).join(" · ") || note;
+        if (unit) sentUnits.push(unitKey(ch, it.k, it.kind, unit.name));
+      } else fails.push(`${unit ? unit.name : `${KIND_NAME[it.kind]} · ${byKey[it.k].n}`}: ${res.msg}`);
     }
-    const mode = data.realSend && !sample ? "실제 발송" : "모의 발송";
-    toast(fails.length ? `${CH_NAME[ch]} ${ok}개 묶음 발송 · 실패 ${fails.length}개 — ${fails[0]}` : `${CH_NAME[ch]} 승인하고 발송 처리 (${mode})`);
+    const mode = note || (data.realSend && !sample ? "실제 발송" : "모의 발송");
+    toast(
+      fails.length
+        ? `${CH_NAME[ch]} ${ok}건 발송 · 실패 ${fails.length}건 — ${fails[0]}`
+        : unit
+          ? `${unit.name} ${CH_NAME[ch]} 발송 처리 (${mode})`
+          : `${CH_NAME[ch]} 일괄 발송 처리 (${mode})`,
+    );
     await refreshState();
-    afterChan({ ...m, busy: false, sent: ok ? [...(m.sent ?? []), ch] : (m.sent ?? []) });
+    // 개별 발송은 3단계에 그대로 남아 다음 줄을 보낸다. 일괄 발송은 이 채널을 마치고 첫 화면(또는 다음 채널)으로
+    if (unit) setModal({ ...m, busy: false, each: true, sentUnits });
+    else afterChan({ ...m, busy: false, each: false, sentUnits, sent: ok ? [...(m.sent ?? []), ch] : (m.sent ?? []) });
+  };
+  /** 개별 발송 목록의 '완료': 하나라도 보냈으면 이 채널을 보낸 것으로 하고 첫 화면으로 */
+  const finishChan = () => {
+    const m = modal;
+    if (!m?.chan) return;
+    const any = (m.sentUnits ?? []).some((x) => x.startsWith(`${m.chan}|`));
+    afterChan({ ...m, each: false, sent: any ? [...(m.sent ?? []), m.chan] : (m.sent ?? []) });
   };
 
   const confirmModal = async () => {
@@ -487,7 +541,7 @@ function useWeatherState(data: WeatherData) {
     const when = modalWhen(m);
     if (m.mode === "edit" && m.job) {
       const r = await editAction(m.job.id, { scheduledAt: when ? when.toISOString() : null, channels: [...m.ch] });
-      toast(r.ok ? `${byKey[m.k].n} ${KIND_NAME[m.kind]} ${STAGE_NAMES[m.stage]} 예약을 ${whenTxt(when)}(으)로 변경했습니다` : r.msg);
+      toast(r.ok ? `${byKey[m.k].n} ${KIND_NAME[m.kind]} ${STAGE_NAMES[m.stage]} 예약을 ${formatDateTime(when)}(으)로 변경했습니다` : r.msg);
       await refreshState();
       return setModal(null);
     }
@@ -631,10 +685,12 @@ function useWeatherState(data: WeatherData) {
     chanUsable,
     nextChan,
     startChan,
+    toPreviewStep,
     toApproveStep,
     backStep,
     skipChan,
     sendChan,
+    finishChan,
     flowItems,
     previewSel,
     setPreviewSel,

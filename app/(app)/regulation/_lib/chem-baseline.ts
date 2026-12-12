@@ -5,6 +5,9 @@
 //   D 한국환경공단_유독물 GHS(2026-12-05, 42단계): 신호어, 그림문자, M계수, GHS 분류(항목별 등급·유해위험코드)
 //   E 해양수산부_위험물정보 IMDG(42단계): 같은 실행의 C UN 번호로 찾은 해상 운송 등급·포장등급·비상조치·적재방법
 //     UN 번호가 없는 품목은 부르지 않고 줄도 없다. C 조회가 실패한 품목은 E 도 실패로 둔다(지난 줄을 지우지 않게).
+//     (2026-12-07, 49단계) 소방청 자료에 그 CAS 가 없으면(검색 결과 없음) 같은 실행의 B(MSDS 목록) UN 번호로 E 를 찾는다(notice_info "UN 2693 (MSDS)").
+//     MSDS 에도 UN 번호가 없으면 E 에 "UN 번호 = 해당 없음"(notice_info "MSDS") 한 줄을 남겨 해상 운송 위험물이 아님을 판단할 수 있게 한다.
+//     B 조회가 실패했으면 E 를 부르지 않고 줄도 없다(모름). MSDS 근거 줄은 처음 한 번 기준 저장만 한다(regulation-check.ts).
 // 품목은 items.ts만 쓰고, 조회는 각 어댑터만 쓴다.
 
 import type { KecoChemicalsAdapter, KecoLookup } from "../_adapters/keco-chemicals";
@@ -14,14 +17,20 @@ import type { ImdgLookup, MofImdgAdapter } from "../_adapters/mof-imdg";
 import type { HazmatLookup, NfaHazmatAdapter } from "../_adapters/nfa-hazmat";
 import type { RegulationItem } from "./items";
 
-export type ChemSource = "A" | "B" | "C" | "D" | "E";
-export const CHEM_SOURCE_LIST: readonly ChemSource[] = ["A", "B", "C", "D", "E"];
+// F = 식품첨가물공전(60단계): 품목마다 묻지 않고 목록 전체를 일주일에 한 번 받는다(food-additive.ts). 그래서 CHEM_SOURCE_LIST 에는 없다
+export type ChemSource = "A" | "B" | "C" | "D" | "E" | "F";
+/** 품목마다 묻는 출처(F 식품첨가물공전은 목록 전체를 따로 받는다) */
+export type LookupChemSource = Exclude<ChemSource, "F">;
+export const CHEM_SOURCE_LIST: readonly LookupChemSource[] = ["A", "B", "C", "D", "E"];
 
 /** D(GHS) 분류 줄의 category 앞부분. 예: "GHS 분류 > 피부 부식성/자극성" */
 export const GHS_HAZARD_PREFIX = "GHS 분류 > ";
 
 export const NOT_APPLICABLE = "해당 없음"; // 찾았는데 그 분류에 해당하지 않음
 export const NOT_FOUND = "검색 결과 없음"; // 그 CAS가 API에 아예 없음
+/** E 줄의 UN 번호를 MSDS 에서 가져왔다는 표시(49단계): notice_info "MSDS" 또는 "UN 2693 (MSDS)" */
+export const MSDS_UN_MARK = "MSDS";
+export const MSDS_UN_MARK_PAREN = "(MSDS)";
 
 export type ChemBaselineRow = {
   no: number;
@@ -73,7 +82,7 @@ type Options = {
   adapters: ChemAdapters;
   items: readonly RegulationItem[];
   delayMs?: number; // 호출 사이 쉬는 시간
-  onLookup?: (item: RegulationItem, source: ChemSource, index: number, total: number) => void;
+  onLookup?: (item: RegulationItem, source: LookupChemSource, index: number, total: number) => void;
 };
 
 export async function buildChemBaseline({
@@ -97,9 +106,26 @@ export async function buildChemBaseline({
     const summary: ChemItemSummary = { no: item.no, nameKo: item.nameKo, cas: item.cas, A: "", B: "", C: "", D: "", E: "", engNames: [] };
     // C 결과의 UN 번호(E 조회용). undefined = C 조회 실패
     let unNo: string | undefined;
+    // C 에 그 CAS 가 없음(검색 결과 없음, 49단계)
+    let cNotFound = false;
+    // B(MSDS 목록)의 UN 번호(49단계, C 에 그 CAS 가 없을 때 E 조회용). undefined = B 조회 실패
+    let msdsUn: string | undefined;
+    let unFromMsds = false;
     for (const source of CHEM_SOURCE_LIST) {
       const base = { no: item.no, nameKo: item.nameKo, cas: item.cas, source };
       if (source === "E") {
+        if (unNo === "" && cNotFound && msdsUn !== undefined) {
+          // 소방청에 없는 품목(49단계): MSDS UN 번호로. 없으면 "해당 없음" 줄(해상 운송 위험물 아님)
+          if (/^\d{4}$/.test(msdsUn)) {
+            unNo = msdsUn;
+            unFromMsds = true;
+          } else {
+            rows.push({ ...base, category: "UN 번호", value: NOT_APPLICABLE, noticeInfo: MSDS_UN_MARK });
+            summary.E = "UN 번호 없음(MSDS)";
+            index++;
+            continue;
+          }
+        }
         if (unNo === undefined) {
           failures.push({ ...base, error: "소방청 UN 번호를 확인하지 못해 해상 위험물(IMDG)을 찾지 않았습니다" });
           summary.E = "실패";
@@ -121,13 +147,18 @@ export async function buildChemBaseline({
           const keco = await adapters.A.lookupByCas(item.cas);
           summary.engNames = [...new Set(keco.substances.map((x) => x.nameEng).filter(Boolean))];
           result = fromKeco(keco);
-        } else if (source === "B") result = fromMsds(await adapters.B.lookupByCas(item.cas));
+        } else if (source === "B") {
+          const msds = await adapters.B.lookupByCas(item.cas);
+          msdsUn = msds.chemicals.map((c) => c.unNo.trim()).find((u) => /^\d{4}$/.test(u)) ?? "";
+          result = fromMsds(msds);
+        }
         else if (source === "C") {
           const hz = await adapters.C.lookupByCas(item.cas);
           unNo = hz.found && hz.material ? hz.material.unNo.trim() : "";
+          cNotFound = !hz.found || !hz.material;
           result = fromHazmat(hz);
         } else if (source === "D") result = fromGhs(await adapters.D.lookupByCas(item.cas));
-        else result = fromImdg(await adapters.E.lookupByUn(unNo!), unNo!);
+        else result = fromImdg(await adapters.E.lookupByUn(unNo!), unNo!, unFromMsds);
         rows.push(...result.rows.map((r) => ({ ...base, ...r })));
         summary[source] = result.summary;
       } catch (e) {
@@ -271,8 +302,8 @@ function fromGhs(r: GhsLookup): { rows: PartialRow[]; summary: string } {
 
 // ---- E: 해상 위험물(IMDG) ----
 // 포장등급별 여러 줄은 칸마다 서로 다른 값만 모아 잇는다. notice_info 에 찾은 UN 번호를 둔다(UN 이 바뀌면 그것도 바뀜으로 잡힌다).
-function fromImdg(r: ImdgLookup, unNo: string): { rows: PartialRow[]; summary: string } {
-  const noticeInfo = `UN ${unNo}`;
+function fromImdg(r: ImdgLookup, unNo: string, fromMsds = false): { rows: PartialRow[]; summary: string } {
+  const noticeInfo = `UN ${unNo}${fromMsds ? ` ${MSDS_UN_MARK_PAREN}` : ""}`;
   if (!r.found) return { rows: [{ category: "", value: NOT_FOUND, noticeInfo }], summary: NOT_FOUND };
   const pick = (f: (x: ImdgLookup["rows"][number]) => string) => unique(r.rows.map(f).filter(Boolean));
   const fields: [string, string[], string][] = [

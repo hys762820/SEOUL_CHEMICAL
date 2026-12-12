@@ -9,7 +9,7 @@ import { GridRow } from "./grid-row";
 import { prettyDates, viewHref } from "./view";
 import type { ViewState } from "./view";
 
-// 품목별 현재 규제 "한눈에 보기"(?tab=items&view=grid): 품목 × 법령 표. 새 규칙을 짓지 않는다 — 동그라미는 지금 세관장확인 기준 줄의 적용 여부 그대로.
+// 현재 적용 규제 "한눈에 보기"(?tab=items&view=grid): 품목 × 법령 표. 새 규칙을 짓지 않는다 — 동그라미는 지금 세관장확인 기준 줄의 적용 여부 그대로.
 // 줄 = 지금 품목 목록(번호 순, 검색어가 있으면 거른 품목만). 첫 칸 "번호 품명" + 아래 HS 10자리, 최근 7일 변경 내역이 있으면 "● 변경"(2026-12-04 "● 바뀜"에서 바꿈).
 // 칸 = 세관장확인 지금 기준에 나오는 법령('해당 없음(다른 물질)' 줄은 뺌), 감시 목록(law-watch.ts) 순서(목록에 없는 법령은 뒤에 이름 순).
 //   칸 이름은 짧게(아래 SHORT_NAME, 화면 이름표만). 맨 오른쪽 "위험물" 칸: 위험물(소방청) 품명이 '제N류'로 시작하면 "제N류".
@@ -60,10 +60,10 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
   const rows = details.slice().sort((a, b) => a.item.no - b.item.no);
   return (
     <div>
-      <h3 className="mb-1.5 text-[16px] font-extrabold text-ink">품목별 세관장확인 요건 비교</h3>
-      {COMMON_LAWS.length > 0 && <p className="mb-1 text-[13px] text-ink">모든 품목에 공통 적용: {COMMON_LAWS.join(", ")}</p>}
+      <h3 className="mb-1.5 text-card font-bold text-ink">품목별 세관장확인 요건 비교</h3>
+      {COMMON_LAWS.length > 0 && <p className="mb-1 text-body text-ink">모든 품목에 공통 적용: {COMMON_LAWS.join(", ")}</p>}
       {/* 범례(표 위 한 줄) */}
-      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink">
+      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-ink">
         <span className="inline-flex items-center gap-1.5">
           <Dot applies="항상" /> 항상
         </span>
@@ -80,13 +80,13 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
           <span className="font-bold">–</span> 요건 없음
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="text-[12px] font-semibold">해당 없음</span> 같은 HS 코드의 다른 물질 대상
+          <span className="text-body font-semibold">해당 없음</span> 같은 HS 코드의 다른 물질 대상
         </span>
       </p>
-      <div className="overflow-x-auto rounded-xl border border-line">
-        <table className="w-full border-collapse text-[14px]">
+      <div className="overflow-x-auto rounded-card shadow-card border border-line">
+        <table className="w-full border-collapse text-body">
           <thead>
-            <tr className="bg-canvas text-[13px] font-bold text-brand-navy">
+            <tr className="bg-canvas text-body font-bold text-brand-navy">
               <th scope="col" className="sticky left-0 z-10 min-w-[200px] bg-canvas px-3 py-2 text-left">
                 품목
               </th>
@@ -112,9 +112,9 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
                       {d.item.no} {d.item.nameKo}
                     </Link>
                     {(recentCounts.get(d.item.no) ?? 0) > 0 && (
-                      <span className="ml-1.5 text-[12px] font-semibold whitespace-nowrap text-brand-sky">● 변경</span>
+                      <span className="ml-1.5 text-body font-semibold whitespace-nowrap text-brand-sky">● 변경</span>
                     )}
-                    <span className="block text-[12.5px] text-ink tabular-nums">
+                    <span className="block text-body text-ink tabular-nums">
                       {d.slots
                         .filter((s) => s.enabled)
                         .map((s) => s.code)
@@ -132,7 +132,7 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
                             <span className="sr-only">{c.applies}</span>
                           </span>
                         ) : otherOnly ? (
-                          <span className="text-[12px] font-semibold whitespace-nowrap text-ink" title={`${l} · 같은 HS 코드의 다른 물질 대상`}>
+                          <span className="text-body font-semibold whitespace-nowrap text-ink" title={`${l} · 같은 HS 코드의 다른 물질 대상`}>
                             해당 없음
                           </span>
                         ) : (
@@ -173,5 +173,5 @@ function Dot({ applies }: { applies: Applies }) {
 }
 
 function HazmatBox({ text }: { text: string }) {
-  return <span className="inline-block rounded bg-brand-navy px-1.5 py-px text-[12px] font-bold whitespace-nowrap text-white">{text}</span>;
+  return <span className="inline-block rounded bg-brand-navy px-1.5 py-px text-body font-bold whitespace-nowrap text-white">{text}</span>;
 }

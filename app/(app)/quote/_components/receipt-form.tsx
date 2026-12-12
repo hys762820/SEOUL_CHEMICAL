@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { PageHead } from "@/app/(app)/page-frame";
+import type { AddressHit } from "../_adapters/address-search/types";
 import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/actions";
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
@@ -17,6 +18,8 @@ import { phoneDigits, withCommas } from "../_lib/format";
 import {
   EMPTY_ITEM,
   PAYMENT_SUGGESTIONS,
+  mergeDistrict,
+  mergeSpecialIntoMemo,
   PRODUCTS,
   SPECS,
   UNLOAD_METHODS,
@@ -31,9 +34,13 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
-import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, secondaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
+import { AddressFields } from "./address-search";
+import { assignNextPreset, useTemplateOwner } from "./estimate-template";
+import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
+import { PaymentMethodField } from "./payment-method";
 import { PhoneSearch } from "./phone-search";
+import { formatDateTime } from "@/lib/shared/date-format";
 
 const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
   "apartmentName",
@@ -84,7 +91,7 @@ function LoadedNote({ fields }: { fields: CustomerFields }) {
   const missing = parts.filter(([, value]) => !value).map(([name]) => name);
 
   return (
-    <p className="mt-1 text-[12.5px] text-muted">
+    <p className="mt-1 text-sub text-muted">
       {loaded.length > 0 && `지난 거래에서 불러옴: ${loaded.join(", ")}`}
       {loaded.length > 0 && missing.length > 0 && " · "}
       {missing.length > 0 && <strong className="text-[#7a5200]">이력에 없음: {missing.join(", ")}</strong>}
@@ -93,6 +100,8 @@ function LoadedNote({ fields }: { fields: CustomerFields }) {
 }
 
 export function ReceiptForm({ today }: { today: string }) {
+  /** 로그인한 사람(이 사람의 브라우저에 저장한 견적서 양식을 쓴다) */
+  const owner = useTemplateOwner();
   const [input, setInput] = useState<ReceiptInput>(() => emptyReceipt(today));
   const [phoneQuery, setPhoneQuery] = useState("");
   const [selected, setSelected] = useState<CustomerDetail | null>(null);
@@ -165,6 +174,13 @@ export function ReceiptForm({ today }: { today: string }) {
     setInput((prev) => ({ ...prev, [key]: value }));
   };
 
+  /** 주소 검색에서 고른 주소로 도/광역시 · 시/군/구 · 구를 채운다(주소 · 상세주소는 AddressFields 가 채움) */
+  const applyRegion = (hit: AddressHit) => {
+    setDraftMessage("");
+    clearErrors(["sido", "sigungu", "district"]);
+    setInput((prev) => ({ ...prev, sido: hit.sido, sigungu: [hit.sigungu, hit.district].filter(Boolean).join(" "), district: "" }));
+  };
+
   const setItem = (index: number, patch: Partial<ItemInput>) => {
     setDraftMessage("");
     clearErrors(Object.keys(patch).map((key) => `items.${index}.${key}`));
@@ -202,7 +218,7 @@ export function ReceiptForm({ today }: { today: string }) {
       if (request !== latestPick.current) return;
       if (!loaded.ok) return setLoadMessage(loaded.message);
 
-      const fields = { ...loaded.customer.fields };
+      const fields = mergeDistrict({ ...loaded.customer.fields });
       // 검색에 맞은 번호가 있으면 그 번호를 채운다.
       if (match) {
         const key = ({ mobile: "mobile", office: "officePhone", fax: "fax" } as const)[match.phoneType];
@@ -242,8 +258,13 @@ export function ReceiptForm({ today }: { today: string }) {
     setResult(null);
 
     const next = withoutFilled(input);
-    // 010 으로 시작하면 핸드폰, 아니면 사무실번호 칸에 넣는다.
-    const phoneKey = phoneDigits(phoneQuery).startsWith("010") ? "mobile" : "officePhone";
+    // 010 으로 시작하면 핸드폰, 고른 단지의 관리사무소 팩스와 같으면 팩스, 아니면 사무실번호 칸에 넣는다.
+    const queryDigits = phoneDigits(phoneQuery);
+    const phoneKey = queryDigits.startsWith("010")
+      ? "mobile"
+      : candidate?.fax && phoneDigits(candidate.fax) === queryDigits
+        ? "fax"
+        : "officePhone";
     if (phoneQuery && !next[phoneKey]) next[phoneKey] = phoneQuery;
 
     const filled: Partial<CustomerFields> = {};
@@ -252,6 +273,9 @@ export function ReceiptForm({ today }: { today: string }) {
       for (const key of ["sido", "sigungu", "addressDetail"] as const) {
         if (!next[key].trim() && candidate[key]) next[key] = filled[key] = candidate[key];
       }
+      // 공동주택 공공자료면 관리사무소 전화 · 팩스도 빈 칸에 채운다
+      if (candidate.tel && !next.officePhone.trim()) next.officePhone = filled.officePhone = candidate.tel;
+      if (candidate.fax && !next.fax.trim()) next.fax = filled.fax = candidate.fax;
     }
     setInput(next);
     setAutoFilled(filled);
@@ -286,7 +310,7 @@ export function ReceiptForm({ today }: { today: string }) {
   function resume(draft: Draft) {
     latestPick.current += 1;
     draftId.current = draft.id;
-    const restored = { ...emptyReceipt(today), ...draft.input, items: draft.input.items.map(upgradeItem) };
+    const restored = mergeDistrict(mergeSpecialIntoMemo({ ...emptyReceipt(today), ...draft.input, items: draft.input.items.map(upgradeItem) }));
     setVatMode(draft.vatMode ?? "excluded");
     setChecked([]);
     setInput(restored);
@@ -334,6 +358,8 @@ export function ReceiptForm({ today }: { today: string }) {
         saved = { status: "error", message: "저장 요청에 실패했습니다. 입력한 내용은 그대로 있습니다." };
       }
       if (saved.status === "saved") {
+        // 미리보기에서 고른 양식(있으면)을 이 접수에 이어 붙인다
+        assignNextPreset(owner, saved.receiptId);
         if (draftId.current) removeDraft(draftId.current);
         reset();
         setSavedOpen(true);
@@ -354,8 +380,7 @@ export function ReceiptForm({ today }: { today: string }) {
       ...(receipt.addressDetail
         ? {
             sido: receipt.sido,
-            sigungu: receipt.sigungu,
-            district: receipt.district,
+            ...mergeDistrict({ sigungu: receipt.sigungu, district: receipt.district }),
             addressDetail: receipt.addressDetail,
           }
         : {}),
@@ -489,10 +514,10 @@ export function ReceiptForm({ today }: { today: string }) {
           </div>
         </div>
 
-        <div aria-live="polite" className="text-[13px] empty:hidden [&>*]:mt-2">
+        <div aria-live="polite" className="text-body empty:hidden [&>*]:mt-2">
           {result?.status === "saved" && (
             <div className="flex flex-wrap items-center gap-2">
-              <strong className="mr-1 text-[14px] text-brand-navy">저장했습니다. 견적번호 {result.quoteNo}</strong>
+              <strong className="mr-1 text-body text-brand-navy">저장했습니다. 견적번호 {result.quoteNo}</strong>
               <Link href={`/quote/history/detail?id=${result.receiptId}`} className={headPrimaryButtonClass}>
                 견적서 보기 →
               </Link>
@@ -542,7 +567,7 @@ export function ReceiptForm({ today }: { today: string }) {
           }}
         >
           {/* 넓으면 01~03 단계 모두 같은 높이(02 주문 품목에 품목 한 줄일 때)다. 넘치는 내용은 상자 안에서 내려 본다. */}
-          <section className="mb-4 flex flex-col rounded-xl border border-line bg-white px-5 py-4 @min-[900px]:h-[var(--quote-form-height)]">
+          <section className="mb-4 flex flex-col rounded-card shadow-card border border-line bg-white px-5 py-4 @min-[900px]:h-[var(--quote-form-height)]">
             <div role="tablist" aria-label="접수 입력 단계" className="grid grid-cols-3 gap-1 rounded-xl bg-[#f1f3f7] p-1">
               {STEPS.map((name, index) => {
                 // 이 단계에서 고칠 칸 수. 빨간 점 대신 '확인 N' 작은 글자 표시로 알린다.
@@ -556,13 +581,13 @@ export function ReceiptForm({ today }: { today: string }) {
                     aria-selected={step === index}
                     aria-controls={`quote-step-${index}`}
                     onClick={() => goTo(index, false)}
-                    className={`cursor-pointer rounded-lg px-1.5 py-2 text-[13px] leading-tight font-bold break-keep min-[560px]:text-[15px] focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                    className={`cursor-pointer rounded-lg px-1.5 py-2 text-body leading-tight font-bold break-keep min-[560px]:text-body focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
                       step === index ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"
                     }`}
                   >
                     {String(index + 1).padStart(2, "0")} {name}
                     {errorCount > 0 && (
-                      <span className="ml-1.5 inline-block rounded-md bg-red-50 px-1.5 align-[2px] text-[11px] leading-[18px] font-bold text-red-700 ring-1 ring-red-200">
+                      <span className="ml-1.5 inline-block rounded-md bg-red-50 px-1.5 align-[2px] text-tag leading-[18px] font-bold text-red-700 ring-1 ring-red-200">
                         확인 {errorCount}
                       </span>
                     )}
@@ -570,13 +595,13 @@ export function ReceiptForm({ today }: { today: string }) {
                 );
               })}
             </div>
-            <h2 className="mt-4 mb-2.5 text-[17px] font-extrabold">
+            <h2 className="mt-4 mb-2.5 text-card font-bold">
               {String(step + 1).padStart(2, "0")} {STEPS[step]}
             </h2>
 
             <div className="-mx-5 min-h-0 flex-1 px-5 @min-[900px]:overflow-y-auto">
             <div {...panelProps(0)}>
-              {/* 전화번호 찾기와 아파트명은 넓으면 한 줄에 나란히 둔다. */}
+              {/* 전화번호 찾기와 거래처명은 넓으면 한 줄에 나란히 둔다. 아파트뿐 아니라 기업(B2B) 거래처도 받으므로 '거래처명'(2026-12-07 회사 피드백). */}
               <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
               <div className="min-w-0">
               <PhoneSearch
@@ -585,7 +610,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 onPick={(match) => pickCustomer(match.customerId, match)}
                 onNew={startNewCustomer}
               />
-              <p aria-live="polite" className="mt-1.5 text-[12.5px] font-semibold text-brand-navy">
+              <p aria-live="polite" className="mt-1.5 text-body font-semibold text-brand-navy">
                 {loading ? "거래처를 불러오는 중" : selected ? `기존 거래처: ${selected.fields.apartmentName}` : "신규 거래처로 등록됩니다."}
                 {selected && (
                   <button type="button" className={`${buttonClass} ml-2`} onClick={() => startNewCustomer()}>
@@ -593,19 +618,15 @@ export function ReceiptForm({ today }: { today: string }) {
                   </button>
                 )}
               </p>
-              {sourceUrl && (
-                <a href={sourceUrl} target="_blank" rel="noreferrer" className={`${secondaryButtonClass} mt-1`}>
-                  고른 AI 후보의 출처 확인 <span aria-hidden>↗</span>
-                </a>
-              )}
+              {/* '고른 후보를 지도 · 출처에서 확인' 링크는 뺐다(2026-12-08 담당자 요청). 후보 목록의 출처 표시는 그대로 */}
               {selected && !loading && <LoadedNote fields={selected.fields} />}
               {loadMessage && (
-                <p role="alert" className="mt-1 text-[12px] text-red-700">
+                <p role="alert" className="mt-1 text-body text-red-700">
                   {loadMessage}
                 </p>
               )}
               </div>
-              {text("apartmentName", "아파트명", { required: true })}
+              {text("apartmentName", "거래처명", { required: true })}
               </div>
 
               {/* 넓으면 한 줄에 세 칸씩 놓아 상세주소까지 내리지 않고 보이게 한다. */}
@@ -618,14 +639,37 @@ export function ReceiptForm({ today }: { today: string }) {
                 {text("mobile", "핸드폰", { type: "tel" })}
                 {text("officePhone", "사무실번호", { type: "tel" })}
                 {text("fax", "팩스", { type: "tel", required: true })}
-                {text("sido", "도/광역시")}
-                {text("sigungu", "시/군/구")}
-                {text("district", "구 (시 아래)")}
-                {text("addressDetail", "상세주소", { required: true, className: "min-[560px]:col-span-2 min-[720px]:col-span-3" })}
+                {/* 주소: [주소 검색]으로 고르면 주소와 도/광역시 · 시/군/구 · 구가 정해진 꼴로 채워지고, 상세주소에 건물명 · 동 · 호수를 덧붙인다.
+                    저장은 상세주소 칸 하나에 '주소 + 상세주소'를 합쳐서(배차 · 이력이 그대로 읽음). 2026-12-09 담당자 요청 배치 */}
+                <AddressFields value={input.addressDetail} onChange={(v) => set("addressDetail", v)} onRegion={applyRegion} error={errors.addressDetail} hl={FIELD_HL.addressDetail}>
+                  {/* 시·도 · 시/군/구를 한 칸에 나란히(구는 시/군/구에 합침: '성남시 분당구'. 검색으로 채워짐, 직접 고쳐도 됨) */}
+                  <Field group label="지역" hl={FIELD_HL.sido}>
+                    <div className="grid grid-cols-[2fr_3fr] gap-1.5">
+                      {(
+                        [
+                          ["sido", "시·도"],
+                          ["sigungu", "시/군/구"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <input
+                          key={key}
+                          className={`${inputClass} min-w-0 px-2.5`}
+                          type="text"
+                          autoComplete="off"
+                          placeholder={label}
+                          aria-label={label}
+                          aria-invalid={Boolean(errors[key])}
+                          value={input[key]}
+                          onChange={(e) => set(key, e.target.value)}
+                        />
+                      ))}
+                    </div>
+                  </Field>
+                </AddressFields>
               </div>
 
               {conflicts.length > 0 && selected && (
-                <p className="mt-3 text-[12.5px] text-muted">
+                <p className="mt-3 text-sub text-muted">
                   저장된 거래처 정보와 다른 칸이 {conflicts.length}개 있습니다.
                   <button
                     type="button"
@@ -642,26 +686,26 @@ export function ReceiptForm({ today }: { today: string }) {
                 </p>
               )}
               {differs.length > 0 && (
-                <label className="mt-2 flex cursor-pointer items-center gap-1.5 text-[12.5px] font-semibold">
+                <label className="mt-2 flex cursor-pointer items-center gap-1.5 text-body font-semibold">
                   <input type="checkbox" className="size-4 accent-brand-navy" checked={updateCustomer} onChange={(e) => setUpdateCustomer(e.target.checked)} />
                   바뀐 내용을 거래처 정보에도 저장
                 </label>
               )}
               {selected && (
-                <section className="mt-5 rounded-xl border border-line-soft p-3">
-                  <h3 className="mb-2 font-extrabold">이 거래처 최근 접수</h3>
-                  {selected.recent.length === 0 && <p className="text-[12.5px] text-faint">접수 이력이 없습니다.</p>}
+                <section className="mt-5 rounded-card border border-line-soft p-3">
+                  <h3 className="mb-2 font-bold">이 거래처 최근 접수</h3>
+                  {selected.recent.length === 0 && <p className="text-sub text-faint">접수 이력이 없습니다.</p>}
                   {selected.recent.map((receipt) => (
                     <div key={receipt.id} className="border-t border-line-soft py-2.5">
                       <p className="font-bold">
                         {receipt.receiptDate} <span className="font-normal text-faint">{receipt.quoteNo}</span>
                       </p>
-                      <p className="text-[12.5px] break-words text-muted">팩스 {receipt.fax || "없음"}</p>
-                      <p className="text-[12.5px] break-words text-muted">
+                      <p className="text-sub break-words text-muted">팩스 {receipt.fax || "없음"}</p>
+                      <p className="text-sub break-words text-muted">
                         주소 {[receipt.sido, receipt.sigungu, receipt.district, receipt.addressDetail].filter(Boolean).join(" ") || "없음"}
                       </p>
                       {receipt.items.map((line, i) => (
-                        <p key={i} className="text-[12.5px] text-muted">
+                        <p key={i} className="text-sub text-muted">
                           {line.productName} {line.specKg !== null ? `${line.specKg}kg ` : line.specText && `${line.specText} `}
                           {line.qty !== null && `${line.qty.toLocaleString("ko-KR")}포`}
                           {line.unitPrice !== null && ` · ${line.unitPrice.toLocaleString("ko-KR")}원${line.priceIsTemp ? " (임의단가)" : ""}`}
@@ -684,7 +728,7 @@ export function ReceiptForm({ today }: { today: string }) {
             <div {...panelProps(1)}>
               {input.items.length > 1 && (
                 <div className="mb-2 flex flex-wrap items-center gap-3">
-                  <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-bold">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-body font-bold">
                     <input
                       type="checkbox"
                       className="size-4 accent-brand-navy"
@@ -693,7 +737,7 @@ export function ReceiptForm({ today }: { today: string }) {
                     />
                     전체 선택
                   </label>
-                  <button type="button" className={buttonClass} disabled={checked.length === 0} onClick={removeChecked}>
+                  <button type="button" className={smallButtonClass} disabled={checked.length === 0} onClick={removeChecked}>
                     선택한 품목 삭제{checked.length > 0 && ` (${checked.length})`}
                   </button>
                 </div>
@@ -701,9 +745,9 @@ export function ReceiptForm({ today }: { today: string }) {
               {input.items.map((line, index) => {
                 const error = (key: string) => errors[`items.${index}.${key}`];
                 return (
-                  <div key={index} className={`mb-3 rounded-xl border p-3 ${checked.includes(index) ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft"}`}>
+                  <div key={index} className={`mb-3 rounded-card border p-3 ${checked.includes(index) ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft"}`}>
                     <div className="mb-2 flex items-center gap-3">
-                      <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-bold text-muted">
+                      <label className="flex cursor-pointer items-center gap-1.5 text-sub font-bold text-muted">
                         {input.items.length > 1 && (
                           <input
                             type="checkbox"
@@ -735,8 +779,8 @@ export function ReceiptForm({ today }: { today: string }) {
               <button type="button" className={buttonClass} onClick={() => set("items", [...input.items, { ...EMPTY_ITEM }])}>
                 + 품목 추가
               </button>
-              {errors.items && <p className="mt-1 text-[12px] text-red-700">{errors.items}</p>}
-              <dl className="mt-4 space-y-1 rounded-xl bg-[#f6f8fb] p-3 text-[13px] tabular-nums">
+              {errors.items && <p className="mt-1 text-body text-red-700">{errors.items}</p>}
+              <dl className="mt-4 space-y-1 rounded-card bg-[#f6f8fb] p-3 text-body tabular-nums">
                 {[
                   ["품목 금액", estimate.lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0)],
                   ["배송료 + 지하독차 비용", estimate.deliveryFee + estimate.truckFee],
@@ -747,7 +791,7 @@ export function ReceiptForm({ today }: { today: string }) {
                     <dd>{Number(value).toLocaleString("ko-KR")}원</dd>
                   </div>
                 ))}
-                <div className="flex justify-between gap-3 border-t border-line pt-1 text-[16px] font-extrabold text-brand-navy">
+                <div className="flex justify-between gap-3 border-t border-line pt-1 text-card font-bold text-brand-navy">
                   <dt>최종 금액</dt>
                   <dd>{totals.total.toLocaleString("ko-KR")}원</dd>
                 </div>
@@ -775,14 +819,17 @@ export function ReceiptForm({ today }: { today: string }) {
                 <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-3">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
-                  <Field label="특이사항">
-                    <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
+                  {/* 특이사항 칸은 없앴다(2026-12-09 담당자 요청): 특이사항도 비고에 쓴다 */}
+                  <Field label="비고" hl="remarks">
+                    <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                   </Field>
                 </div>
               </div>
 
               {/* 결제 구역. 배송조건과 구분선으로만 나눈다. */}
-              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2 @min-[900px]:mt-10 @min-[900px]:pt-9">
+              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2 @min-[900px]:mt-8 @min-[900px]:pt-5">
+                {/* 결제방식(2026-12-09 담당자 요청): 계산서 발행(계좌이체)이 기본, 가끔 카드 결제, 그 밖은 직접 입력 */}
+                <PaymentMethodField value={input.paymentMethod ?? ""} onChange={(v) => set("paymentMethod", v)} />
                 <Field label="결제일" hl="conditions">
                   <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
                   <datalist id="quote-payment-terms">
@@ -790,9 +837,6 @@ export function ReceiptForm({ today }: { today: string }) {
                       <option key={option} value={option} />
                     ))}
                   </datalist>
-                </Field>
-                <Field label="비고" hl="remarks">
-                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                 </Field>
               </div>
             </div>
@@ -859,13 +903,12 @@ function DraftsMenu({ drafts, onResume, onRemove }: { drafts: Draft[]; onResume:
   }, [open]);
 
   const sorted = [...drafts].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-  const when = (value: string) =>
-    new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const when = (value: string) => formatDateTime(value);
 
   return (
     <div ref={box} className="relative">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} className={headSecondaryButtonClass} disabled={drafts.length === 0} onClick={() => setOpen(!open)}>
-        임시저장 불러오기{drafts.length > 0 && <span className="rounded-full bg-brand-navy px-1.5 text-[11.5px] leading-[18px] text-white">{drafts.length}</span>}
+        임시저장 불러오기{drafts.length > 0 && <span className="rounded-full bg-brand-navy px-1.5 text-sub leading-[18px] text-white">{drafts.length}</span>}
       </button>
       {open && (
         <div
@@ -886,13 +929,13 @@ function DraftsMenu({ drafts, onResume, onRemove }: { drafts: Draft[]; onResume:
                       onResume(draft);
                     }}
                   >
-                    <span className="block truncate text-[13.5px] font-bold text-ink">{draft.input.apartmentName || draft.phoneQuery || "아파트명 미입력"}</span>
-                    <span className="block truncate text-[12px] text-faint">
+                    <span className="block truncate text-body font-bold text-ink">{draft.input.apartmentName || draft.phoneQuery || "거래처명 미입력"}</span>
+                    <span className="block truncate text-sub text-faint">
                       {when(draft.savedAt)}
                       {products.length > 0 && ` · ${products.join(", ")}`}
                     </span>
                   </button>
-                  <button type="button" aria-label="이 임시저장 삭제" title="삭제" className="cursor-pointer px-2 text-[16px] text-muted hover:text-red-700" onClick={() => onRemove(draft)}>
+                  <button type="button" aria-label="이 임시저장 삭제" title="삭제" className="cursor-pointer px-2 text-body text-muted hover:text-red-700" onClick={() => onRemove(draft)}>
                     ×
                   </button>
                 </li>

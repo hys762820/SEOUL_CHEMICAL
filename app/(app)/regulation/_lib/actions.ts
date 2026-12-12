@@ -35,16 +35,31 @@ export async function addRecipientAction(_prev: AddRecipientState, formData: For
   return { ok: true, message: `${result.email} 을(를) 추가했습니다.` };
 }
 
+/** 받기 켜기·끄기·삭제의 결과(111단계: 실패하면 오류 화면 대신 한국어 한 문장. 원문은 서버 로그에만) */
+export type RecipientActionResult = { ok: boolean; message: string };
+
 /** 받기 켜기/끄기 */
-export async function setRecipientEnabledAction(id: number, enabled: boolean): Promise<void> {
+export async function setRecipientEnabledAction(id: number, enabled: boolean): Promise<RecipientActionResult> {
   await requireAllowedUser();
-  await setRecipientEnabled(createSupabaseAdminClient(), toId(id), enabled === true);
+  try {
+    await setRecipientEnabled(createSupabaseAdminClient(), toId(id), enabled === true);
+  } catch (e) {
+    console.error("[규제] 받기 설정 바꾸기 실패:", e instanceof Error ? e.message : e);
+    return { ok: false, message: "바꾸지 못했어요. 잠시 뒤 다시 해 주세요." };
+  }
   refresh();
+  return { ok: true, message: "" };
 }
 
 /** 받는 사람 삭제 */
-export async function deleteRecipientAction(id: number): Promise<void> {
+export async function deleteRecipientAction(id: number): Promise<RecipientActionResult> {
   await requireAllowedUser();
-  await deleteRecipient(createSupabaseAdminClient(), toId(id));
+  try {
+    await deleteRecipient(createSupabaseAdminClient(), toId(id));
+  } catch (e) {
+    console.error("[규제] 받는 사람 삭제 실패:", e instanceof Error ? e.message : e);
+    return { ok: false, message: "삭제하지 못했어요. 잠시 뒤 다시 해 주세요." };
+  }
   refresh();
+  return { ok: true, message: "" };
 }

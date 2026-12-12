@@ -23,6 +23,30 @@
       "timezone": "Asia/Seoul",
       "path": "/api/cron/collect-news",
       "requestMethod": "GET"
+    },
+    "quote-apartments": {
+      "schedule": "5,20,35,50 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/quote-apartments",
+      "requestMethod": "GET"
+    },
+    "quote-companies": {
+      "schedule": "10,25,40,55 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/quote-companies",
+      "requestMethod": "GET"
+    },
+    "bid-collect": {
+      "schedule": "0 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/bid-collect",
+      "requestMethod": "GET"
+    },
+    "bid-backfill": {
+      "schedule": "30 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/bid-backfill",
+      "requestMethod": "GET"
     }
   }
 }

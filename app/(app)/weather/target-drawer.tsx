@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { regionInfo, warnName } from "@/lib/weather/engine";
 import { fmt } from "@/lib/weather/forecast";
 import { sigunguChoices } from "@/lib/weather/recipient-import";
@@ -8,6 +8,7 @@ import { cityOfSig, defaultSigOn, hasContact, inBundle, issues, sigMatch } from 
 import { KIND_NAME, TYPE_LABEL, type Recipient, type RecipientKind, type RecipientType } from "@/lib/weather/types";
 import { useWeather, type DrawerFilter } from "./store";
 import { Pager } from "./pager";
+import { formatDate } from "@/lib/shared/date-format";
 
 const FILTERS: [DrawerFilter, string][] = [
   ["all", "전체"],
@@ -91,6 +92,16 @@ export function TargetDrawer() {
   const unplaced = inRegion.filter((x) => !x.sigungu);
 
   const q = dw.q.trim().toLowerCase();
+  // 검색 드롭다운 (2026-12-08): 검색칸을 누르면 수신처 목록이 펼쳐지고, 글자를 치면 걸러진다. 고르면 그 수신처만 남기고(번호로 검색) 줄을 강조한다
+  const [ddOpen, setDdOpen] = useState(false);
+  const [ddAct, setDdAct] = useState(0);
+  const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
+  // 고르면 검색칸에 그 이름이 들어간다. 검색칸 글자가 그대로인 동안만 그 줄을 강조
+  const pickedNow = picked && q === picked.name.trim().toLowerCase() ? picked.id : null;
+  useEffect(() => {
+    if (!pickedNow) return;
+    document.querySelector(`#drawer .unit[data-uid="${CSS.escape(pickedNow)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [pickedNow]);
   const matchU = (u: Recipient) => {
     if (dw.f === "check" && !issues(u).some((i) => i !== "팩스 없음")) return false;
     if (q && !u.sigungu.toLowerCase().includes(q) && !u.id.toLowerCase().includes(q) && !u.name.toLowerCase().includes(q)) return false;
@@ -108,7 +119,7 @@ export function TargetDrawer() {
     const bad = issues(u);
     return (
       <div key={u.id}>
-        <div className={`unit ${inc ? "" : "off"}`}>
+        <div className={`unit ${inc ? "" : "off"} ${pickedNow === u.id ? "picked" : ""}`} data-uid={u.id}>
           <button
             className={`chk ${inc ? "on" : ""}`}
             disabled={!canToggle || u.optout || !hasContact(u) || W.readOnly}
@@ -119,7 +130,7 @@ export function TargetDrawer() {
             <b>{u.name}</b>
             <small>
               {[u.fax && "팩스", u.mobile && "휴대폰", u.email && "메일"].filter(Boolean).join(" · ") || "연락처 없음"}
-              {u.lastOrderDate && ` · 최근 거래 ${u.lastOrderDate}`}
+              {u.lastOrderDate && ` · 최근 거래 ${formatDate(u.lastOrderDate)}`}
             </small>
             <span className="ubadges">
               {bad.map((b) => (
@@ -197,7 +208,10 @@ export function TargetDrawer() {
   };
 
   let shown = 0;
+  // 검색 드롭다운(2026-12-08)에 넣을 수신처: 목록에 보이는 시·군·구 줄의 수신처만 (고르면 그 줄로 바로 갈 수 있게)
+  const ddSrc: { title: string; us: Recipient[] }[] = [];
   const group = (key: string, title: React.ReactNode, sub: React.ReactNode, us: Recipient[], right: React.ReactNode, canToggle: boolean) => {
+    ddSrc.push({ title: String(title), us });
     const list = us.filter(matchU);
     if (!list.length && (dw.f === "check" || q)) return null;
     shown++;
@@ -292,7 +306,16 @@ export function TargetDrawer() {
     );
   };
   // 눈 강수확률 높은 순(대설 특보가 맨 위, 같으면 원래 순서). 경기의 시 한 줄은 그 시에서 가장 높은 구 자리에 놓인다
-  const rankOf = (x: (typeof r.agg.sigs)[number]) => (x.warn?.status === "on" ? 1000 : 0) + regionInfo(x.cells, W.win, W.rules, x.warn).maxP;
+  // 발송할 수신처가 있는 줄(발송 기준 70%·특보 + 보낼 수 있는 수신처 1곳 이상)을 맨 앞(첫 페이지)으로 (2026-12-08).
+  // 스위치를 켜고 꺼도 순서가 바뀌지 않게, 켜짐 여부가 아니라 '보낼 수 있는지'로 정한다
+  const canSend = (u: Recipient) => hasContact(u) && !u.optout;
+  const sendFirst = (x: (typeof r.agg.sigs)[number]) => {
+    const c = cityOf(x.name);
+    const names = c ? r.agg.sigs.filter((y) => cityOf(y.name) === c).map((y) => y.name) : [x.name];
+    if (!names.some((n) => def.has(n))) return false;
+    return inRegion.some((u) => canSend(u) && (c ? u.sigungu === c || cityOf(u.sigungu) === c : u.sigungu === x.name));
+  };
+  const rankOf = (x: (typeof r.agg.sigs)[number]) => (sendFirst(x) ? 100000 : 0) + (x.warn?.status === "on" ? 1000 : 0) + regionInfo(x.cells, W.win, W.rules, x.warn).maxP;
   const sortedSigs = r.agg.sigs
     .map((x, i) => ({ x, i, v: rankOf(x) }))
     .sort((a, b) => b.v - a.v || a.i - b.i)
@@ -394,6 +417,49 @@ export function TargetDrawer() {
     pg = Math.min(page, pages);
   const pageView = allGroups.slice((pg - 1) * PER_PAGE, pg * PER_PAGE);
 
+  // 검색 드롭다운 목록: 보이는 시·군·구 줄 순서대로, 친 글자(시·군·구·이름·번호)로 거른다. 많으면 앞 80곳만
+  const ddQ = pickedNow ? "" : q;
+  const ddDigits = ddQ.replace(/\D/g, "");
+  const ddHit = (u: Recipient) =>
+    !ddQ || u.name.toLowerCase().includes(ddQ) || u.id.toLowerCase().includes(ddQ) || u.sigungu.toLowerCase().includes(ddQ) || (ddDigits.length >= 3 && [u.fax, u.mobile].some((n) => n?.replace(/\D/g, "").includes(ddDigits)));
+  const ddAll = ddSrc.flatMap((g) => g.us.filter(ddHit).map((u) => ({ u, title: g.title })));
+  const DD_MAX = 80;
+  const ddItems = ddAll.slice(0, DD_MAX);
+  const act = Math.min(ddAct, Math.max(0, ddItems.length - 1));
+  const pick = (u: Recipient) => {
+    setPicked({ id: u.id, name: u.name });
+    setDdOpen(false);
+    setPage(1);
+    W.setDrawer({ ...dw, q: u.name });
+  };
+  const markQ = (s: string) => {
+    const i = ddQ ? s.toLowerCase().indexOf(ddQ) : -1;
+    if (i < 0) return s;
+    return (
+      <>
+        {s.slice(0, i)}
+        <mark>{s.slice(i, i + ddQ.length)}</mark>
+        {s.slice(i + ddQ.length)}
+      </>
+    );
+  };
+  const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape" && ddOpen) {
+      e.stopPropagation(); // 서랍은 닫지 않고 드롭다운만 닫는다
+      setDdOpen(false);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setDdOpen(true);
+      setDdAct(Math.max(0, Math.min(ddItems.length - 1, act + (e.key === "ArrowDown" ? 1 : -1))));
+    } else if (e.key === "Enter" && ddOpen && ddItems[act]) {
+      e.preventDefault();
+      pick(ddItems[act].u);
+    }
+  };
+  useLayoutEffect(() => {
+    if (ddOpen) document.querySelector("#drawer .dd-list .dd-it.on")?.scrollIntoView({ block: "nearest" });
+  }, [ddOpen, act]);
+
   return (
     <>
       <div className={`dw-scrim ${dw.open ? "open" : ""}`} onClick={W.closeDrawer} />
@@ -452,13 +518,55 @@ export function TargetDrawer() {
               </button>
             ))}
           </div>
-          <label className="search">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#97A3B3" strokeWidth="2.2" strokeLinecap="round">
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.5-3.5" />
-            </svg>
-            <input value={dw.q} onChange={(e) => W.setDrawer({ ...dw, q: e.target.value })} placeholder="시·군·구, 수신처 이름 또는 번호(A-0123) 검색" />
-          </label>
+          <div className="search-w">
+            <label className={`search ${ddOpen ? "dd-on" : ""}`}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#97A3B3" strokeWidth="2.2" strokeLinecap="round">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+              <input
+                value={dw.q}
+                onChange={(e) => {
+                  W.setDrawer({ ...dw, q: e.target.value });
+                  setDdOpen(true);
+                  setDdAct(0);
+                }}
+                onFocus={() => setDdOpen(true)}
+                onClick={() => setDdOpen(true)}
+                onBlur={() => setDdOpen(false)}
+                onKeyDown={onSearchKey}
+                role="combobox"
+                aria-expanded={ddOpen}
+                aria-controls="dwDd"
+                placeholder="시·군·구, 수신처 이름 또는 번호(A-0123) 검색"
+              />
+              <span className="dd-caret" aria-hidden="true">
+                ▾
+              </span>
+            </label>
+            {ddOpen && (
+              <div className="dd-list" id="dwDd" role="listbox" onMouseDown={(e) => e.preventDefault()}>
+                <div className="dd-cap">
+                  {ddQ ? `'${dw.q.trim()}' 들어간 수신처 ${fmt(ddAll.length)}곳` : `${r.n} · ${KIND_NAME[tab]} 수신처 ${fmt(ddAll.length)}곳 — 눌러서 고르기`}
+                </div>
+                {ddItems.map((it, i) => (
+                  <Fragment key={it.u.id}>
+                    {(i === 0 || ddItems[i - 1].title !== it.title) && (
+                      <div className="dd-grp">
+                        {it.title} <em>{fmt(ddAll.filter((x) => x.title === it.title).length)}곳</em>
+                      </div>
+                    )}
+                    <div className={`dd-it ${i === act ? "on" : ""}`} role="option" aria-selected={i === act} onMouseEnter={() => setDdAct(i)} onClick={() => pick(it.u)}>
+                      <span>{markQ(it.u.name)}</span>
+                      <small>{it.u.fax ?? it.u.mobile ?? it.u.email ?? ""}</small>
+                    </div>
+                  </Fragment>
+                ))}
+                {ddAll.length > DD_MAX && <div className="dd-more">{fmt(ddAll.length - DD_MAX)}곳 더 있어요 — 글자를 더 쳐서 좁혀 주세요</div>}
+                {!ddAll.length && <div className="dd-more">맞는 수신처가 없습니다</div>}
+              </div>
+            )}
+          </div>
           <div className="chips">
             {FILTERS.map(([k, l]) => (
               <button key={k} className={`chip ${dw.f === k ? "on" : ""}`} onClick={() => W.setDrawer({ ...dw, f: k })}>
@@ -503,28 +611,6 @@ export function TargetDrawer() {
               조건에 맞는 {isEtc ? "수신처" : "시·군·구"}가 없습니다
             </div>
           )}
-        </div>
-        <div className="dw-f">
-          {/* 수신처 출처 안내 문구는 팀 요청으로 뺐다. 버튼을 오른쪽에 두려고 빈 칸만 남김 */}
-          <span />
-          <span style={{ display: "flex", gap: 6 }}>
-            <button className="btn btn-ghost" style={{ height: 32, fontSize: 12.5 }} disabled={W.readOnly} onClick={() => setAdding((a) => !a)}>
-              {adding ? "추가 닫기" : "수신처 추가"}
-            </button>
-            {!isEtc && (
-              <button
-                className="btn btn-ghost"
-                style={{ height: 32, fontSize: 12.5 }}
-                disabled={W.readOnly}
-                onClick={() => {
-                  W.resetFilter(r.k, bundle);
-                  W.toast(`${TYPE_LABEL[bundle]} · ${r.n} 대상 조정을 처음 상태로 되돌렸습니다`);
-                }}
-              >
-                처음 상태로
-              </button>
-            )}
-          </span>
         </div>
       </aside>
     </>

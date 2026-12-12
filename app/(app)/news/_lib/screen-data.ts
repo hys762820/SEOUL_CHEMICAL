@@ -407,10 +407,11 @@ export async function loadNewsForScreen(userEmail: string) {
   );
   const [rules, hidden, scrapped, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks(userEmail), loadHomeRanking()]);
   // 숨긴 기사와 내가 스크랩한 기사는 뉴스 탭·주요 소식에서 뺀다 (스크랩한 기사는 스크랩 탭에서만 본다. 2026-12-04 회사 의견)
-  const excluded = new Set([...hidden, ...scrapped]);
-  const domestic = await settle(() => loadDomestic(rules, excluded));
-  const overseas = await settle(() => loadOverseas(rules, excluded));
-  const kotra = await settle(() => loadKotra(rules, excluded));
+  // 2026-12-12: 숨긴 기사만 빼고 한 번 읽은 뒤 스크랩한 기사를 나눈다. 뉴스 탭에는 예전처럼 스크랩한 기사가 빠지고,
+  // 스크랩한 기사만 따로(scrapPool) 넘겨 스크랩 탭에서 원래 탭(관세·규제 등) 이름을 보인다. DB 를 읽는 횟수는 같다
+  const [domestic, scrapDomestic] = splitDomestic(await settle(() => loadDomestic(rules, hidden)), scrapped);
+  const [overseas, scrapOverseas] = splitList(await settle(() => loadOverseas(rules, hidden)), scrapped);
+  const [kotra, scrapKotra] = splitList(await settle(() => loadKotra(rules, hidden)), scrapped);
   const status = await loadStatus({
     naver: domestic.ok ? domestic.data.mode : undefined,
     newsdata: overseas.ok ? overseas.data.mode : undefined,
@@ -432,7 +433,31 @@ export async function loadNewsForScreen(userEmail: string) {
     hiddenCount: hidden.size,
     homeRanking, // 홈·주요 소식 AI 순위 (기사 주소, 1위부터. 비어 있으면 규칙 순서, 2026-12-07)
     now: Date.now(), // 화면을 만든 시각. 기간 계산 기준 (서버·브라우저 화면이 같게)
+    // 내가 스크랩한 기사만 (스크랩 탭에서 원래 탭 이름을 보일 때 쓴다. 지금 읽는 기간 밖의 스크랩은 여기에 없다)
+    scrapPool: { domestic: scrapDomestic, overseas: scrapOverseas, kotra: scrapKotra },
   };
+}
+
+/** 국내 결과를 [스크랩한 기사를 뺀 것, 스크랩한 기사만]으로 나눈다. 스크랩한 기사를 빼서 빈 묶음은 뺀다 (2026-12-12) */
+function splitDomestic(o: Outcome<DomesticResult>, links: Set<string>): [Outcome<DomesticResult>, Outcome<DomesticResult>] {
+  if (!o.ok) return [o, o];
+  const part = (groups: DomesticGroup[], keep: boolean) =>
+    groups
+      .map((g) => ({ ...g, articles: g.articles.filter((a) => links.has(a.url) !== keep) }))
+      .filter((g, i) => g.articles.length > 0 || (keep && groups[i].articles.length === 0));
+  return [
+    { ok: true, data: { ...o.data, issues: part(o.data.issues, true), products: part(o.data.products, true) } },
+    { ok: true, data: { ...o.data, issues: part(o.data.issues, false), products: part(o.data.products, false) } },
+  ];
+}
+
+/** 기사 목록 결과를 [스크랩한 기사를 뺀 것, 스크랩한 기사만]으로 나눈다 (2026-12-12) */
+function splitList(o: Outcome<ArticleListResult>, links: Set<string>): [Outcome<ArticleListResult>, Outcome<ArticleListResult>] {
+  if (!o.ok) return [o, o];
+  return [
+    { ok: true, data: { ...o.data, articles: o.data.articles.filter((a) => !links.has(a.url)) } },
+    { ok: true, data: { ...o.data, articles: o.data.articles.filter((a) => links.has(a.url)) } },
+  ];
 }
 
 /**

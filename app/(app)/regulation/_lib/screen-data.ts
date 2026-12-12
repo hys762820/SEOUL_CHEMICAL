@@ -2,11 +2,13 @@
 // 서버 컴포넌트(page.tsx)와 서버 동작(actions.ts)만 이 파일을 부른다. 'use client' 파일에서 부르지 않는다.
 // regulation_customs_requirements, regulation_chem_facts는 읽기만 한다.
 
+import { BROAD_CHANGE_FIELDS, isBroadChangeField } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { customsApplies } from "./applicability";
+import { splitLawNote } from "./law-note";
 import type { Applies } from "./applicability";
 import { APPLIES_ORDER } from "./alert";
-import { HS_LIST, hsIndex } from "./hs-codes";
+import { hsIndex, loadHsList } from "./hs-codes";
 import { activeCodes, loadSettingLog, slotsFor } from "./item-settings";
 import type { ItemSetting, SettingLogRow } from "./item-settings";
 import { loadItemList } from "./item-list";
@@ -22,8 +24,17 @@ import type { LawItems } from "./law-items";
 import { failureKeys } from "./failure-streak";
 import { parseLawVersionText } from "./change-words";
 import { isGazetteField } from "./gazette-view";
+import { isMfdsField } from "./mfds-view";
+import { HAZMAT_FIELD, isHazmatField } from "./hazmat-view";
+import { DESIGNATION_FIELD, isDesignationField } from "./designation-view";
+import { HS_TABLE_RULE } from "./law-watch";
+import { HS_CODE_FIELD } from "./hs-check";
+import { BILL_PASSED_FIELD } from "./law-bills";
 import { CHEM_SOURCE_LIST } from "./chem-baseline";
 import type { ChemSource } from "./chem-baseline";
+import { haystackOf, itemSearchWords, matchesAll, searchTerms } from "./list-search";
+import { loadSupplyState } from "./supply-state";
+import { supplyEndOf } from "./supply-view";
 
 export type ChangeSourceAll = "customs" | ChemSource | "law";
 
@@ -38,6 +49,8 @@ export type ChangeRow = {
   field: string;
   beforeValue: string | null;
   afterValue: string | null;
+  /** 법령 개정 줄(70단계): "품목 직접 관련: 가성소다" / "법령 전체 개정". 개정 이유를 못 본 줄은 null */
+  lawNote: string | null;
   applies: Applies;
   reviewed: boolean;
   revisedOn: string | null; // 개정일 YYYY-MM-DD (법령 공포·발령일, 세관장확인 적용 시작일)
@@ -63,6 +76,12 @@ export type Summary = {
   changedLaws: number; // detected_at 최근 7일인 law (불러온 이력 포함)
   regulationItems: CardItemTag[]; // 그 7일 동안 바뀐 규제 줄의 품목과 줄 수(건수 많은 순 → 번호 순)
   lawItems: CardItemTag[]; // 그 7일 동안 바뀐 법령 줄의 관련 품목(law-items.ts)과 줄 수. "모든 품목" 법령이 있으면 그 태그가 맨 앞
+  /** 국내 변경(2026-12-07, 51단계) = 규제 + 법령. 태그는 두 카드 태그를 품목마다 더한 것 */
+  domestic: { count: number; items: CardItemTag[] };
+  /** 위험물·유해화학물질 지정(51단계) = 49단계 위험물 여부 줄 + 50단계 3 지정 고시 줄(최근 7일). upcoming = 그런 줄 중 시행일이 오늘 이후(감지일 상관없음) */
+  hazmat: { count: number; upcoming: number; items: CardItemTag[] };
+  /** HS 코드 변경(51단계) = 「관세ㆍ통계통합품목분류표」 고시 줄(최근 7일) */
+  hs: { count: number; items: CardItemTag[] };
 };
 
 export type ChangesPage = {
@@ -71,6 +90,8 @@ export type ChangesPage = {
   page: number; // 1부터
   pageCount: number;
   pageSize: number;
+  /** 검색(?q=)이 있을 때만: 검색에는 걸리지만 기간 밖이라 빠진 줄 수(61단계) */
+  outside?: number;
 };
 
 export type SlotView = {
@@ -93,7 +114,8 @@ export type ItemDetail = {
   chem: { source: ChemSource; category: string; value: string; noticeInfo: string }[];
 };
 
-const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", ...CHEM_SOURCE_LIST];
+// F 식품첨가물공전(60단계)은 품목마다 묻는 목록(CHEM_SOURCE_LIST)에 없어 따로 더한다
+const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", ...CHEM_SOURCE_LIST, "F"];
 const CHANGE_COLUMNS =
   "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on";
 
@@ -121,6 +143,12 @@ export function periodRange(p: { period: Period; from: string | null; to: string
   return { since: p.from ? new Date(`${p.from}T00:00:00+09:00`).toISOString() : null, until };
 }
 
+/** 시각(ISO, DB 글자 "+00:00" 이든 "Z" 든)이 기간 안인지. 글자가 아니라 시각 값으로 비교한다(검색의 "기간 밖 N건", 61단계) */
+export function inPeriod(iso: string, range: PeriodRange): boolean {
+  const t = Date.parse(iso);
+  return (!range.since || t >= Date.parse(range.since)) && (!range.until || t < Date.parse(range.until));
+}
+
 /**
  * 변경 내역 목록 거르기(주소 ?kind=&type=&applies=&sort=&item=). 모두 DB 질의로 건다.
  *   kind  구분: law(법령) / regulation(규제: 세관장확인·A·B·C)
@@ -134,6 +162,8 @@ export type ListQuery = {
   sort: ListSort;
   items: number[]; // 고른 품목 번호들(?item=19,15). 비어 있으면 품목 거르기 없음
   itemLawNames: string[]; // 고른 품목 중 하나라도 관련 품목인 법령 이름(감시 이름, 모든 품목 법령 포함)
+  /** 시행일이 이 날(YYYY-MM-DD) 이후인 줄만(54단계: "품목 분류 변경" 카드 "시행 예정 N건" 링크, ?kind=hazmat&soon=1). 없으면 거르지 않음 */
+  upcomingFrom?: string | null;
 };
 
 /** PostgREST in(...) 안의 값: 큰따옴표로 감싼다(이름에 공백·괄호가 있어서). */
@@ -141,16 +171,39 @@ function quoteIn(v: string): string {
   return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
+/** 화학 전반 줄의 field 값(이력 앞머리 포함, 58단계) */
+const BROAD_FIELDS_ALL = BROAD_CHANGE_FIELDS.flatMap((f) => [f, `[과거 이력] ${f}`]);
+const BROAD_FIELDS_IN = `(${BROAD_FIELDS_ALL.map(quoteIn).join(",")})`;
+
+/** HS 코드 줄(PostgREST or): 품목분류표 고시 줄 + 53단계 HS 코드 변경 줄(우리 코드가 HS부호 파일에서 없어지거나 나뉨) */
+const HS_OR = `and(source.eq.law,name_ko.eq."${HS_TABLE_RULE}"),field.eq."${HS_CODE_FIELD}"`;
+
+/** 위험물·유해화학물질 지정 줄(PostgREST or): 위험물 여부 두 칸 + 지정 고시 줄(이력 앞머리 포함) */
+const HAZMAT_OR = [
+  `field.in.(${Object.values(HAZMAT_FIELD).map((f) => `"${f}"`).join(",")})`,
+  `field.like."*${DESIGNATION_FIELD.add}*"`,
+  `field.like."*${DESIGNATION_FIELD.basis}*"`, // 73단계: 기준(농도) 변경 줄
+].join(",");
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- supabase 질의 빌더 타입이 길어 여기서만 any
-function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: any }>(q: Q, f: ListQuery, range: PeriodRange): Q {
+function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: any; not: any }>(q: Q, f: ListQuery, range: PeriodRange): Q {
   let out = q;
   if (f.kind === "regulation") out = out.in("source", REGULATION_SOURCES);
   if (f.kind === "law") out = out.eq("source", "law");
+  // 51단계: 국회 법률안 / 위험물·유해화학물질 지정 / HS 코드
+  if (f.kind === "bill") out = out.eq("source", "law").eq("field", BILL_PASSED_FIELD);
+  if (f.kind === "hazmat") out = out.or(HAZMAT_OR);
+  if (f.kind === "hs") out = out.or(HS_OR);
+  // 품목 분류 변경 카드: 지정 줄 + HS 줄 함께
+  if (f.kind === "class") out = out.or(`${HAZMAT_OR},${HS_OR}`);
   if (f.type === "added") out = out.eq("change_type", "추가").in("source", REGULATION_SOURCES);
   if (f.type === "removed") out = out.eq("change_type", "삭제").in("source", REGULATION_SOURCES);
   if (f.type === "modified") out = out.eq("change_type", "값 변경").in("source", REGULATION_SOURCES);
   if (f.type === "revised") out = out.eq("source", "law");
   if (f.applies) out = out.eq("applies", f.applies);
+  if (f.upcomingFrom) out = out.gte("effective_on", f.upcomingFrom);
+  // 58단계: 화학 전반 줄(관보 화학 원료 공고·지정 고시 새 판 요약)은 DB 에만 두고 화면에 보이지 않는다
+  out = out.not("field", "in", BROAD_FIELDS_IN);
   if (f.items.length > 0) {
     // 고른 품목 중 하나라도 해당하면 보인다: 그 품목들의 규제 줄 + 관련 품목에 그중 하나라도 있는 법령 줄
     const lawPart = f.itemLawNames.length ? `,and(source.eq.law,name_ko.in.(${f.itemLawNames.map(quoteIn).join(",")}))` : "";
@@ -195,7 +248,7 @@ function seoulDayOf(iso: string): string {
 export function listDateOf(r: Pick<ChangeRow, "source" | "field" | "revisedOn" | "effectiveOn">): string | null {
   const law = r.source === "law";
   const bill = law && r.field === "국회 본회의 가결";
-  return law && !bill && !isGazetteField(r.field) ? r.effectiveOn : r.revisedOn;
+  return law && !bill && !isGazetteField(r.field) && !isMfdsField(r.field) ? r.effectiveOn : r.revisedOn;
 }
 
 /**
@@ -220,24 +273,60 @@ export function compareByListDate(a: ChangeRow, b: ChangeRow, sort: ListSort = "
  */
 export async function loadChangesPage(
   db: SupabaseClient,
-  opts: { query: ListQuery; range: PeriodRange; page: number; pageSize?: number },
+  opts: {
+    query: ListQuery;
+    range: PeriodRange;
+    page: number;
+    pageSize?: number;
+    /**
+     * 검색창(61단계, ?q=): 이 함수가 true 인 줄만. 줄 글자는 화면과 같은 곳에서 모은다(_components/search-text.ts).
+     * 검색이 있으면 기간을 빼고 한 번 읽어 "기간 밖에 N건"(outside)도 센다. 화학 전반 줄은 DB 거르기에서 이미 빠진다.
+     */
+    match?: (r: ChangeRow) => boolean;
+    /** 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽을 연다 */
+    sel?: string | null;
+  },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
+  const searching = opts.match != null;
+  const noRange = !opts.range.since && !opts.range.until;
   const all: ChangeRow[] = [];
   const BATCH = 1000;
   for (let from = 0; ; from += BATCH) {
-    const { data, error } = await applyListFilter(db.from("regulation_changes").select(CHANGE_COLUMNS), opts.query, opts.range)
+    const { data, error } = await applyListFilter(
+      db.from("regulation_changes").select(CHANGE_COLUMNS),
+      opts.query,
+      searching ? { since: null, until: null } : opts.range,
+    )
       .order("id")
       .range(from, from + BATCH - 1);
     if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
     for (const r of data ?? []) all.push(toChangeRow(r));
     if (!data || data.length < BATCH) break;
   }
-  const rows = (await withLawVersionDates(db, all)).sort((a, b) => compareByListDate(a, b, opts.query.sort));
+  const inRange = (r: ChangeRow) => inPeriod(r.detectedAt, opts.range);
+  let rows = await withLawVersionDates(db, all);
+  let outside: number | undefined;
+  if (opts.match) {
+    const hit = rows.filter(opts.match);
+    rows = noRange ? hit : hit.filter(inRange);
+    outside = hit.length - rows.length;
+  }
+  rows.sort((a, b) => compareByListDate(a, b, opts.query.sort));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
-  const page = Math.min(Math.max(1, opts.page), pageCount);
-  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size };
+  const page = pageForSel(rows.map((r) => String(r.id)), opts.sel, size) ?? Math.min(Math.max(1, opts.page), pageCount);
+  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size, ...(outside == null ? {} : { outside }) };
+}
+
+/**
+ * 고른 줄(?sel=)이 있는 쪽(2026-12-09, 75단계: 메일 [자세히 보기]가 그 줄을 열게). 정렬·거르기를 마친 줄 열쇠 목록에서 찾는다.
+ * sel 이 없거나 목록에 없으면 null(주소의 쪽 그대로). 변경 내역·예고·해외 규제 목록이 같이 쓴다
+ */
+export function pageForSel(keys: readonly string[], sel: string | null | undefined, size: number): number | null {
+  if (!sel) return null;
+  const i = keys.indexOf(sel);
+  return i < 0 ? null : Math.floor(i / size) + 1;
 }
 
 /**
@@ -291,7 +380,9 @@ function toChangeRow(r: any): ChangeRow {
     key: String(r.key),
     field: String(r.field),
     beforeValue: r.before_value == null ? null : String(r.before_value),
-    afterValue: r.after_value == null ? null : String(r.after_value),
+    // 법령 개정 줄의 품목 표시(70단계)는 after_value 둘째 줄 → lawNote 로 떼어 화면 글자는 예전과 같게
+    afterValue: r.after_value == null ? null : r.source === "law" ? splitLawNote(String(r.after_value)).text : String(r.after_value),
+    lawNote: r.source === "law" ? splitLawNote(r.after_value == null ? null : String(r.after_value)).note : null,
     applies: r.applies as Applies,
     reviewed: r.reviewed === true,
     revisedOn: r.revised_on == null ? null : String(r.revised_on).slice(0, 10),
@@ -357,10 +448,10 @@ export async function loadLastFinishedAt(db: SupabaseClient): Promise<string | n
 
 /**
  * 요약 카드 위 한 줄의 확인 시각(2026-12-03): 국내(regulation-customs·chem·law·hs)와 해외(regulation-overseas-*) 각각
- * 마지막으로 성공한 실행이 끝난 시각. 기록이 없으면 null.
+ * 마지막으로 성공한 실행이 끝난 시각. 기록이 없으면 null. 112단계: domesticCut = 그 뒤에 시작해 끝나지 않은 국내 확인의 시작 시각(없으면 null).
  */
-export async function loadLastSuccessAt(db: SupabaseClient): Promise<{ domestic: string | null; overseas: string | null }> {
-  const [d, o] = await Promise.all([
+export async function loadLastSuccessAt(db: SupabaseClient): Promise<{ domestic: string | null; overseas: string | null; domesticCut: string | null }> {
+  const [d, o, c] = await Promise.all([
     db
       .from("collection_runs")
       .select("finished_at")
@@ -377,11 +468,20 @@ export async function loadLastSuccessAt(db: SupabaseClient): Promise<{ domestic:
       .not("finished_at", "is", null)
       .order("finished_at", { ascending: false })
       .limit(1),
+    // 112단계: 가장 최근 국내 확인 묶음 기록(regulation-check). "진행 중"(10분 넘음)·"중단됨"이면 끊긴 것
+    db.from("collection_runs").select("started_at, error").eq("source", "regulation-check").order("started_at", { ascending: false }).limit(1),
   ]);
   if (d.error) throw new Error(`실행 기록 읽기 실패: ${d.error.message}`);
   if (o.error) throw new Error(`실행 기록 읽기 실패: ${o.error.message}`);
   const at = (r: typeof d) => (r.data?.[0]?.finished_at ? String(r.data[0].finished_at) : null);
-  return { domestic: at(d), overseas: at(o) };
+  const domestic = at(d);
+  // 끊긴 실행: 그 묶음 기록이 마지막 성공보다 뒤에 시작했고, 10분 넘게 "진행 중"이거나 "중단됨". 묶음 기록을 못 읽으면(표 권한 등) 없는 것으로
+  const last = c.error ? null : c.data?.[0];
+  const startedAt = last?.started_at ? String(last.started_at) : null;
+  const running = last?.error === "진행 중" && startedAt != null && Date.now() - Date.parse(startedAt) > 10 * 60_000;
+  const aborted = typeof last?.error === "string" && last.error.startsWith("중단됨");
+  const domesticCut = startedAt && (running || aborted) && (!domestic || Date.parse(startedAt) > Date.parse(domestic)) ? startedAt : null;
+  return { domestic, overseas: at(o), domesticCut };
 }
 
 /**
@@ -445,7 +545,8 @@ export async function loadSummary(
     db
       .from("regulation_changes")
       .select("id", { count: "exact", head: true })
-      .gte("detected_at", since);
+      .gte("detected_at", since)
+      .not("field", "in", BROAD_FIELDS_IN); // 58단계: 화학 전반 줄은 DB 에만(카드·화면에 넣지 않음)
   let reg = base().in("source", REGULATION_SOURCES);
   // item_no가 null인 줄은 not in에서 빠지므로 null도 함께 센다.
   if (alertsOff.size > 0) reg = reg.or(`item_no.is.null,item_no.not.in.(${[...alertsOff].join(",")})`);
@@ -454,11 +555,11 @@ export async function loadSummary(
   if (l.error) throw new Error(`요약 읽기 실패: ${l.error.message}`);
 
   // 해당 품목 태그: 같은 7일 줄의 품목 번호·법령 이름만 읽어 센다(카드 숫자와 같은 기준, 알림 꺼진 품목은 규제에서 뺀다).
-  const tagRows: { source: string; item_no: number | null; name_ko: string | null }[] = [];
+  const tagRows: { source: string; item_no: number | null; name_ko: string | null; field: string }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from("regulation_changes")
-      .select("source, item_no, name_ko")
+      .select("source, item_no, name_ko, field")
       .gte("detected_at", since)
       .order("id")
       .range(from, from + 999);
@@ -470,6 +571,7 @@ export async function loadSummary(
   const lawTagMap = new Map<number, CardItemTag>();
   let allItemsLaws = 0;
   for (const row of tagRows) {
+    if (isBroadChangeField(row.field)) continue; // 화학 전반 줄은 카드 태그에 넣지 않는다(58단계)
     if (row.source === "law") {
       const li = lawItems.get(row.name_ko ?? "");
       if (!li) continue;
@@ -492,16 +594,68 @@ export async function loadSummary(
   const lawTags = [...lawTagMap.values()];
   if (allItemsLaws > 0) lawTags.push({ no: null, label: "모든 품목", count: allItemsLaws });
 
+  // 51단계 카드: 국내 변경(규제 + 법령, 태그는 품목마다 더함), 위험물·유해화학물질 지정, HS 코드 변경
+  const merged = new Map<string, CardItemTag>();
+  for (const t of [...regTags.values(), ...lawTags]) {
+    const k = String(t.no);
+    const m = merged.get(k) ?? { ...t, count: 0 };
+    m.count += t.count;
+    merged.set(k, m);
+  }
+  const nameOfItem = new Map((await loadItemList(db)).map((it) => [it.no, it.nameKo]));
+  const hzTags = new Map<number, CardItemTag>();
+  let hzCount = 0;
+  let hsCount = 0;
+  let hsCodeCount = 0; // HS 코드 변경 줄(53단계)
+  const hsTags = new Map<number, CardItemTag>();
+  for (const row of tagRows) {
+    const hz = isHazmatField(row.field) || (row.source === "law" && isDesignationField(row.field));
+    if (hz && !(row.source !== "law" && row.item_no != null && alertsOff.has(Number(row.item_no)))) {
+      hzCount += 1;
+      if (row.item_no != null) {
+        const no = Number(row.item_no);
+        const label = row.source === "law" ? (nameOfItem.get(no) ?? String(no)) : String(row.name_ko ?? no);
+        const t = hzTags.get(no) ?? { no, label, count: 0 };
+        t.count += 1;
+        hzTags.set(no, t);
+      }
+    }
+    if (row.source === "law" && row.name_ko === HS_TABLE_RULE) hsCount += 1;
+    // HS 코드 변경 줄(53단계): 품목 태그(알림 꺼진 품목은 뺀다)
+    if (row.field === HS_CODE_FIELD && !(row.item_no != null && alertsOff.has(Number(row.item_no)))) {
+      hsCodeCount += 1;
+      if (row.item_no != null) {
+        const no = Number(row.item_no);
+        const t = hsTags.get(no) ?? { no, label: String(row.name_ko ?? no), count: 0 };
+        t.count += 1;
+        hsTags.set(no, t);
+      }
+    }
+  }
+  const up = await db
+    .from("regulation_changes")
+    .select("id", { count: "exact", head: true })
+    .or(HAZMAT_OR)
+    .gte("effective_on", today);
+  if (up.error) throw new Error(`요약 읽기 실패: ${up.error.message}`);
+
   return {
     changedRegulations: r.count ?? 0,
     changedLaws: l.count ?? 0,
     regulationItems: sortTags([...regTags.values()]),
     lawItems: sortTags(lawTags),
+    domestic: { count: (r.count ?? 0) + (l.count ?? 0), items: sortTags([...merged.values()]) },
+    hazmat: { count: hzCount, upcoming: up.count ?? 0, items: sortTags([...hzTags.values()]) },
+    hs: {
+      count: hsCount + hsCodeCount,
+      items: [...(hsCount ? [{ no: null, label: "모든 품목", count: hsCount }] : []), ...sortTags([...hsTags.values()])],
+    },
   };
 }
 
+
 /**
- * 품목별 현재 규제. q가 있으면 품명·CAS·HS 코드(기본 후보와 지금 코드)로 거른다.
+ * 현재 적용 규제. q가 있으면 품명·CAS·HS 코드(기본 후보와 지금 코드)로 거른다.
  * onlyItems가 있으면 그 품목만(예: HS 코드 확인 필요 품목).
  * 세관장확인 요건은 "지금 조회할 코드"(품목 설정 반영) 기준이다.
  */
@@ -512,25 +666,22 @@ export async function loadItemDetails(
   onlyItems: Set<number> | undefined,
   list: readonly ListItem[], // 지금 품목 목록(item-list.ts)
 ): Promise<ItemDetail[]> {
-  const needle = q.trim().toLowerCase().replace(/\./g, "");
+  // 검색창(61단계): 규제 화면 공통 규칙(list-search.ts) — 단어가 모두 든 품목만. 품명·다른 이름(고시 이름·해외 이름)·CAS·HS(기본 후보와 지금 코드)
+  const terms = searchTerms(q);
   const items = list.filter((it) => {
     if (onlyItems && !onlyItems.has(it.no)) return false;
-    if (!needle) return true;
-    const codes = [...it.hsk10.map((h) => h.code), ...activeCodes(it, settings.get(it.no))];
-    return (
-      it.nameKo.toLowerCase().includes(needle) ||
-      it.cas.includes(needle) ||
-      it.hs6.includes(needle) ||
-      codes.some((c) => c.includes(needle))
-    );
+    if (terms.length === 0) return true;
+    return matchesAll(haystackOf(itemSearchWords(it, activeCodes(it, settings.get(it.no)))), terms);
   });
   if (items.length === 0) return [];
 
   const codes = [...new Set(items.flatMap((it) => activeCodes(it, settings.get(it.no))))];
   const casList = [...new Set(items.map((it) => it.cas))];
-  const index = hsIndex();
-  // HS부호 파일은 품목들의 앞 6자리 아래만 담는다. 그 6자리가 파일에 없으면(파일을 만든 뒤 더한 품목) 파일로는 판단하지 않는다(hsCodeIssues와 같은 규칙).
-  const covered = new Set(HS_LIST.rows.map((r) => r.hs6));
+  // 76단계: HS 목록은 DB 지금 판(품목들의 앞 6자리 아래만, 지금 판이 없으면 저장소 JSON)
+  const hsList = await loadHsList(db, items);
+  const index = hsIndex(hsList);
+  // HS 목록은 품목들의 앞 6자리 아래만 담는다. 그 6자리가 목록에 없으면 목록으로는 판단하지 않는다(hsCodeIssues와 같은 규칙).
+  const covered = new Set(hsList.rows.map((r) => r.hs6));
 
   const [customsRes, chemRows, logs] = await Promise.all([
     db
@@ -643,7 +794,7 @@ export async function loadCommonAppliesItems(db: SupabaseClient): Promise<Record
   // 고르는 규칙은 law-items.ts loadChemLists 하나(관련 품목과 같은 목록).
   const lists = await loadChemLists(db, await loadItemList(db));
   const names = (l: { no: number; nameKo: string }[]) => l.map((it) => `${it.no}. ${it.nameKo}`);
-  return { hazmat: names(lists.hazmat), kreach: names(lists.kreach) };
+  return { hazmat: names(lists.hazmat), kreach: names(lists.kreach), imdg: names(lists.imdg), roadHazard: names(lists.roadHazard) };
 }
 
 /** 해당 여부 설명 한 줄. list가 있으면 품목 목록을 붙인다. */
@@ -671,11 +822,13 @@ export type LawRowView = {
     lastSeenAt: string;
   } | null; // 아직 기준 저장 전이면 null
   url: string;
+  /** 84단계: 적용시한이 있는 한시 고시의 끝날(supply-view.ts). 지났으면 판 상태 배지가 "적용 끝남" */
+  endsOn?: string | null;
 };
 
 /** 관련 법령 탭: 감시 목록 순서대로 지금 판(regulation_law_versions)과 마지막 확인 시각. */
 export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowView[]; lastCheckedAt: string | null }> {
-  const [versions, runs, past, lists, lawItems] = await Promise.all([
+  const [versions, runs, past, lists, lawItems, supply] = await Promise.all([
     db
       .from("regulation_law_versions")
       .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, effective_dates, ministry, last_seen_at")
@@ -696,6 +849,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       .limit(1000),
     loadCommonAppliesItems(db),
     loadLawItems(db),
+    loadSupplyState(db), // 84단계: 한시 고시 적용시한
   ]);
   if (versions.error) throw new Error(`법령 판 읽기 실패: ${versions.error.message}`);
   if (past.error) throw new Error(`개정 이력 읽기 실패: ${past.error.message}`);
@@ -728,6 +882,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
           }
         : null,
       url: lawPageUrl(w.kind, w.name),
+      endsOn: w.lawKey ? supplyEndOf(supply, w.lawKey) : null,
     };
   });
   // 마지막 확인 = 법령 확인 실행이 끝난 시각(화면 제목 줄 "마지막 확인"과 같은 읽기 방식이라 같으면 법령 탭은 감시 건수만 보인다)

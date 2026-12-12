@@ -7,8 +7,8 @@
 import { useState, useTransition } from "react";
 import type { Estimate, TemplateTarget } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
-import { AskSent, EstimateDocument, SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
-import { useTemplate } from "./estimate-template";
+import { AskSent, EstimateDocument, FaxButton, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
+import { FavoritePresets, PresetPicker, usePresets, useTemplate } from "./estimate-template";
 import { FitPage } from "./fit-page";
 import { GearIcon } from "./modal";
 
@@ -52,6 +52,9 @@ export function EstimateWorkspace({
   fitWidthOnly?: boolean;
 }) {
   const template = useTemplate(target);
+  /** 저장한 양식이 있으면 도구 줄에 '양식' 고르기를 둔다 */
+  const presetCount = usePresets().length;
+  const canPick = Boolean(target) && presetCount > 0;
   const printer = usePrintEstimate(estimate, template);
   const pdf = usePdfEstimate(estimate, template);
   /** 수정 모드. 기본은 원본 보기다. */
@@ -82,31 +85,31 @@ export function EstimateWorkspace({
   }
 
   // 도구 줄에 놓을 것이 없으면(접수 상세에서 읽기만 할 때) 줄을 그리지 않는다.
-  const hasTools = !hideSave || controlled === undefined || Boolean(tools) || editing || Boolean(sentMessage) || asking;
+  const hasTools = !hideSave || controlled === undefined || Boolean(tools) || canPick || editing || Boolean(sentMessage) || asking;
 
   return (
-    <div className="rounded-xl border border-line bg-white">
+    <div className="rounded-card shadow-card border border-line bg-white">
       {/* 도구 줄. 문서 위에 붙어 있어 내리지 않고 저장할 수 있다. */}
       <div className={`${hasTools ? "" : "hidden"} sticky top-16 z-[5] flex flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur`}>
         {!hideSave && (
-          <SaveMenu
-            busy={pdf.busy}
-            onPdf={() => exported(pdf.savePdf)}
-            onPrint={() => exported(printer.print)}
-          />
+          // FAX 보내기(회사 복합기 PC-FAX) + ▾ PDF · 인쇄. 내보낸 뒤 '견적서 발송'으로 기록할지 묻는다
+          <FaxButton fax={estimate.recipient.fax} onPrint={() => void exported(printer.print)} onPdf={() => void exported(pdf.savePdf)} pdfBusy={pdf.busy} />
         )}
         {controlled === undefined && <GearButton editing={editing} onClick={() => setEditing(!editing)} />}
         {tools}
-        {editing && <p className="ml-auto text-[12px] font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
+        {/* 이 견적서에 쓸 양식(2026-12-07 회사 피드백). 고른 양식은 이 접수에 기억된다 */}
+        {target && <PresetPicker target={target} className={editing ? "" : "ml-auto"} />}
+        {target && <FavoritePresets target={target} className="w-full justify-end" />}
+        {editing && <p className="ml-auto text-body font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
         {sentMessage && (
-          <p aria-live="polite" className="w-full text-[12.5px] font-semibold text-brand-navy">
+          <p aria-live="polite" className="w-full text-body font-semibold text-brand-navy">
             {sentMessage}
           </p>
         )}
         {asking && unsent.length > 0 && (
           <div className="w-full">
             <AskSent
-              detail={`보냈다면 견적번호 ${unsent.map((r) => r.quoteNo).join(", ")}의 진행 상태를 '견적서 발송'으로 기록합니다. 팩스·이메일은 이 화면에서 보내지 않습니다.`}
+              detail={`보냈다면 견적번호 ${unsent.map((r) => r.quoteNo).join(", ")}의 진행 상태를 '견적서 발송'으로 기록합니다. (FAX 는 복합기로 보내므로 보냈는지 이 화면은 알 수 없습니다.)`}
               busy={marking}
               onYes={markSent}
               onNo={() => setAsking(false)}
@@ -121,7 +124,7 @@ export function EstimateWorkspace({
         </div>
       ) : (
         // 볼 때는 한 장을 화면 높이에 맞춰 줄여, 내리지 않고 한눈에 본다(넓은 화면).
-        <FitPage widthOnly={fitWidthOnly} className={`${hasTools ? "rounded-b-xl" : "rounded-xl"} bg-white p-4 ${fitWidthOnly ? "" : `${fitHeight} min-[900px]:min-h-[420px]`}`}>
+        <FitPage widthOnly={fitWidthOnly} className={`${hasTools ? "rounded-b-card" : "rounded-card"} bg-white p-4 ${fitWidthOnly ? "" : `${fitHeight} min-[900px]:min-h-[420px]`}`}>
           <EstimateDocument estimate={estimate} template={template} />
         </FitPage>
       )}
@@ -162,7 +165,7 @@ function GearButton({ editing, onClick }: { editing: boolean; onClick: () => voi
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute top-full left-1/2 z-10 mt-1 -translate-x-1/2 rounded-md bg-white px-2 py-1 text-[12px] font-semibold whitespace-nowrap text-muted opacity-0 shadow-[0_2px_8px_rgba(20,40,80,0.12)] transition-opacity group-focus-within:opacity-70 group-hover:opacity-70"
+        className="pointer-events-none absolute top-full left-1/2 z-10 mt-1 -translate-x-1/2 rounded-md bg-white px-2 py-1 text-sub font-semibold whitespace-nowrap text-muted opacity-0 shadow-[0_2px_8px_rgba(20,40,80,0.12)] transition-opacity group-focus-within:opacity-70 group-hover:opacity-70"
       >
         {name}
       </span>

@@ -3,6 +3,7 @@
 // 시행 상태(묶음): 시행일이 오늘 뒤인 판이 있으면 그중 가장 이른 시행일 기준 — 30일 안이면 "곧 시행"(D-N), 그 뒤면 "시행 예정".
 //   없으면 "시행 중" + 가장 늦은 시행일.
 
+import { inForceText, inForceVersion } from "./law-in-force";
 import type { Applies } from "./applicability";
 import type { LawItems } from "./change-words";
 import type { LawRowView } from "./screen-data";
@@ -15,7 +16,8 @@ import type { BillView } from "./bill-view";
  * startedPartly = 법 전체 시행일은 미래인데 일부 조항은 이미 시행 중(2026-12-03, 날짜 칸에 "시행 2027.04.28" 아래 "일부 시행 중", 예: 산업안전보건법).
  * date·dDay 는 soon/upcoming/startedPartly 는 법 전체 시행일, partial 은 가장 가까운 일부 조항 시행일.
  */
-export type LawStatus = { kind: "soon" | "upcoming" | "partial" | "startedPartly" | "inForce" | "unknown"; date: string | null; dDay: number | null };
+/** ended = 적용시한이 지난 한시 고시(84단계, 매점매석 고시). date = 적용 끝난 날 */
+export type LawStatus = { kind: "soon" | "upcoming" | "partial" | "startedPartly" | "inForce" | "unknown" | "ended"; date: string | null; dDay: number | null };
 
 export type LawMember = {
   role: string; // 법률 / 시행령 / 시행규칙 / 고시
@@ -27,6 +29,8 @@ export type LawMember = {
   partial: { date: string; dDay: number | null; upcoming: boolean }[]; // 일부 조항 시행일(법 전체 시행일 빼고), 오름차순
   status: LawStatus;
   url: string;
+  /** 107단계: 최근 공포 판이 아직 시행 전이면 "지금 시행 중: 공포 … 제…호 / 시행 …"(개정 이력에서 시행일이 오늘 이전인 가장 늦은 판). 시행 중이거나 못 고르면 null */
+  inForce: string | null;
 };
 
 export type LawGroup = {
@@ -97,6 +101,15 @@ function roleOf(row: LawRowView): string {
   return "법률";
 }
 
+/** 107단계: 감시 법령 한 줄의 개정 이력(그 판 글자)에서 오늘 시행 중인 판 글자. 못 고르면 null */
+function inForceOfRow(r: LawRowView, today: string): string | null {
+  const v = inForceVersion(
+    r.pastHistory.map((p) => p.text),
+    today,
+  );
+  return v ? inForceText(v) : null;
+}
+
 export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView[] = [], bills: BillView[] = []): LawGroup[] {
   const groups = new Map<string, LawRowView[]>();
   for (const r of rows) {
@@ -108,7 +121,10 @@ export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView
     const head = list.find((r) => roleOf(r) === "법률" || roleOf(r) === "고시") ?? list[0];
     const members: LawMember[] = list.map((r) => {
       const main = r.version?.effectiveOn ?? null;
-      const { status, partial } = versionStatus(main, r.version?.effectiveDates ?? [], today);
+      const vs = versionStatus(main, r.version?.effectiveDates ?? [], today);
+      const { partial } = vs;
+      // 84단계: 적용시한이 지난 한시 고시는 시행일만 보고 "시행 중"으로 두지 않는다
+      const status: LawStatus = r.endsOn && r.endsOn < today ? { kind: "ended", date: r.endsOn, dDay: null } : vs.status;
       return {
         role: roleOf(r),
         name: r.watch.name,
@@ -119,6 +135,7 @@ export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView
         partial,
         status,
         url: r.url,
+        inForce: main && main > today ? inForceOfRow(r, today) : null,
       };
     });
     const latestMember = members
@@ -130,13 +147,16 @@ export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView
     const partialNext = members
       .flatMap((m) => m.partial.filter((p) => p.upcoming))
       .sort((a, b) => a.date.localeCompare(b.date))[0];
-    const status: LawStatus = upcoming[0]
-      ? upcoming[0].status // 법 전체 시행일이 가장 가까운 판의 상태(일부 조항이 이미 시행 중이면 startedPartly)
-      : partialNext
-        ? { kind: "partial", date: partialNext.date, dDay: partialNext.dDay }
-        : inForce[0]
-          ? lawStatus(inForce[0].effectiveOn, today)
-          : lawStatus(null, today);
+    const allEnded = members.length > 0 && members.every((m) => m.status.kind === "ended");
+    const status: LawStatus = allEnded
+      ? members[0].status // 84단계: 묶음이 모두 적용 끝난 한시 고시면 "적용 끝남"
+      : upcoming[0]
+        ? upcoming[0].status // 법 전체 시행일이 가장 가까운 판의 상태(일부 조항이 이미 시행 중이면 startedPartly)
+        : partialNext
+          ? { kind: "partial", date: partialNext.date, dDay: partialNext.dDay }
+          : inForce[0]
+            ? lawStatus(inForce[0].effectiveOn, today)
+            : lawStatus(null, today);
     const history = list
       .flatMap((r) => r.pastHistory.map((p) => ({ detectedAt: p.detectedAt, role: roleOf(r), text: p.text })))
       .sort((a, b) => (a.detectedAt < b.detectedAt ? 1 : -1));

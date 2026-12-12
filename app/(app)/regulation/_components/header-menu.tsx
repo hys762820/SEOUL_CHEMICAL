@@ -73,13 +73,13 @@ export function HeaderMenu({
           head
             ? `inline-flex max-w-full items-center gap-1 rounded whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-ink"}`
             : `inline-flex items-center gap-0.5 rounded px-0.5 whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
-                current ? "font-extrabold text-brand-navy" : ""
+                current ? "font-bold text-brand-navy" : ""
               }`
         }
       >
         {head ? <span className="truncate">{current ?? label}</span> : label}
         {/* 머리줄 거르기가 아니면 고른 값은 표 위 조건 칩에 보인다(좁은 칸에서 줄이 깨지지 않게 여기서는 굵게만) */}
-        <span aria-hidden className={head ? "text-[9px]" : "text-[10px]"}>
+        <span aria-hidden className={head ? "text-tag" : "text-tag"}>
           {head ? "▼" : "▾"}
         </span>
       </button>
@@ -87,7 +87,7 @@ export function HeaderMenu({
         <span
           id={id}
           role="menu"
-          className={`absolute top-6 z-30 block max-h-[70vh] min-w-[150px] overflow-y-auto rounded-lg border border-line bg-white py-1 text-[12.5px] font-normal text-ink shadow-md ${
+          className={`absolute top-6 z-30 block max-h-[70vh] min-w-[150px] overflow-y-auto rounded-lg border border-line bg-white py-1 text-body font-normal text-ink shadow-md ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >

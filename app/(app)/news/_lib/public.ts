@@ -33,7 +33,7 @@ export type NewsHomeItem = {
 export type NewsHomeSummary = {
   /** 주요 소식 (위험 신호 먼저 고른 후보를 AI 가 회사에 영향이 큰 순서로 줄 세운 것. 최대 5건). 없으면 빈 목록 */
   items: NewsHomeItem[];
-  /** 마지막으로 수집에 성공한 시각 (ISO). 한 번도 없으면 null. "12.05 13:00 기준"처럼 쓰면 된다 */
+  /** 마지막으로 수집에 성공한 시각 (ISO). 한 번도 없으면 null. 화면에는 formatCollectedAt(lib/shared/date-format)으로 "마지막 수집 2026-12-05 13:00"처럼 쓴다 */
   lastCollectedAt: string | null;
   /**
    * 기사를 읽지 못했으면 true. 이때 items 는 빈 목록이다.

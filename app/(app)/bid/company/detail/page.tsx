@@ -7,14 +7,14 @@ import { SampleNotice } from "../../_components/badges";
 import type { ChartShow } from "../../_components/company-compare-chart";
 import { CompanyDetailView, type CompanySide } from "../../_components/company-detail-view";
 import { getCompanyStats, loadCompanyBids, yearlySummary, type CompanyBid, type CompanyStat } from "../../_lib/company";
-import { formatDate } from "../../_lib/format";
+import { pickByMethod, METHOD_GROUPS, parseMethodGroup } from "../../_lib/contract-method";
+import { COMPANY_DEFAULT_PERIOD, COMPANY_PERIODS, periodSince } from "../../_lib/estimate";
 import { ownBizNo } from "../../_lib/own-company";
 import { currentSource, listItems } from "../../_lib/queries";
-import { loadTrend, median, monthlyMedians } from "../../_lib/trend";
+import { loadTrend } from "../../_lib/trend";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
-const LIST_LIMIT = 100;
 
 export default function BidCompanyDetailPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -30,33 +30,31 @@ function one(value: string | string[] | undefined): string {
 
 const nameOf = (stats: CompanyStat[], fallback: string) => stats.find((row) => row.item_id === 0)?.name ?? stats[0]?.name ?? fallback;
 
-/** 한 업체가 한 품목에 투찰한 것을 화면에 넘길 모양으로 모은다. */
-function sideOf(name: string, allBids: CompanyBid[], itemId: number): CompanySide {
+/**
+ * 한 업체가 한 품목에 투찰한 것을 화면에 넘길 모양으로 모은다.
+ * 묶음 공고(bundles: 개찰 번호 → 이유)는 톤당 값이 이 품목의 단가가 아니라 그래프와 연도별 비교에서 빼고, 투찰 내역에는 표시해 남긴다.
+ * 카드의 투찰·낙찰 건수와 그래프의 점은 since 이후 투찰만 쓴다(기간 단추). 연도별 표와 투찰 내역은 기간과 상관없이 모두 보인다.
+ * 여러 투찰의 단가를 묶은 중앙값은 내지 않는다(2026-12-11 결정).
+ * 계약방법으로 거르는 일은 부르는 쪽이 allBids 를 넘기기 전에 한다.
+ */
+function sideOf(name: string, allBids: CompanyBid[], itemId: number, since: string, bundles: Map<number, string>): CompanySide {
   const bids = allBids.filter((bid) => bid.itemId === itemId);
-  const valid = bids.filter((bid) => bid.rank !== null);
+  const clean = bids.map((bid) => (bundles.has(bid.resultId) ? { ...bid, tonPrice: null, winnerTonPrice: null } : bid));
+  const valid = clean.filter((bid) => bid.rank !== null);
   const priced = valid.filter((bid) => bid.tonPrice !== null);
-  const wins = bids.filter((bid) => bid.won);
-  const charted = priced.filter((bid) => bid.openedAt);
-  // 이 업체가 쓴 톤당 단가를 서울 날짜 기준 월별로 모은다.
-  const byMonth = new Map<string, number[]>();
-  for (const bid of charted) {
-    const month = formatDate(bid.openedAt).slice(0, 7);
-    byMonth.set(month, [...(byMonth.get(month) ?? []), bid.tonPrice as number]);
-  }
+  const inPeriod = priced.filter((bid) => (bid.openedAt ?? "") >= since);
+  // 카드 건수는 고른 기간(개찰일 기준) 안의 투찰만 센다. '전체'면 since 가 비어 모두 센다.
+  const recent = since ? bids.filter((bid) => (bid.openedAt ?? "") >= since) : bids;
+  const recentValid = recent.filter((bid) => bid.rank !== null);
+  const charted = inPeriod.filter((bid) => bid.openedAt);
   return {
     name,
-    bidCount: bids.length,
-    validCount: valid.length,
-    winCount: wins.length,
-    pricedCount: priced.length,
-    median: median(priced.map((bid) => bid.tonPrice as number)),
-    winMedian: median(wins.filter((bid) => bid.tonPrice !== null).map((bid) => bid.tonPrice as number)),
-    years: yearlySummary(bids),
-    points: charted.map((bid) => ({ t: new Date(bid.openedAt as string).getTime(), price: bid.tonPrice as number, label: bid.noticeName, won: bid.won })),
-    medians: [...byMonth.entries()]
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([month, values]) => ({ month, t: new Date(`${month}-15T00:00:00+09:00`).getTime(), median: median(values) as number, count: values.length })),
-    rows: bids.slice(0, LIST_LIMIT).map((bid) => ({
+    bidCount: recent.length,
+    validCount: recentValid.length,
+    winCount: recent.filter((bid) => bid.won).length,
+    years: yearlySummary(clean),
+    points: charted.map((bid) => ({ t: new Date(bid.openedAt as string).getTime(), price: bid.tonPrice as number, label: bid.noticeName, won: bid.won, tons: bid.tons, resultId: bid.resultId })),
+    rows: bids.map((bid) => ({
       resultId: bid.resultId,
       openedAt: bid.openedAt,
       noticeName: bid.noticeName,
@@ -68,6 +66,7 @@ function sideOf(name: string, allBids: CompanyBid[], itemId: number): CompanySid
       winnerTonPrice: bid.winnerTonPrice,
       won: bid.won,
       remark: bid.remark,
+      bundle: bundles.get(bid.resultId) ?? null,
     })),
   };
 }
@@ -96,30 +95,45 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const myItems = items.map((item) => ({ id: item.id, name: item.name, count: allBids.filter((bid) => bid.itemId === item.id).length })).filter((item) => item.count > 0);
   const item = myItems.find((row) => row.id === Number(one(params.item))) ?? [...myItems].sort((a, b) => b.count - a.count)[0];
 
+  // 카드와 그래프의 기간. 기본은 최근 3년이다.
+  // 예전에 있던 '전체'(period=all)는 지금의 5년으로 읽는다.
+  const periodParam = one(params.period) === "all" ? "60" : one(params.period);
+  const period = COMPANY_PERIODS.find((p) => p.value === periodParam) ?? COMPANY_DEFAULT_PERIOD;
+  const since = periodSince(period, new Date());
+  // 수의계약과 경쟁입찰은 단가 수준이 달라 갈라 본다. 단가 추세와 같게 기본은 경쟁입찰이고, 계약방법이 빈 공고는 '전체'에서만 보인다.
+  const methodParam = one(params.method);
+  const method = methodParam ? parseMethodGroup(methodParam) : METHOD_GROUPS[2];
+  const itemBids = item ? allBids.filter((bid) => bid.itemId === item.id) : [];
+  const methodCounts = { all: itemBids.length, private: pickByMethod(itemBids, "private").length, open: pickByMethod(itemBids, "open").length };
+  const bundles = new Map(trend.setAside.filter((point) => point.kind === "bundle").map((point) => [point.resultId, point.reason]));
+
   const shown = one(params.show);
-  const picked = shown ? shown.split(",") : ["them", "us", "mkt"];
-  const initialShow: ChartShow = { them: picked.includes("them"), us: picked.includes("us"), mkt: picked.includes("mkt") };
+  const picked = shown ? shown.split(",") : ["them", "us"];
+  const initialShow: ChartShow = { them: picked.includes("them"), us: picked.includes("us"), both: picked.includes("both") };
 
   return (
     <>
-      <p className="mb-2 text-[13px]">
+      <p className="mb-2 text-body">
         <Link href="/bid/company" className="font-semibold text-muted hover:text-brand-navy">
           ← 업체 목록
         </Link>
       </p>
-      <PageHead title={name} note={`사업자번호 ${bizNo} · 톤당 단가는 부가세를 뺀 값입니다`} />
+      <PageHead title={name} />
       {currentSource() === "sample" && <SampleNotice />}
 
       {item ? (
         <CompanyDetailView
+          // 품목·계약방법·기간을 바꾸면 화면 안의 상태(그래프 단추, 투찰 내역의 쪽)를 처음으로 돌린다.
+          key={`${item.id}-${method.value}-${period.value}`}
           bizNo={bizNo}
           items={myItems}
           item={item}
-          them={sideOf(name, allBids, item.id)}
-          us={ownNo ? sideOf(nameOf(ownStats, "우리 회사"), ownBids, item.id) : null}
-          market={monthlyMedians(trend.points.filter((point) => point.itemId === item.id))}
+          them={sideOf(name, pickByMethod(allBids, method.value), item.id, since, bundles)}
+          us={ownNo ? sideOf(nameOf(ownStats, "우리 회사"), pickByMethod(ownBids, method.value), item.id, since, bundles) : null}
+          periodValue={period.value}
+          methodValue={method.value}
+          methodCounts={methodCounts}
           initialShow={initialShow}
-          rowLimit={LIST_LIMIT}
         />
       ) : (
         <Panel>

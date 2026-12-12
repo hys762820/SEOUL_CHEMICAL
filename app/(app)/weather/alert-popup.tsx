@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { AlertRow } from "@/lib/weather/types";
 import { AlertText } from "./alert-text";
 import { useWeather } from "./store";
+import { kmaTimeText } from "./_lib/display";
 
 /**
  * 내부 알림 팝업 (직원용). 화면 위에 겹쳐 뜨고 카드를 밀어내지 않는다.
@@ -30,7 +31,7 @@ export function AlertPopup() {
     if (prepare) W.selectBundle(a.regionKey, "apt");
     else W.select(a.regionKey);
     if (path !== "/weather") router.push("/weather");
-    requestAnimationFrame(() => document.getElementById(prepare ? "wx-composer" : "wx-map")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => document.getElementById(prepare ? "bundle" : "wx-map")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
 
   if (folded)
@@ -41,10 +42,11 @@ export function AlertPopup() {
         aria-label={`내부 알림 ${rows.length}건${need ? `, 승인 필요 ${need}건` : ""} 펼치기`}
         title={`내부 알림 ${rows.length}건${need ? ` · 승인 필요 ${need}` : ""}`}
       >
-        {/* 4안(2026-12-05): 노란 종 + 오른쪽 위 빨간 숫자(승인 필요, 0건이면 없음). 회색 전체 숫자는 뺐다 */}
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="#F5B301" stroke="#C98A00" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none" />
+        {/* 4안(2026-12-05): 종 + 오른쪽 위 빨간 숫자(승인 필요, 0건이면 없음). 회색 전체 숫자는 뺐다 */}
+        {/* 2026-12-09 홈 대시보드와 맞춘 남색 선 종(기상 담당 허락, minji 변경). 예전 노란 칠 종은 뺐다 */}
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1f2a61" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 8.5a6 6 0 0 1 12 0c0 4.6 1.6 6.6 2.4 7.4a.6.6 0 0 1-.4 1.1H4a.6.6 0 0 1-.4-1.1C4.4 15.1 6 13.1 6 8.5z" />
+          <path d="M10 20a2.2 2.2 0 0 0 4 0" />
         </svg>
         {need > 0 && <span className="apop-need">{need > 99 ? "99+" : need}</span>}
       </button>
@@ -56,7 +58,7 @@ export function AlertPopup() {
         {/* 발표 시각은 아래 줄에서 제목 오른쪽으로 옮겼다 (팀 요청 2026-12-05) */}
         <div className="apop-t">
           <b>🔔 내부 알림 {rows.length}건</b>
-          <span className="apop-iss">{W.F.issuedLabel} 발표</span>
+          <span className="apop-iss">{kmaTimeText(W.F.issuedAt)} 발표</span>
         </div>
         <div className="btns">
           <button className="mini" onClick={() => W.ack(rows.map((a) => a.id))}>

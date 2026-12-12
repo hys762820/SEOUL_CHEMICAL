@@ -1,138 +1,203 @@
 "use client";
 
-import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
-import { axisRange, CHART_BLUE, CHART_ORANGE, CHART_OUTSIDE } from "./trend-chart";
+import { useRouter } from "next/navigation";
+import { useRef, useState, type MouseEvent } from "react";
+import { CartesianGrid, ComposedChart, ReferenceLine, ResponsiveContainer, Scatter, XAxis, YAxis } from "recharts";
+import { HelpTip } from "./help-tip";
+import { axisRange, CHART_BLUE, CHART_OUTSIDE, monthLabel, monthTicks } from "./trend-chart";
+import { formatDate } from "@/lib/shared/date-format";
 
-export const CHART_GREEN = "#1f9d7a";
+/** 우리 회사 점 색. 상대 업체(파랑)와 한눈에 갈리게 주황을 쓴다. */
+export const CHART_US = "#e0701c";
 
-export type BidPoint = { t: number; price: number; label: string; won: boolean };
-export type MonthMedian = { month: string; t: number; median: number; count: number };
-/** 한 업체의 그래프 자료. medians 는 그 업체가 쓴 톤당 투찰 단가의 월 중앙값 */
-export type CompanySeries = { name: string; points: BidPoint[]; medians: MonthMedian[] };
-export type ChartShow = { them: boolean; us: boolean; mkt: boolean };
+export type BidPoint = { t: number; price: number; label: string; won: boolean; tons?: number | null; /** 누르면 갈 개찰 결과 */ resultId?: number };
+/** 한 업체의 그래프 자료. 점 하나가 투찰 하나다. */
+export type CompanySeries = { name: string; points: BidPoint[] };
+/** both 를 켜면 두 업체가 같은 공고에 투찰한 점만 남긴다 */
+export type ChartShow = { them: boolean; us: boolean; both: boolean };
+
+/** 커서에서 이 거리(픽셀) 안에 있는 점만 고른다(단가 추세와 같다) */
+const HOVER_RADIUS = 20;
 
 const won = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;
-const year = (t: number) => `${new Date(t + 9 * 60 * 60 * 1000).getUTCFullYear()}년`;
-const day = (t: number) => new Date(t).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "numeric", day: "numeric" });
+const day = (t: number) => formatDate(t);
 
-type Place = "above" | "below" | "right";
+/** 그래프에 찍는 투찰 하나. y 는 찍는 높이(세로축 밖이면 가장자리), i 는 커서로 고를 때 쓰는 번호. */
+type Plotted = BidPoint & { y: number; series: string; side: "them" | "us"; color: string; outside: boolean; i: number };
 
-/** 선의 마지막 달에만 값을 적는다. 선이 여러 개라 자리를 나눠 준다. */
-function lastLabel(values: number[], color: string, place: Place) {
-  function LastLabel(props: { x?: number | string; y?: number | string; index?: number }) {
-    if (props.index !== values.length - 1) return <g />;
-    const x = Number(props.x);
-    const y = Number(props.y);
-    const at = place === "right" ? { x: x + 7, y: y + 4, anchor: "start" as const } : { x, y: place === "below" ? y + 16 : y - 9, anchor: "end" as const };
-    return (
-      <text x={at.x} y={at.y} textAnchor={at.anchor} fontSize={12} fontWeight={700} fill={color} stroke="#fff" strokeWidth={3} paintOrder="stroke">
-        {Math.round(values[values.length - 1]).toLocaleString("ko-KR")}
-      </text>
-    );
+/** 두 업체가 같은 공고에 투찰한 짝을 잇는 선 색 */
+const PAIR_LINE = "#9ca3af";
+
+/** 투찰 점. 낙찰받은 투찰은 진한 동그라미, 받지 못한 투찰은 흐린 세모, 세로축 밖은 빨간 마름모. 마우스를 올린 점은 진한 테두리를 두른다. */
+function Dot(props: { cx?: number; cy?: number; payload?: Plotted; active?: boolean }) {
+  const { cx, cy, payload, active } = props;
+  if (cx === undefined || cy === undefined || !payload) return <g />;
+  const outline = active ? { stroke: "#1f2937", strokeWidth: 2 } : { stroke: "#fff", strokeWidth: payload.won ? 1 : 0 };
+  if (payload.outside) {
+    return <path data-dot={payload.i} d={`M${cx},${cy - 7.5}L${cx + 7.5},${cy}L${cx},${cy + 7.5}L${cx - 7.5},${cy}Z`} fill={CHART_OUTSIDE} {...outline} />;
   }
-  return LastLabel;
+  if (payload.won) return <circle data-dot={payload.i} cx={cx} cy={cy} r={6.5} fill={payload.color} fillOpacity={active ? 1 : 0.85} {...outline} />;
+  return <path data-dot={payload.i} d={`M${cx},${cy - 7}L${cx + 7},${cy + 5.5}L${cx - 7},${cy + 5.5}Z`} fill={payload.color} fillOpacity={active ? 0.9 : 0.45} {...outline} />;
 }
 
-type TipRow = { t: number; y?: number; series: string; label?: string; price?: number; won?: boolean; month?: string; median?: number; count?: number };
+/** 정보 상자에 적는 투찰 하나 */
+function TipBlock({ point }: { point: Plotted }) {
+  return (
+    <>
+      <div className="font-semibold text-ink">{point.label}</div>
+      <div className="whitespace-nowrap text-muted">
+        {day(point.t)} · {point.tons ? `${Math.round(point.tons).toLocaleString("ko-KR")}톤` : "톤수 모름"} · 톤당 <b className="text-ink">{won(point.price)}</b>
+      </div>
+      <div className="whitespace-nowrap text-muted">
+        {point.series} · {point.won ? "낙찰" : "낙찰받지 못함"}
+        {point.outside && " · 세로축 밖"}
+      </div>
+    </>
+  );
+}
 
 /**
- * 업체 상세의 그래프. 상대 업체와 우리 회사가 쓴 톤당 투찰 단가(월 중앙값 선), 그 품목의 낙찰 단가(월 중앙값 선)를 따로 켜고 끈다.
- * 가로축과 세로축은 켜고 끄는 것과 상관없이 세 그래프 전체로 잡아, 단추를 눌러도 선이 제자리에 있다.
- * 업체를 하나만 켜면 낙찰받지 못한 투찰도 흐린 세모로 보여 주고, 둘을 같이 켜면 낙찰받은 투찰의 점만 남긴다.
+ * 업체 상세의 그래프. 상대 업체와 우리 회사가 쓴 톤당 투찰 단가를 점으로 찍고 따로 켜고 끈다. 선은 긋지 않는다(단가 추세와 같다).
+ * 두 업체가 같은 공고에 투찰했으면 두 점을 회색 세로선으로 잇고, 커서를 대면 짝도 함께 표시하고 정보 상자에 같은 형식으로 보여 준다(상대 업체가 위, 우리 회사가 아래).
+ * 커서에서 가장 가까운 점 하나를 골라 정보와 세로 점선을 보여 주고, 투찰 점을 누르면 그 개찰 결과로 간다(단가 추세와 같다).
+ * 업체 투찰은 단위를 잘못 쓴 듯한 동떨어진 값이 있어, 세로축은 가운데 값들로 잡고 밖의 투찰은 가장자리에 빨간 마름모로 둔다.
+ * show.both 이면 짝이 있는 점만 그린다(두 업체 단추가 함께 켜져 있을 때만 의미가 있다).
+ * 그래프 읽는 법(note 와 세로축 밖 설명)은 범례 줄 끝 (i)에 마우스를 올리면 보인다.
+ * 가로축과 세로축은 켜고 끄는 것과 상관없이 두 업체 전체로 잡아, 단추를 눌러도 점이 제자리에 있다.
  */
-export function CompanyCompareChart({ them, us, market, marketName, show }: { them: CompanySeries; us: CompanySeries | null; market: MonthMedian[]; marketName: string; show: ChartShow }) {
+export function CompanyCompareChart({ them, us, show, note }: { them: CompanySeries; us: CompanySeries | null; show: ChartShow; /** 범례 끝 (i)에 넣을 설명. 문장 하나가 한 줄이다 */ note?: string[] }) {
+  const [hover, setHover] = useState<{ i: number; x: number; y: number; width: number; top: number; bottom: number } | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+
   const companyPoints = [...them.points, ...(us?.points ?? [])];
-  const times = (companyPoints.length > 0 ? companyPoints : market).map((row) => row.t);
+  const times = companyPoints.map((row) => row.t);
   if (times.length === 0) return <p className="py-10 text-center text-muted">톤당 단가를 계산할 수 있는 유효 투찰이 없습니다.</p>;
   const from = Math.min(...times);
   const to = Math.max(...times);
-  // 품목 낙찰 단가는 두 업체가 투찰한 기간만 그린다(달 가운데 날짜로 찍으므로 보름의 여유를 둔다).
-  const HALF_MONTH = 15 * 24 * 60 * 60 * 1000;
-  // 가로축 눈금은 해마다 1월 1일(서울)에 둔다. 한 해가 안 되는 기간이면 날짜 눈금을 그대로 쓴다.
-  const yearTicks: number[] = [];
-  for (let y = new Date(from).getUTCFullYear(); y <= new Date(to).getUTCFullYear() + 1; y += 1) {
-    const t = Date.parse(`${y}-01-01T00:00:00+09:00`);
-    if (t >= from && t <= to) yearTicks.push(t);
-  }
-  const marketIn = market.filter((row) => row.t >= from - HALF_MONTH && row.t <= to + HALF_MONTH);
 
-  const range = axisRange([...companyPoints.map((point) => point.price), ...marketIn.map((row) => row.median)]);
+  const range = axisRange(companyPoints.map((point) => point.price));
   const min = range?.min ?? 0;
   const max = range?.max ?? 1;
-  const clamp = (value: number) => Math.min(max, Math.max(min, value));
-  const within = (t: number) => Math.min(to, Math.max(from, t));
 
-  const visible = [show.them ? { ...them, color: CHART_BLUE } : null, show.us && us ? { ...us, color: CHART_GREEN } : null].filter((one) => one !== null);
-  if (visible.length === 0 && !show.mkt) return <p className="py-16 text-center text-muted">위 단추에서 볼 그래프를 고르세요.</p>;
-  const single = visible.length === 1;
+  const visible = [show.them ? { ...them, side: "them" as const, color: CHART_BLUE } : null, show.us && us ? { ...us, side: "us" as const, color: CHART_US } : null].filter((one) => one !== null);
+  if (visible.length === 0) return <p className="py-16 text-center text-muted">위 단추에서 볼 그래프를 고르세요.</p>;
+  // 떨어진 투찰을 먼저 그려 낙찰받은 투찰이 위에 오게 한다. 여러 묶음으로 나누면 커서가 점을 제대로 찾지 못해 한 묶음으로 그린다.
+  const plotted: Plotted[] = [false, true]
+    .flatMap((wonFirst) =>
+      visible.flatMap((one) =>
+        one.points
+          .filter((point) => point.won === wonFirst)
+          .map((point) => {
+            const outside = point.price < min || point.price > max;
+            return { ...point, series: one.name, side: one.side, color: one.color, outside, y: outside ? (point.price > max ? max : min) : point.price };
+          }),
+      ),
+    )
+    .map((point, i) => ({ ...point, i }));
+  // 두 업체가 같은 공고(개찰 결과)에 투찰했으면 짝을 지어, 그래프에는 가는 세로선으로 잇고 커서를 대면 둘을 함께 보여 준다.
+  const partner = new Map<number, Plotted>();
+  const pairs: [Plotted, Plotted][] = [];
+  const themByResult = new Map<number, Plotted>();
+  for (const point of plotted) if (point.side === "them" && point.resultId && !themByResult.has(point.resultId)) themByResult.set(point.resultId, point);
+  for (const point of plotted) {
+    const other = point.side === "us" && point.resultId ? themByResult.get(point.resultId) : undefined;
+    if (!other || partner.has(other.i)) continue;
+    partner.set(point.i, other);
+    partner.set(other.i, point);
+    pairs.push([other, point]);
+  }
+  // 같이 투찰한 공고만 볼 때는 짝이 있는 점만 그린다. i 는 plotted 의 번호 그대로 두어 커서로 고를 때 쓴다.
+  const onlyPairs = show.both && show.them && show.us && us !== null;
+  const drawn = onlyPairs ? plotted.filter((point) => partner.has(point.i)) : plotted;
+  const outsideCount = drawn.filter((point) => point.outside).length;
+  if (onlyPairs && drawn.length === 0) return <p className="py-16 text-center text-muted">이 조건에서 두 업체가 같은 공고에 투찰한 내역이 없습니다.</p>;
 
-  const lines = [
-    ...(show.mkt ? [{ name: `${marketName} 낙찰 단가`, color: CHART_ORANGE, medians: marketIn }] : []),
-    ...visible.map((one) => ({ name: `${one.name} 투찰 단가`, color: one.color, medians: one.medians })),
-  ].filter((line) => line.medians.length > 0);
-  // 마지막 값이 가장 높은 선은 위에, 가장 낮은 선은 아래에, 가운데 선은 오른쪽에 적는다.
-  const order = [...lines].sort((a, b) => (b.medians.at(-1)?.median ?? 0) - (a.medians.at(-1)?.median ?? 0));
-  const placeOf = (name: string): Place => {
-    const index = order.findIndex((line) => line.name === name);
-    return index === 0 ? "above" : index === order.length - 1 ? "below" : "right";
+  // 차트는 커서의 가로 위치(날짜)로만 점을 골라 같은 날짜 줄의 엉뚱한 점이 잡힌다. 그래서 가로·세로 거리가 가장 가까운 점을 직접 고른다.
+  const pickNearest = (event: MouseEvent<HTMLDivElement>) => {
+    const box = boxRef.current;
+    if (!box) return;
+    const frame = box.getBoundingClientRect();
+    let best: { i: number; x: number; y: number; distance: number } | null = null;
+    for (const dot of box.querySelectorAll<SVGElement>("[data-dot]")) {
+      const rect = dot.getBoundingClientRect();
+      const x = rect.left + rect.width / 2 - frame.left;
+      const y = rect.top + rect.height / 2 - frame.top;
+      const distance = Math.hypot(x - (event.clientX - frame.left), y - (event.clientY - frame.top));
+      if (distance <= HOVER_RADIUS && (!best || distance < best.distance)) best = { i: Number(dot.dataset.dot), x, y, distance };
+    }
+    const grid = box.querySelector(".recharts-cartesian-grid")?.getBoundingClientRect();
+    const top = grid ? grid.top - frame.top : 0;
+    const bottom = grid ? grid.bottom - frame.top : frame.height;
+    setHover(best ? { i: best.i, x: best.x, y: best.y, width: frame.width, top, bottom } : null);
   };
-
-  const scatter = (one: (typeof visible)[number], pick: (point: BidPoint) => boolean): TipRow[] =>
-    one.points.filter((point) => pick(point) && point.price >= min && point.price <= max).map((point) => ({ ...point, y: point.price, series: one.name }));
-  const outside: TipRow[] = visible.flatMap((one) =>
-    one.points.filter((point) => (single || point.won) && (point.price < min || point.price > max)).map((point) => ({ ...point, y: point.price > max ? max : min, series: one.name })),
-  );
+  const row = hover ? plotted[hover.i] : null;
+  const pair = row ? partner.get(row.i) : undefined;
+  // 짝이 있으면 정보 상자에서 어느 점에 커서를 댔든 상대 업체를 위에, 우리 회사를 아래에 둔다.
+  const [first, second] = row && pair && row.side === "us" ? [pair, row] : [row, pair];
+  const href = row?.resultId ? `/bid/result/detail?id=${row.resultId}` : null;
+  const boxAt = hover ? { top: Math.max(0, hover.y - 20), ...(hover.x > hover.width - 300 ? { right: hover.width - hover.x + 14 } : { left: hover.x + 14 }) } : undefined;
 
   return (
     <div>
-      <div className="h-[360px] w-full">
+      {/* 축 이름. 세로로 돌린 한글은 읽기 어려워 세로축 이름은 위에 가로로, 가로축 이름은 눈금 아래 가운데에 둔다(단가 추세와 같다) */}
+      <div className="-mb-2 pl-1 text-sub text-faint">톤당 투찰 단가 (원, 부가세 제외)</div>
+      <div
+        ref={boxRef}
+        // 차트가 자기 칸에 기본 커서를 박아 두므로, 누를 수 있는 점을 골랐을 때는 그 칸까지 손가락 커서로 덮어쓴다.
+        className={`relative h-[360px] w-full ${href ? "cursor-pointer [&_.recharts-wrapper]:cursor-pointer!" : ""}`}
+        onMouseMove={pickNearest}
+        onMouseLeave={() => setHover(null)}
+        onClick={() => href && router.push(href)}
+      >
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart margin={{ top: 16, right: 58, bottom: 4, left: 8 }}>
+          <ComposedChart margin={{ top: 16, right: 20, bottom: 4, left: 8 }}>
             <CartesianGrid stroke="#e5e9f0" vertical={false} />
-            <XAxis dataKey="t" type="number" scale="time" domain={[from, to]} ticks={yearTicks.length > 0 ? yearTicks : undefined} tickFormatter={yearTicks.length > 0 ? year : day} tick={{ fontSize: 12 }} allowDuplicatedCategory={false} />
+            <XAxis dataKey="t" type="number" scale="time" domain={[from, to]} ticks={monthTicks(from, to)} tickFormatter={monthLabel} tick={{ fontSize: 12 }} allowDuplicatedCategory={false} />
             <YAxis dataKey="y" type="number" domain={[min, max]} allowDataOverflow tickFormatter={(value: number) => `${Math.round(value / 1000).toLocaleString("ko-KR")}천`} tick={{ fontSize: 12 }} width={56} axisLine={false} tickLine={false} />
-            <Tooltip
-              cursor={{ strokeDasharray: "3 3" }}
-              content={({ active, payload }) => {
-                const row = active ? (payload?.[0]?.payload as TipRow | undefined) : undefined;
-                if (!row) return null;
-                return (
-                  <div className="max-w-[280px] rounded-md border border-line bg-white px-3 py-2 text-[12.5px] shadow-sm">
-                    <div className="font-semibold text-ink">{row.series}</div>
-                    {row.label ? (
-                      <div className="text-muted">
-                        {row.label}
-                        <br />
-                        {day(row.t)} · 톤당 <b className="text-ink">{won(row.price ?? 0)}</b> · {row.won ? "낙찰" : "낙찰받지 못함"}
-                      </div>
-                    ) : (
-                      <div className="text-muted">
-                        {row.month} 월 중앙값 <b className="text-ink">{won(row.median ?? 0)}</b> ({row.count}건)
-                      </div>
-                    )}
-                  </div>
-                );
-              }}
-            />
-            {single && <Scatter data={scatter(visible[0], (point) => !point.won)} dataKey="y" fill={visible[0].color} fillOpacity={0.3} shape="triangle" isAnimationActive={false} />}
-            {lines.map((line) => {
-              const values = line.medians.map((row) => row.median);
-              const data = line.medians.map((row) => ({ ...row, t: within(row.t), y: clamp(row.median), series: line.name }));
-              return <Line key={line.name} data={data} dataKey="y" stroke={line.color} strokeWidth={2.5} dot={{ r: 2, fill: line.color }} label={lastLabel(values, line.color, placeOf(line.name))} isAnimationActive={false} />;
-            })}
-            {visible.map((one) => (
-              <Scatter key={one.name} data={scatter(one, (point) => point.won)} dataKey="y" fill={one.color} stroke="#fff" isAnimationActive={false} />
+            {pairs.map(([a, b]) => (
+              <ReferenceLine key={`${a.i}-${b.i}`} segment={[{ x: a.t, y: a.y }, { x: b.t, y: b.y }]} stroke={PAIR_LINE} strokeWidth={row && (row.i === a.i || row.i === b.i) ? 2 : 1.2} strokeOpacity={0.8} />
             ))}
-            {outside.length > 0 && <Scatter data={outside} dataKey="y" fill={CHART_OUTSIDE} shape="diamond" isAnimationActive={false} />}
+            {drawn.length > 0 && (
+              <Scatter
+                data={drawn}
+                dataKey="y"
+                shape={(props: { payload?: Plotted }) => <Dot {...props} active={hover !== null && (props.payload?.i === hover.i || props.payload?.i === pair?.i)} />}
+                isAnimationActive={false}
+              />
+            )}
           </ComposedChart>
         </ResponsiveContainer>
+        {hover && row && (
+          <div className="pointer-events-none absolute border-l border-dashed border-gray-400" style={{ left: hover.x, top: hover.top, height: hover.bottom - hover.top }} />
+        )}
+        {first && (
+          <div className="pointer-events-none absolute z-10 max-w-[300px] rounded-md border border-line bg-white px-3 py-2 text-body shadow-sm" style={boxAt}>
+            <TipBlock point={first} />
+            {second && (
+              <div className="mt-1.5 border-t border-line-soft pt-1.5">
+                <TipBlock point={second} />
+              </div>
+            )}
+          </div>
+        )}
       </div>
-      <div className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
+      <div className="-mt-1 pl-16 text-center text-sub text-faint">개찰일</div>
+      <div className="mt-2.5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sub text-muted">
         <span>● 낙찰받은 투찰</span>
-        {single ? <span>▲ 낙찰받지 못한 투찰</span> : visible.length > 1 && <span>낙찰받지 못한 투찰은 업체를 하나만 켰을 때 보입니다</span>}
-        {outside.length > 0 && <span style={{ color: CHART_OUTSIDE }}>◆ 세로축 밖 {outside.length}건</span>}
+        {visible.length > 0 && <span>▲ 낙찰받지 못한 투찰</span>}
+        {pairs.length > 0 && <span>│ 같은 공고에 둘 다 투찰 {pairs.length}건</span>}
+        {outsideCount > 0 && <span style={{ color: CHART_OUTSIDE }}>◆ 세로축 밖 {outsideCount}건</span>}
+        {(note?.length || outsideCount > 0) && (
+          <HelpTip label="그래프">
+            {[...(note ?? []), ...(outsideCount > 0 ? ["빨간 마름모는 동떨어진 값이라 세로축 끝에 두었습니다.", "통계에는 그대로 들어 있습니다."] : [])].map((sentence) => (
+              <span key={sentence} className="block md:whitespace-nowrap">
+                {sentence}
+              </span>
+            ))}
+          </HelpTip>
+        )}
       </div>
-      {outside.length > 0 && <p className="mt-1 text-[12.5px] text-muted">다른 투찰과 크게 동떨어진 투찰은 세로축 가장자리에 빨간 점으로 표시했습니다. 점에 마우스를 올리면 실제 값이 보입니다. 통계에는 그대로 들어 있습니다.</p>}
     </div>
   );
 }

@@ -5,6 +5,7 @@
 import type { Confirmations } from "./confirmations";
 import type { Driver } from "./fleet";
 import type { LockedTrip, Locks } from "./locks";
+import type { SavedFix, SavedFixes } from "./fixes";
 import type { SavedWindows, TimeWindow } from "./time-window";
 
 export type StoreSnapshot = {
@@ -13,6 +14,10 @@ export type StoreSnapshot = {
   windows: SavedWindows;
   /** 견적번호 → 배송지 담당자 (배차에서 직접 적은 것). 예전 저장에는 없을 수 있다 */
   contacts?: Record<string, string>;
+  /** 견적번호 → [주소 확인 필요]에서 고친 주소·무게·하차 방식. 예전 저장에는 없을 수 있다 */
+  fixes?: SavedFixes;
+  /** 견적번호 → true: 관공서로 표시한 곳. 예전 저장에는 없을 수 있다 */
+  gov?: Record<string, true>;
   locks: Locks;
   drivers: Driver[];
 };
@@ -21,6 +26,10 @@ export type StoreChanges = {
   dates: { set: { quoteNo: string; date: string }[]; remove: string[] };
   windows: { set: { quoteNo: string; window: TimeWindow }[]; remove: string[] };
   contacts: { set: { quoteNo: string; name: string }[]; remove: string[] };
+  /** 예전 화면은 보내지 않을 수 있다 */
+  fixes?: { set: { quoteNo: string; fix: SavedFix }[]; remove: string[] };
+  /** 관공서 표시를 켠 · 끈 견적번호. 예전 화면은 보내지 않을 수 있다 */
+  gov?: { set: string[]; remove: string[] };
   /** 바뀐 날짜의 확정 노선 전체 (빈 배열이면 그 날짜 확정 노선을 모두 지움) */
   locks: Record<string, LockedTrip[]>;
   /** 바뀌었으면 기사 목록 전체 (이름·톤수·주 방면·오늘 나옴만 쓴다. 연락처·차량 정보는 기사 관리에서) */
@@ -57,6 +66,10 @@ export function diffStore(prev: StoreSnapshot, next: StoreSnapshot): StoreChange
   const pc = prev.contacts ?? {};
   const nc = next.contacts ?? {};
   const ct = diffMap(pc, nc);
+  const pf = prev.fixes ?? {};
+  const nf = next.fixes ?? {};
+  const fx = diffMap(pf, nf);
+  const gv = diffMap(prev.gov ?? {}, next.gov ?? {});
   const lockDates = new Set([...Object.keys(prev.locks), ...Object.keys(next.locks)]);
   const locks: Record<string, LockedTrip[]> = {};
   for (const date of lockDates) if (!same(prev.locks[date] ?? [], next.locks[date] ?? [])) locks[date] = next.locks[date] ?? [];
@@ -64,6 +77,8 @@ export function diffStore(prev: StoreSnapshot, next: StoreSnapshot): StoreChange
     dates: { set: d.set.map((quoteNo) => ({ quoteNo, date: next.dates[quoteNo] })), remove: d.remove },
     windows: { set: w.set.map((quoteNo) => ({ quoteNo, window: next.windows[quoteNo] })), remove: w.remove },
     contacts: { set: ct.set.map((quoteNo) => ({ quoteNo, name: nc[quoteNo] })), remove: ct.remove },
+    fixes: { set: fx.set.map((quoteNo) => ({ quoteNo, fix: nf[quoteNo] })), remove: fx.remove },
+    gov: gv,
     locks,
     drivers: same(prev.drivers, next.drivers) ? null : next.drivers,
     driversRemoved: prev.drivers.map((d) => d.id).filter((id) => !next.drivers.some((d) => d.id === id)),
@@ -77,6 +92,10 @@ export const isEmptyChange = (c: StoreChanges) =>
   !c.windows.remove.length &&
   !c.contacts.set.length &&
   !c.contacts.remove.length &&
+  !c.fixes?.set.length &&
+  !c.fixes?.remove.length &&
+  !c.gov?.set.length &&
+  !c.gov?.remove.length &&
   !Object.keys(c.locks).length &&
   !c.drivers &&
   !c.driversRemoved.length;

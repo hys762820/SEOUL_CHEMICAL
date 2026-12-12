@@ -233,5 +233,11 @@ export async function insertReceipt(
   if (error) fail("접수 저장", error.message);
 
   const result = data as { quote_no: string; receipt_id: number };
+  // 결제방식(2026-12-09 추가 열)은 저장 함수(quote_save_receipt)가 모르는 열이라 저장한 뒤 따로 넣는다
+  const method = (row.receipt as { payment_method?: string | null }).payment_method ?? null;
+  if (method) {
+    const { error: methodError } = await supabase.from("quote_receipts").update({ payment_method: method }).eq("id", result.receipt_id);
+    if (methodError) console.error("[quote] 결제방식 저장 실패:", methodError.message);
+  }
   return { quoteNo: result.quote_no, receiptId: result.receipt_id };
 }

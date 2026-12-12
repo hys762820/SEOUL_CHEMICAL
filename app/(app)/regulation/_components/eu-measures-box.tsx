@@ -7,19 +7,19 @@ import { shortRate } from "../_lib/eu-measures-view";
 
 export function EuMeasuresBox({ groups }: { groups: EuMeasureGroup[] }) {
   return (
-    <details className="group mb-3 rounded-xl border border-line bg-white px-4 py-2.5">
-      <summary className="cursor-pointer list-none text-[13.5px] font-semibold text-brand-navy">
+    <details className="group mb-3 rounded-card shadow-card border border-line bg-white px-4 py-2.5">
+      <summary className="cursor-pointer list-none text-body font-semibold text-brand-navy">
         <span aria-hidden className="mr-1 inline-block transition-transform group-open:rotate-90">
           ›
         </span>
         EU 수입 조치(참고) · {groups.length ? `조치 ${groups.length}건` : "지금 걸린 조치 없음"}
       </summary>
-      <p className="mt-2 text-[12.5px] text-ink">
+      <p className="mt-2 text-body text-ink">
         EU가 우리 품목에 지금 걸어 둔 반덤핑·상계관세·세이프가드 같은 조치입니다(일반 관세는 뺌). 원산지 중국·인도·베트남, 매일 확인합니다.
       </p>
       {groups.length > 0 && (
         <div className="-mx-4 mt-2 overflow-x-auto px-4">
-          <table className="w-full min-w-[640px] border-collapse text-[13px] text-ink">
+          <table className="w-full min-w-[640px] border-collapse text-body text-ink">
             <thead>
               <tr className="border-b border-line text-left">
                 <th className="py-1.5 pr-3 font-semibold">품목</th>
@@ -35,17 +35,17 @@ export function EuMeasuresBox({ groups }: { groups: EuMeasureGroup[] }) {
                 <tr key={i} className="border-b border-line-soft align-top last:border-0">
                   <td className="py-2 pr-3">
                     {g.items.join(", ") || "-"}
-                    <span className="block text-[12px]">HS {g.hs6}</span>
+                    <span className="block text-body">HS {g.hs6}</span>
                   </td>
                   <td className="py-2 pr-3 font-semibold">
                     {g.measure}
-                    {g.goodsDesc && <span className="block text-[12px] font-normal" lang="en">{g.goodsDesc}</span>}
+                    {g.goodsDesc && <span className="block text-body font-normal" lang="en">{g.goodsDesc}</span>}
                   </td>
                   <td className="py-2 pr-3">{g.originsKo}산</td>
                   <td className="py-2 pr-3 tabular-nums">
                     <span className="font-semibold">{g.rate ? shortRate(g.rate) : "-"}</span>
                     {g.companyRates && (
-                      <span className="block text-[12px]">
+                      <span className="block text-body">
                         회사별 {shortRate(g.companyRates)} ({g.companyCount}곳)
                       </span>
                     )}

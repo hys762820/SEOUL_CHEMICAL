@@ -21,18 +21,19 @@
 import { pressText } from "../_lib/paywall";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
 import { useState } from "react";
-import { BRIEF_DAYS, BRIEF_MORE_LIMIT, BRIEF_SHOWN, HOME_DUMPING_DAYS, pickHeadlines } from "../_lib/briefing";
+import { BRIEF_DAYS, BRIEF_MORE_LIMIT, pickHeadlines } from "../_lib/briefing";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { BreakingBadge } from "./breaking-badge";
 import { NAVER_ENABLED } from "../_lib/keywords";
-import { dedupeSimilar, shortSeoulDate, shortSeoulDateTime } from "../_lib/text";
+import { dedupeSimilar } from "../_lib/text";
+import { formatCollectedAt, formatDate, formatDateTime } from "../../../../lib/shared/date-format"; // vitest 는 @ 주소를 못 읽어 상대 경로
 
 // ───────── 수집 상태 ─────────
 
 const STATE_STYLE: Record<CollectionStatus["state"], { dot: string; text: string; label: string }> = {
   ok: { dot: "bg-[#1f9d55]", text: "text-[#1f7a43]", label: "정상" },
   partial: { dot: "bg-[#e0a100]", text: "text-[#7a5200]", label: "일부만 수집" },
-  failed: { dot: "bg-[#c62828]", text: "text-[#a11d1d]", label: "실패" },
+  failed: { dot: "bg-red-700", text: "text-red-700", label: "실패" },
   never: { dot: "bg-faint", text: "text-muted", label: "아직 수집 전" },
   sample: { dot: "bg-faint", text: "text-muted", label: "키 없음 · 샘플" },
 };
@@ -57,7 +58,8 @@ const OVERALL_LABEL: Record<CollectionStatus["state"], string> = {
 };
 
 /**
- * 수집 상태 작은 한 줄: "● 수집 정상 · 12.05 11:17" (2026-12-05: 출처 이름 NewsData·finlight 는 직원에게 낯설어 한 줄로 묶음)
+ * 수집 상태 작은 한 줄: "● 마지막 수집 2026-12-05 11:17" (2026-12-05: 출처 이름 NewsData·finlight 는 직원에게 낯설어 한 줄로 묶음.
+ * UI 통일 3단계: 정상이면 수집 시각만, 아니면 상태 말 뒤에 "· 마지막 수집 …")
  * 점 색으로 정상(초록)·일부 실패(노랑)·실패(빨강)를 보이고, 출처별 상태는 마우스를 올리면 보인다.
  */
 export function CollectionStatusInline({ status }: { status: CollectionStatus[] }) {
@@ -70,17 +72,23 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
     .map(
       (s) =>
         `${s.label}: ${STATE_STYLE[s.state].label}${s.message ? ` — ${s.message}` : ""}` +
-        `${s.lastSuccessAt && s.state !== "ok" ? ` (마지막 정상 수집 ${shortSeoulDateTime(s.lastSuccessAt)})` : ""}`,
+        `${s.lastSuccessAt && s.state !== "ok" ? ` (마지막 정상 수집 ${formatDateTime(s.lastSuccessAt)})` : ""}`,
     )
     .join("\n");
   return (
     <span
-      className={`inline-flex cursor-help items-center gap-1.5 text-[12.5px] ${state === "ok" ? "text-faint" : `font-semibold ${style.text}`}`}
+      className={`inline-flex cursor-help items-center gap-1.5 text-body ${state === "ok" ? "text-faint" : `font-semibold ${style.text}`}`}
       title={`출처별 수집 상태\n${detail}`}
     >
       <span className={`inline-block size-2 rounded-full ${style.dot}`} aria-hidden="true" />
-      {OVERALL_LABEL[state]}
-      {latest && <span className="text-faint">· {shortSeoulDateTime(latest)}</span>}
+      {state === "ok" && latest ? (
+        formatCollectedAt(latest)
+      ) : (
+        <>
+          {OVERALL_LABEL[state]}
+          {latest && <span className="text-faint">· {formatCollectedAt(latest)}</span>}
+        </>
+      )}
       {/* 할 일을 마우스를 올리지 않아도 보이게 (휴대폰에서는 마우스 설명이 안 보인다, 2026-12-11) */}
       {/* 노란·빨간 점은 연달아 실패했거나(20시간 넘게) 충전 부족처럼 사람이 봐야 할 때만 뜬다. 어느 출처인지 바로 보이게 */}
       {(state === "partial" || state === "failed") && (
@@ -104,7 +112,7 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
   const hoursSince = times.length > 0 ? (now - Math.max(...times)) / 3_600_000 : null;
   if (hoursSince === null || hoursSince <= STALE_HOURS) return null;
   return (
-    <p role="status" className="mb-3 rounded-lg border border-[#f2d28a] bg-[#fffbeb] px-3 py-2 text-[13.5px] font-bold text-[#7a5200]">
+    <p role="status" className="mb-3 rounded-lg border border-[#f2d28a] bg-[#fffbeb] px-3 py-2 text-body font-bold text-[#7a5200]">
       마지막 수집이 {hoursSince >= 48 ? `${Math.floor(hoursSince / 24)}일` : `${Math.floor(hoursSince)}시간`} 전입니다. 자동 수집이 멈췄을 수
       있어 최근 기사가 빠져 있을 수 있습니다. 기사 목록 위의 &quot;지금 수집&quot;을 눌러 주세요.
     </p>
@@ -113,9 +121,9 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
 
 // ───────── 주요 소식 ─────────
 
-/** 주요 소식 날짜: 최근 7일만 보이므로 연도를 빼고 "12.02"처럼 짧게 (좁은 창에서 제목 자리를 넓히려고, 2026-12-05) */
+/** 주요 소식 날짜 "2026-12-02" (UI 통일 3단계: 모든 메뉴 YYYY-MM-DD) */
 function briefDate(iso: string): string {
-  return shortSeoulDate(iso);
+  return formatDate(iso);
 }
 
 export function Briefing({
@@ -133,8 +141,8 @@ export function Briefing({
   /** 이 시각 이후 기사만 고른다 (최근 BRIEF_DAYS(7)일. 화면에는 90일치까지 와 있다) */
   since: number;
 }) {
-  // "전체": 지금까지의 주요 소식, "정부": 국내 정부 보도자료·해외 정부 발표만
-  const [view, setView] = useState<"all" | "gov">("all");
+  // 거르기(2026-12-11 UI 세부 뉴스 1): 전체 · 국내 · 해외 · 정부(국내 정부 보도자료·해외 정부 발표만)
+  const [view, setView] = useState<BriefView>("all");
   const recent = (a: NewsArticle) => !a.publishedAt || new Date(a.publishedAt).getTime() >= since;
   // AI 가 "업무 관련 적음"으로 본 기사는 주요 소식에 올리지 않는다 (2026-12-04: 목록에는 표시만 해 두는 기간이어도 맨 위 요약은 깔끔하게)
   const keep = (a: NewsArticle) => recent(a) && !a.aiNote;
@@ -156,57 +164,62 @@ export function Briefing({
   // 정부 발표만: 이미 무역 발표만 골라 저장·표시하므로 관련 말로 다시 거르지 않고 최신순으로 보인다
   const govOnly = (list: NewsArticle[]) =>
     dedupeSimilar(list.filter((a) => a.source === "gov").sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))).slice(0, BRIEF_MORE_LIMIT);
-  const isGov = view === "gov";
-  const domesticList = isGov ? govOnly(domesticAll) : picks.domestic;
-  const overseasList = isGov ? govOnly(overseasAll) : picks.overseas;
+  // 2026-12-11 UI 세부(뉴스 1): 국내·해외 두 칸 → 한 칸 목록. 기사를 고르는 규칙·순서는 그대로 두고 보이는 목록만 합친다.
+  //   전체 = 예전 국내 칸·해외 칸에 보이던 기사를 headlines(고른 순서) 그대로, 정부 = 국내·해외 정부 발표를 합쳐 최신순
+  const pickedUrls = new Set([...picks.domestic, ...picks.overseas].map((a) => a.url));
+  const lists: Record<BriefView, NewsArticle[]> = {
+    all: headlines.filter((a) => pickedUrls.has(a.url)),
+    domestic: picks.domestic,
+    overseas: picks.overseas,
+    gov: [...govOnly(domesticAll), ...govOnly(overseasAll)].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, BRIEF_MORE_LIMIT * 2),
+  };
+  // 2026-12-11 뉴스 3: 보이는 순서만 날짜 최신 순(같은 날짜·시각이면 고른 순서 그대로). 어떤 기사를 올릴지는 위 고르기 그대로이고,
+  // 홈 "알아둘 소식"(pickHeadlines·getHomeHeadlines 순서)은 바꾸지 않는다 — 뉴스 화면에서 그리기 직전에만 정렬
+  const timeOf = (a: NewsArticle) => (a.publishedAt ? Date.parse(a.publishedAt) || 0 : 0);
+  const list = [...lists[view]].sort((a, b) => timeOf(b) - timeOf(a));
+  const empty: Record<BriefView, string> = {
+    all: `최근 ${BRIEF_DAYS}일 동안 회사 품목·화학 관련 기사가 없습니다.`,
+    domestic: `최근 ${BRIEF_DAYS}일 동안 회사 품목·화학 관련 국내 기사가 없습니다.`,
+    overseas: `최근 ${BRIEF_DAYS}일 동안 회사 품목·화학 관련 해외 기사가 없습니다.`,
+    gov: `최근 ${BRIEF_DAYS}일 동안 정부 발표가 없습니다.`,
+  };
 
-  const domesticItem = (a: NewsArticle, fixedRow = true) =>
-    NAVER_ENABLED ? (
-      // 네이버 기사는 약관에 맞춰 제목·언론사·날짜·링크만 보인다
-      <BriefItem key={a.url} fixedRow={fixedRow} href={a.url} title={a.title} meta={`${pressText(a)} · ${briefDate(a.publishedAt)}`} />
-    ) : (
+  const item = (a: NewsArticle) => {
+    const domesticOne = domesticUrls.has(a.url);
+    const press = pressText(a);
+    const date = briefDate(a.publishedAt);
+    // 네이버 기사는 약관에 맞춰 제목·언론사·날짜·링크만 보인다
+    if (domesticOne && NAVER_ENABLED) return <BriefItem key={a.url} kind="국내" href={a.url} title={a.title} press={press} date={date} />;
+    return (
       <BriefItem
         key={a.url}
-        fixedRow={fixedRow}
+        kind={domesticOne ? "국내" : "해외"}
         href={a.url}
-        title={a.title}
-        gov={!isGov && a.source === "gov"}
-        meta={`${pressText(a)} · ${briefDate(a.publishedAt)}`}
+        title={domesticOne ? a.title : (a.titleKo ?? a.title)}
+        gov={view !== "gov" && a.source === "gov"}
+        press={press}
+        date={date}
       />
     );
-  const overseasItem = (a: NewsArticle, fixedRow = true) => (
-    <BriefItem
-      key={a.url}
-      fixedRow={fixedRow}
-      href={a.url}
-      title={a.titleKo ?? a.title}
-      gov={!isGov && a.source === "gov"}
-      meta={`${pressText(a)} · ${briefDate(a.publishedAt)}`}
-    />
-  );
+  };
 
   return (
     // 화면에서 가장 먼저 눈에 들어오도록: 빨간 윗줄과 빨간 제목
     // 2026-12-05 디자인 정리(팀 의견 "너무 촌스럽다"): 분홍 바탕·두꺼운 빨간 테두리·칸마다 상자를 없애고, 흰 바탕 한 상자 안에서 칸은 세로줄로만 나눈다
     // "긴급 N건" 표시와 기사 앞 "긴급" 표시는 두지 않는다 (2026-12-04 사용자 결정). 긴급 기사는 칸 맨 앞에 오는 것으로만 드러난다.
     // 2026-12-04: 한 화면에 다 보이게 위아래 여백과 제목 크기를 줄였다
-    <section className="mb-3 rounded-xl border border-line border-t-[3px] border-t-[#c62828] bg-white px-4 py-3 shadow-sm sm:px-5">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-[19px] font-extrabold text-[#b71c1c]">주요 소식</h2>
-        <span className="text-[12.5px] font-semibold text-muted">최근 {BRIEF_DAYS}일 · 덤핑 소식은 {HOME_DUMPING_DAYS}일</span>
-        <div role="group" aria-label="주요 소식 보기" className="ml-auto inline-flex rounded-md border border-line bg-white p-0.5">
-          {(
-            [
-              ["all", "전체"],
-              ["gov", "정부"],
-            ] as const
-          ).map(([key, label]) => (
+    <section className="mb-3 rounded-card shadow-card border border-line border-t-4 border-t-red-700 bg-white px-4 pt-[11px] pb-3 sm:px-5">
+      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+        <h2 className="text-card font-bold text-red-700">주요 소식</h2>
+        <span className="ml-auto text-sub font-normal text-faint tabular-nums">{list.length}건</span>
+        <div role="group" aria-label="주요 소식 보기" className="inline-flex rounded-md border border-line bg-white p-0.5">
+          {BRIEF_VIEWS.map(([key, label]) => (
             <button
               key={key}
               type="button"
               aria-pressed={view === key}
               onClick={() => setView(key)}
-              className={`cursor-pointer rounded px-3 py-0.5 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
+              className={`cursor-pointer rounded px-3 py-0.5 text-body font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
                 view === key ? "bg-brand-navy text-white" : "text-muted hover:text-brand-navy"
               }`}
             >
@@ -216,106 +229,106 @@ export function Briefing({
         </div>
       </div>
 
-      {/* 국내·해외 2칸. '국내·해외 공통 품목' 칸은 2026-12-11 사용자 결정으로 뺌(같은 사건이 아니라 같은 품목끼리 짝지어 오해를 줌. 한 품목 소식은 검색칸 옆 '품목'으로) */}
-      <div className="grid gap-4 lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-line-soft">
-        <BriefColumn
-          key={`domestic-${view}`}
-          title={isGov ? "국내 정부 발표" : NAVER_ENABLED ? "국내 뉴스 (네이버)" : "국내 뉴스"}
-          empty={isGov ? `최근 ${BRIEF_DAYS}일 동안 국내 정부 발표가 없습니다.` : `최근 ${BRIEF_DAYS}일 동안 회사 품목·화학 관련 국내 기사가 없습니다.`}
-        >
-          {domesticList.map((a) => domesticItem(a))}
-        </BriefColumn>
-        <BriefColumn
-          key={`overseas-${view}`}
-          title={isGov ? "해외 정부 발표 (미국·EU)" : "해외 뉴스"}
-          empty={isGov ? `최근 ${BRIEF_DAYS}일 동안 해외 정부 발표가 없습니다.` : `최근 ${BRIEF_DAYS}일 동안 회사 품목·화학 관련 해외 기사가 없습니다.`}
-        >
-          {overseasList.map((a) => overseasItem(a))}
-        </BriefColumn>
-      </div>
+      {/* 한 칸 목록(2026-12-11). '국내·해외 공통 품목' 칸은 2026-12-11 사용자 결정으로 뺌(한 품목 소식은 검색칸 옆 '품목'으로) */}
+      <BriefList key={view} label={`주요 소식 ${BRIEF_VIEWS.find(([k]) => k === view)?.[1] ?? ""}`} empty={empty[view]}>
+        {list.map(item)}
+      </BriefList>
     </section>
   );
 }
 
-/** 주요 소식 기사 한 줄의 높이(px). 제목 두 줄 + 언론사·날짜 한 줄이 들어간다 (2026-12-05: 96 → 80, 넓은 화면에서 기사 사이가 비어 보여서) */
-const BRIEF_ROW_PX = 80;
+type BriefView = "all" | "domestic" | "overseas" | "gov";
+const BRIEF_VIEWS: [BriefView, string][] = [
+  ["all", "전체"],
+  ["domestic", "국내"],
+  ["overseas", "해외"],
+  ["gov", "정부"],
+];
+
+/** 주요 소식 기사 한 줄의 높이(px). 2026-12-11 UI 세부: 제목·언론사·날짜를 한 줄에(80 → 40), 뉴스 2: 제목 15px 에 맞춰 44 */
+const BRIEF_ROW_PX = 44;
+/** 칸 높이 = 이 줄 수만큼(2026-12-11: 3 → 5줄). 더 있으면 칸 안에서 스크롤 */
+const BRIEF_ROWS = 5;
 
 /**
- * 주요 소식 한 칸. 기사 사이에 옅은 구분선을 둔다 (2026-12-03 팀 의견)
- * 칸 높이는 기사 3건(BRIEF_SHOWN) 크기로 늘 같고, 더 있으면 칸 안에서 스크롤해서 본다 (2026-12-05 사용자 결정)
+ * 주요 소식 목록 한 칸. 기사 사이에 옅은 구분선을 둔다 (2026-12-03 팀 의견)
+ * 칸 높이는 늘 5줄 크기로 같고, 더 있으면 칸 안에서 스크롤해서 본다(아래 흐림이 "더 있음" 표시, 2026-12-05 사용자 결정)
  */
-function BriefColumn({ title, empty, children }: { title: string; empty: string; children: React.ReactNode[] }) {
-  const more = children.length - BRIEF_SHOWN;
+function BriefList({ label, empty, children }: { label: string; empty: string; children: React.ReactNode[] }) {
+  const more = children.length - BRIEF_ROWS;
   // 맨 아래까지 내렸으면 아래쪽 흐림을 걷는다 (흐림은 "아래에 기사가 더 있다"는 표시)
   const [atEnd, setAtEnd] = useState(false);
-  return (
-    <div className="flex min-w-0 flex-col lg:px-5 lg:first:pl-0 lg:last:pr-0">
-      <p className="mb-0.5 flex items-baseline gap-2 border-b border-line-soft pb-2 text-[17px] font-extrabold text-ink">
-        {title}
-        {/* 스크롤로 더 볼 기사가 있다는 것을 알 수 있게 건수와 안내를 작게 둔다 */}
-        {more > 0 && <span className="ml-auto text-[12.5px] font-semibold text-faint">{children.length}건 · 아래로 스크롤</span>}
+  const height = BRIEF_ROWS * BRIEF_ROW_PX;
+  if (children.length === 0) {
+    return (
+      <p className="flex items-center text-body text-muted" style={{ height }}>
+        {empty}
       </p>
-      {children.length === 0 ? (
-        <p className="flex items-center text-[13.5px] text-muted" style={{ height: BRIEF_SHOWN * BRIEF_ROW_PX }}>{empty}</p>
-      ) : (
-        <div className="relative">
-          {/* 스크롤바: 화살표 없는 얇은 회색 막대 (2026-12-05 사용자 결정, 윈도우 기본 스크롤바가 투박해서) */}
-          <ul
-            tabIndex={more > 0 ? 0 : undefined}
-            aria-label={more > 0 ? `${title} ${children.length}건 (스크롤해서 더 보기)` : undefined}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              setAtEnd(el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
-            }}
-            className="divide-y divide-line-soft overflow-y-auto overscroll-contain pr-2 focus-visible:outline-2 focus-visible:outline-brand-sky [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-button]:hidden [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#d5d9e0] hover:[&::-webkit-scrollbar-thumb]:bg-[#b5bcc7] [&::-webkit-scrollbar-track]:bg-transparent"
-            style={{ height: BRIEF_SHOWN * BRIEF_ROW_PX }}
-          >
-            {children}
-          </ul>
-          {more > 0 && !atEnd && (
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-b from-white/0 to-white" />
-          )}
-        </div>
-      )}
+    );
+  }
+  return (
+    <div className="relative">
+      {/* 스크롤바: 화살표 없는 얇은 회색 막대 (2026-12-05 사용자 결정, 윈도우 기본 스크롤바가 투박해서) */}
+      <ul
+        tabIndex={more > 0 ? 0 : undefined}
+        aria-label={more > 0 ? `${label} ${children.length}건 (스크롤해서 더 보기)` : undefined}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setAtEnd(el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+        }}
+        className="divide-y divide-line-soft overflow-y-auto overscroll-contain pr-2 focus-visible:outline-2 focus-visible:outline-brand-sky [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-button]:hidden [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#d5d9e0] hover:[&::-webkit-scrollbar-thumb]:bg-[#b5bcc7] [&::-webkit-scrollbar-track]:bg-transparent"
+        style={{ height }}
+      >
+        {children}
+      </ul>
+      {more > 0 && !atEnd && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-b from-white/0 to-white" />}
     </div>
   );
 }
 
+/**
+ * 기사 한 줄: [국내/해외] 제목(15px 굵게, 한 줄) 언론사 ……… 날짜. 전체 제목은 마우스를 올리면 보인다.
+ * 2026-12-11 뉴스 3: 언론사를 제목 바로 뒤로(제목이 길면 제목만 줄고 언론사는 늘 보임), 날짜는 오른쪽 끝
+ */
 function BriefItem({
   href,
   title,
-  meta,
+  press,
+  date,
+  kind,
   breaking = false,
   gov = false,
-  fixedRow = true,
 }: {
   href: string;
   title: string;
-  meta: string;
+  press: string;
+  date: string;
+  kind: "국내" | "해외";
   gov?: boolean; // 정부 발표(국내 부처·미국·EU)면 남색 "정부" 표시
   breaking?: boolean; // KOTRA 단신속보면 빨간 "속보" 표시와 빨간 왼쪽 띠
-  fixedRow?: boolean; // 주요 소식 칸의 한 줄이면 true (높이를 고정해 칸에 3건이 고르게 들어가게). 공통 품목 칸 안에서는 false
 }) {
   return (
-    // 2026-12-05: 제목(두 줄까지) 아래에 언론사·날짜를 두고, 한 줄 높이를 고정해 칸에 3건이 고르게 들어가게 한다 (전체 제목은 마우스를 올리면 보임)
     <li
-      className={`flex min-w-0 flex-col justify-center gap-0.5 ${fixedRow ? "" : "py-0.5"} ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] pl-2" : ""}`}
-      style={fixedRow ? { height: BRIEF_ROW_PX } : undefined}
+      className={`flex min-w-0 items-center gap-2 ${breaking ? "border-l-4 border-red-700 bg-red-50 pl-2" : ""}`}
+      style={{ height: BRIEF_ROW_PX }}
     >
+      <span className="w-10 flex-none text-tag font-semibold text-muted">{kind}</span>
+      <span className="flex min-w-0 flex-1 items-baseline">
+      {/* 주요 소식 제목만 15px(2026-12-11 김민정 결정, 13px은 작고 17px은 큼) */}
       <a
         href={href}
         target="_blank"
         rel="noopener noreferrer"
         title={title}
-        className="line-clamp-2 min-w-0 text-[16.5px] leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
+        className="min-w-0 truncate text-[15px] font-bold text-ink hover:text-brand-sky hover:underline"
       >
         {breaking && <BreakingBadge small />}
-        {gov && (
-          <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-[12.5px] font-bold text-white">정부</span>
-        )}
+        {gov && <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-tag font-bold text-white">정부</span>}
         {title}
       </a>
-      <span className="truncate text-[13.5px] text-faint">{meta}</span>
+      <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-faint">{press}</span>
+      </span>
+      <span className="flex-none text-sub whitespace-nowrap text-faint tabular-nums">{date}</span>
     </li>
   );
 }

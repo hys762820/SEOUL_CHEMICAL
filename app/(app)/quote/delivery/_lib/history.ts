@@ -28,7 +28,10 @@ export type OrderLine = {
   unload_method: string | null;
   floor_info: string | null;
   special_note: string | null;
-  items: { line_no: number; product_name: string | null; spec_kg: number | string | null; spec_text: string | null; qty: number | null }[] | null;
+  /** 지하독차 비용 (원, 접수마다). 2026-12-09 함수 변경 전에는 안 옴 */
+  underground_truck_fee?: number | null;
+  /** unit_price: 단가(포, 원). 2026-12-09 함수 변경 전에는 안 옴 */
+  items: { line_no: number; product_name: string | null; spec_kg: number | string | null; spec_text: string | null; qty: number | null; unit_price?: number | null }[] | null;
 };
 
 // 하차 방식 값 → 화면 글자. 모르는 값은 그대로 보인다.
@@ -37,7 +40,7 @@ const UNLOAD: Record<string, string> = { manual: "수작업", forklift: "지게�
 const t = (v: string | null | undefined) => (v ?? "").trim();
 
 /** 상세주소에 시·군·구가 빠져 있으면 앞에 붙인다 (위치 찾기가 되게) */
-function fullAddress(r: OrderLine): string {
+export function fullAddress(r: Pick<OrderLine, "address_detail" | "sido" | "sigungu">): string {
   const detail = t(r.address_detail);
   const sgg = t(r.sigungu);
   if (!detail || !sgg || detail.includes(sgg)) return detail;

@@ -20,11 +20,13 @@ export const FAILURE_STREAK_ALERT = 3;
 
 /** 실행 기록 출처(collection_runs.source) 중 규제 매일 확인이 남기는 것 */
 // regulation-hs(매일 HS 점검 UNI-PASS)는 2026-12-05(40단계)부터 남기지 않아 뺀다(지난 실패 기록으로 알림이 남지 않게).
-export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-assembly", "regulation-agency-notices", "regulation-gazette"] as const;
+export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-assembly", "regulation-agency-notices", "regulation-gazette", "regulation-designation", "regulation-food-additive", "regulation-mfds", "regulation-impfood", "regulation-supply"] as const;
 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
-export const OVERSEAS_RUN_SOURCES: readonly string[] = SITES.map((s) => OVERSEAS_RUN_PREFIX + s.source);
+/** 06:30 해외 확인 안에서 돌지만 SITES 밖인 출처(12단계 베트남 국가 법률 DB 보조 확인, vn-vbpl.ts VBPL_RUN_SOURCE)와 화면 이름 */
+const OVERSEAS_EXTRA_RUNS: Readonly<Record<string, string>> = { "vn-vbpl": "베트남 국가 법률 DB(vbpl.vn)", "jp-customs": "일본 세관(customs.go.jp)", "jp-maff": "일본 농림수산성 비료 고시(maff.go.jp)", "jp-mhlw": "일본 후생노동성 직장 화학물질 대책(mhlw.go.jp)", "jp-nite": "일본 NITE-CHRIP 업데이트 이력", "tw-trade": "대만 국제무역서 공고", "tw-customs": "대만 關務署(세관)", "tw-cha": "대만 화학물질관리서", "jp-caa": "일본 소비자청 식품첨가물", "eu-food-additives": "EU 식품첨가물 DB", "uk-hse": "영국 HSE 화학물질 목록(hse.gov.uk)", "au-fsanz": "호주·뉴질랜드 식품기준청(FSANZ)", "vn-chinhphu-draft": "베트남 정부 포털 법령 초안" };
+export const OVERSEAS_RUN_SOURCES: readonly string[] = [...SITES.map((s) => s.source), ...Object.keys(OVERSEAS_EXTRA_RUNS)].map((s) => OVERSEAS_RUN_PREFIX + s);
 
 export type RunRecord = { source: string; startedAt: string; success: boolean; error: string | null };
 
@@ -63,13 +65,35 @@ export function failureKeys(r: RunRecord): FailureKey[] {
     for (const c of codes) add(label, c);
   } else if (r.source.startsWith(OVERSEAS_RUN_PREFIX)) {
     // 해외 규제: 사이트 하나가 출처다(품목 열쇠 없음). 화면·메일 이름 "해외 규제 · <사이트 이름>".
-    const site = SITE_BY_SOURCE[r.source.slice(OVERSEAS_RUN_PREFIX.length) as OverseasSource];
-    add(`해외 규제 · ${site?.siteKo ?? r.source.slice(OVERSEAS_RUN_PREFIX.length)}`);
+    const src = r.source.slice(OVERSEAS_RUN_PREFIX.length);
+    const site = SITE_BY_SOURCE[src as OverseasSource];
+    add(`해외 규제 · ${site?.siteKo ?? OVERSEAS_EXTRA_RUNS[src] ?? src}`);
   } else if (r.source === "regulation-agency-notices") {
     // 기관 누리집 행정예고(2026-12-04, 31단계): 오류 줄 앞의 기관 이름(식약처·농진청·관세청)이 열쇠
     const ags = lines.map((l) => l.match(/^(식약처|농진청|관세청)/)?.[1]).filter((a): a is string => Boolean(a));
     if (ags.length === 0) add("기관 행정예고");
     for (const a of ags) add("기관 행정예고", a);
+  } else if (r.source === "regulation-designation") {
+    // 유해화학물질 지정 고시(2026-12-07, 50단계 3): 오류 줄 "인체등유해성물질: …" 처럼 고시 짧은 이름이 앞에
+    const ns = lines.map((l) => l.match(/^(인체등유해성물질|제한물질·금지물질|사고대비물질):/)?.[1]).filter((n): n is string => Boolean(n));
+    if (ns.length === 0) add("유해화학물질 지정 고시(국가법령정보)");
+    for (const n of ns) add("유해화학물질 지정 고시(국가법령정보)", n);
+  } else if (r.source === "regulation-food-additive") {
+    // 식품첨가물공전(2026-12-08, 60단계): 출처 하나(품목 열쇠 없음). 일주일에 한 번 받는 날만 기록된다
+    add("식품첨가물공전(식품안전나라)");
+  } else if (r.source === "regulation-mfds") {
+    // 식약처 공지·공고·국외법령(2026-12-09, 77단계): 오류 줄 앞의 게시판 이름이 열쇠
+    const bs = lines.map((l) => l.match(/^(공지|공고|국외법령):/)?.[1]).filter((b): b is string => Boolean(b));
+    if (bs.length === 0) add("식약처 공지·공고(식품의약품안전처)");
+    for (const b of bs) add("식약처 공지·공고(식품의약품안전처)", b);
+  } else if (r.source === "regulation-supply") {
+    // 매점매석·긴급수급조정 고시 감시(2026-12-09, 84단계): 출처 하나
+    add("매점매석·긴급수급조정 고시(국가법령정보)");
+  } else if (r.source === "regulation-impfood") {
+    // 수입식품정보마루(2026-12-09, 78단계): 오류 줄 앞의 목록 이름이 열쇠
+    const bs = lines.map((l) => l.match(/^(통관단계 검사지시|수입금지제품|수입식품 부적합)/)?.[1]).filter((b): b is string => Boolean(b));
+    if (bs.length === 0) add("수입식품정보마루(식품의약품안전처)");
+    for (const b of bs) add("수입식품정보마루(식품의약품안전처)", b);
   } else if (r.source === "regulation-gazette") {
     // 전자관보(2026-12-05, 37단계): 출처 하나(품목 열쇠 없음). 키가 없어 샘플로 돈 날은 기록하지 않는다(run-check.ts)
     add("관보(행정안전부 전자관보)");

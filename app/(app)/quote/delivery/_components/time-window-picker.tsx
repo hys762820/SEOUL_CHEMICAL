@@ -70,13 +70,17 @@ export function TimeWindowPicker({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={`${name} 약속 시간: ${windowLabel(value)}`}
-        className={`inline-flex cursor-pointer items-center gap-1 border font-semibold whitespace-nowrap tabular-nums ${boxClass ?? "rounded px-1.5 py-0.5 text-[11.5px]"} ${
+        className={`inline-flex cursor-pointer items-center gap-1 border font-semibold whitespace-nowrap tabular-nums ${boxClass ?? "rounded px-1.5 py-0.5 text-sub"} ${
           plain
-            ? `border-transparent ${free ? "text-muted" : lateMin > 0 ? "text-[#b42318]" : "text-brand-navy"}`
+            ? free
+              ? "border-[#d5dcea] bg-[#f5f7fb] text-brand-navy hover:border-brand-sky hover:bg-brand-sky-pale"
+              : lateMin > 0
+                ? "border-red-200 bg-red-50 text-red-700"
+                : "border-brand-sky bg-brand-sky-pale text-brand-navy"
             : free
             ? `${boxClass ? "border-line bg-white" : "border-dashed border-line"} text-faint hover:border-brand-sky hover:text-brand-navy`
             : lateMin > 0
-              ? "border-[#f3b4b4] bg-[#fde8e8] text-[#b42318]"
+              ? "border-red-200 bg-red-50 text-red-700"
               : "border-brand-sky bg-brand-sky-pale text-brand-navy"
         }`}
         title={source ? `배송 희망 시간 (${WINDOW_SOURCE_LABEL[source]})` : "배송 희망 시간 정하기"}
@@ -223,7 +227,7 @@ function TimeGrid({
       onMouseLeave={() => setHover(null)}
       aria-label={`${name} ${koClock(t)}`}
       aria-pressed={isEdge(t)}
-      className={`h-8 cursor-pointer rounded-md text-[12.5px] tabular-nums transition-colors ${
+      className={`h-8 cursor-pointer rounded-md text-body tabular-nums transition-colors ${
         isEdge(t)
           ? "bg-brand-navy font-bold text-white"
           : inRange(t)
@@ -241,11 +245,11 @@ function TimeGrid({
       role="dialog"
       aria-label={`${name} 약속 시간`}
       style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
-      className="fixed z-50 w-[372px] rounded-xl border border-line bg-white p-3 text-[12.5px] shadow-[0_8px_24px_rgba(16,24,40,0.14)]"
+      className="fixed z-50 w-[372px] rounded-xl border border-line bg-white p-3 text-body shadow-[0_8px_24px_rgba(16,24,40,0.14)]"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="font-semibold text-brand-navy">{hint}</span>
-        <button type="button" className="cursor-pointer text-[12px] font-semibold text-muted hover:text-brand-navy" onClick={onlyUntil}>
+        <button type="button" className="cursor-pointer text-sub font-semibold text-muted hover:text-brand-navy" onClick={onlyUntil}>
           ~까지만
         </button>
       </div>
@@ -257,31 +261,31 @@ function TimeGrid({
         ] as const
       ).map(([label, list]) => (
         <div key={label} className="flex gap-2 border-t border-line-soft py-1.5 first-of-type:border-t-0">
-          <span className="w-7 shrink-0 pt-2 text-[11.5px] font-bold text-faint">{label}</span>
+          <span className="w-7 shrink-0 pt-2 text-sub font-bold text-faint">{label}</span>
           <div className="grid flex-1 grid-cols-6 gap-1">{list.map(cell)}</div>
         </div>
       ))}
 
       <div className="mt-2 flex items-center gap-1.5 border-t border-line-soft pt-2.5">
-        <span className="text-[11.5px] font-bold text-faint">직접</span>
+        <span className="text-sub font-bold text-faint">직접</span>
         <ClockBox half={halfFrom} onHalf={setHalfFrom} value={typedFrom} onChange={setTypedFrom} label={`${name} 직접 부터`} placeholder="부터" onEnter={applyTyped} />
         <span className="text-muted">~</span>
         <ClockBox half={toHalf} onHalf={setHalfTo} value={typedTo} onChange={setTypedTo} label={`${name} 직접 까지`} placeholder="까지" onEnter={applyTyped} />
       </div>
-      {bad && <p className="mt-1 text-[11.5px] text-[#b42318]">시간을 다시 확인하세요 (예: 오전 930 ~ 오후 230)</p>}
+      {bad && <p className="mt-1 text-sub text-red-700">시간을 다시 확인하세요 (예: 오전 930 ~ 오후 230)</p>}
       <div className="mt-2 flex items-center gap-1.5">
         <button
           type="button"
           disabled={!typedFrom}
           title="부터 칸에 적은 시각 하나로 (앞뒤 30분 여유)"
-          className="h-8 cursor-pointer rounded-md border border-line px-2.5 text-[12px] font-semibold text-brand-navy hover:bg-brand-sky-pale disabled:cursor-default disabled:opacity-40"
+          className="h-8 cursor-pointer rounded-md border border-line px-2.5 text-body font-semibold text-brand-navy hover:bg-brand-sky-pale disabled:cursor-default disabled:opacity-40"
           onClick={applyExact}
         >
           딱 이 시간
         </button>
         <button
           type="button"
-          className="h-8 cursor-pointer rounded-md px-2.5 text-[12px] font-semibold text-muted hover:bg-canvas hover:text-brand-navy"
+          className="h-8 cursor-pointer rounded-md px-2.5 text-sub font-semibold text-muted hover:bg-canvas hover:text-brand-navy"
           onClick={() => {
             onChange({ from: null, to: null });
             onDone();
@@ -293,7 +297,7 @@ function TimeGrid({
           type="button"
           disabled={source !== "manual"}
           title={sheetValue ? `직접 정한 값을 지우고 엑셀·메모 값(${windowText(sheetValue)})으로` : "직접 정한 값을 지우기"}
-          className="ml-auto h-8 cursor-pointer rounded-md border border-line px-3 text-[12px] font-semibold text-[#b42318] hover:bg-[#fdecec] disabled:cursor-default disabled:opacity-40"
+          className="ml-auto h-8 cursor-pointer rounded-md border border-line px-3 text-body font-semibold text-red-700 hover:bg-red-50 disabled:cursor-default disabled:opacity-40"
           onClick={() => {
             onChange(null);
             onDone();
@@ -301,7 +305,7 @@ function TimeGrid({
         >
           지우기
         </button>
-        <button type="button" className="h-8 cursor-pointer rounded-md bg-brand-navy px-4 text-[12px] font-bold text-white hover:bg-brand-navy-hover" onClick={() => (typedFrom || typedTo ? applyTyped() : onDone())}>
+        <button type="button" className="h-8 cursor-pointer rounded-md bg-brand-navy px-4 text-body font-bold text-white hover:bg-brand-navy-hover" onClick={() => (typedFrom || typedTo ? applyTyped() : onDone())}>
           적용
         </button>
       </div>
@@ -332,7 +336,7 @@ function ClockBox({
       type="button"
       onClick={() => onHalf(h)}
       aria-pressed={half === h}
-      className={`cursor-pointer px-1.5 text-[11.5px] font-semibold ${half === h ? "bg-brand-navy text-white" : "text-muted hover:bg-brand-sky-pale"}`}
+      className={`cursor-pointer px-1.5 text-sub font-semibold ${half === h ? "bg-brand-navy text-white" : "text-muted hover:bg-brand-sky-pale"}`}
     >
       {text}
     </button>
@@ -342,7 +346,7 @@ function ClockBox({
       {seg("am", "오전")}
       {seg("pm", "오후")}
       <input
-        className="w-[52px] border-l border-line px-1 text-center text-[13px] tabular-nums outline-none placeholder:text-faint"
+        className="w-[52px] border-l border-line px-1 text-center text-body tabular-nums outline-none placeholder:text-faint"
         value={value}
         placeholder={placeholder}
         inputMode="numeric"

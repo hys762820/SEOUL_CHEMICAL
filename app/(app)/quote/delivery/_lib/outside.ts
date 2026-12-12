@@ -3,6 +3,7 @@
 // 날짜가 노선 날짜와 달라졌으면 노선에서 빼야 하는 건(dateMoved)이다. 희망 시간·담당자만 바뀐 건은 알리기만 한다.
 
 import { tripLabel } from "./trip-label";
+import { formatDate } from "../../../../../lib/shared/date-format";
 import { stopKeys } from "./confirmations";
 import type { LockedTrip, Locks } from "./locks";
 import type { OutsideChange, StoreSnapshot } from "./store";
@@ -24,8 +25,7 @@ export type Affected = {
 
 export const md = (d: string | null | undefined) => {
   if (!d) return "없음";
-  const [, m, dd] = d.split("-");
-  return `${Number(m)}/${Number(dd)}`;
+  return formatDate(d);
 };
 
 export function findAffected(p: {
@@ -48,7 +48,7 @@ export function findAffected(p: {
     for (const v of p.routed ?? []) {
       const i = v.stops.findIndex((x) => x.stopId === s.id);
       if (i >= 0) {
-        inRoute = { tripId: v.id, label: `${v.driverName ?? tripLabel(v.id)} ${v.tripNo ?? 1}회전 ${i + 1}번째` };
+        inRoute = { tripId: v.id, label: `${v.driverName ?? tripLabel(v.id)} ${v.tripNo ?? 1}번째 운행의 ${i + 1}번째 곳` };
         break;
       }
     }
@@ -56,7 +56,7 @@ export function findAffected(p: {
     for (const [date, list] of Object.entries(p.locks)) {
       const l: LockedTrip | undefined = list.find((x) => x.stops.some((y) => y.keys.includes(q)));
       if (l) {
-        inLock = { date, truckId: l.truckId, tripNo: l.tripNo, label: `${md(date)} ${l.driverName} ${l.tripNo}회전 (확정)` };
+        inLock = { date, truckId: l.truckId, tripNo: l.tripNo, label: `${md(date)} ${l.driverName} ${l.tripNo}번째 운행 (확정)` };
         break;
       }
     }

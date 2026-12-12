@@ -14,9 +14,10 @@
 // 변경 내역: 처음 저장(표가 비어 있음)은 기준만. 그 뒤 우리 품목에 걸린 규칙의 신설·개정·종료(목록에서 빠짐)만 regulation_changes(source 'law')에 넣는다.
 //   걸리지 않은 규칙은 표에만 남긴다. 고시의 부과 기간이 끝난 것은 변경 내역이 아니라 화면에서 "끝남"으로만 본다(antidumping-view.ts adEnded).
 
+import { withChangeItems } from "./change-items";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BodyText, LawAdapter, LawVersion } from "../_adapters/law-go-kr";
-import { HS_LIST } from "./hs-codes";
+import { loadHsList } from "./hs-codes";
 import { loadItemList } from "./item-list";
 import { activeCodes, loadItemSettings } from "./item-settings";
 import { ruleItemNames } from "./law-items";
@@ -129,7 +130,7 @@ export type AdItemIndex = { no: number; nameKo: string; hs6: Set<string>; names:
 
 export async function loadAdItemIndex(db: SupabaseClient): Promise<AdItemIndex> {
   const [items, settings] = await Promise.all([loadItemList(db), loadItemSettings(db)]);
-  const hsName = new Map(HS_LIST.rows.map((x) => [x.code, x.nameKo]));
+  const hsName = new Map((await loadHsList(db, items)).rows.map((x) => [x.code, x.nameKo])); // 76단계: DB 지금 판(없으면 JSON)
   const fromRules = ruleItemNames();
   return items.map((it) => {
     const codes = activeCodes(it, settings.get(it.no));
@@ -306,10 +307,12 @@ export async function planAntidumping(opts: {
     }
     plan.lines.push({ found: f, action, id: old?.id ?? null, parsed, matched, rates });
     if (firstRun || matched.length === 0 || action === "그대로") continue;
-    plan.changes.push({
+    plan.changes.push(
+      // 111단계: 걸린 품목 전체(메일 알림 거르기, change-items.ts)
+      withChangeItems({
       source: "law",
       change_type: action === "새로" ? "추가" : "값 변경",
-      item_no: matched[0].no,
+      item_no: matched[0].no, // 표에는 첫 품목
       name_ko: f.version.name,
       key: f.version.lawKey,
       field: action === "새로" ? "덤핑방지관세 신설" : "덤핑방지관세 개정",
@@ -318,17 +321,20 @@ export async function planAntidumping(opts: {
       applies: "확인 필요",
       revised_on: f.version.promulgatedOn,
       effective_on: f.version.effectiveOn,
-    });
+    }, matched.map((m) => m.no)),
+    );
   }
   for (const r of existing) {
     if (!r.is_active || seen.has(`${r.kind}|${r.law_key}`)) continue;
     plan.gone.push(r);
     const matched = matchAdItems(index, { hsCodes: r.hs_codes, text: `${r.goods} ${r.name}` });
     if (firstRun || matched.length === 0) continue;
-    plan.changes.push({
+    plan.changes.push(
+      // 111단계: 걸린 품목 전체(메일 알림 거르기, change-items.ts)
+      withChangeItems({
       source: "law",
       change_type: "삭제",
-      item_no: matched[0].no,
+      item_no: matched[0].no, // 표에는 첫 품목
       name_ko: r.name,
       key: r.law_key,
       field: "덤핑방지관세 종료",
@@ -337,7 +343,8 @@ export async function planAntidumping(opts: {
       applies: "확인 필요",
       revised_on: null,
       effective_on: null,
-    });
+    }, matched.map((m) => m.no)),
+    );
   }
   return plan;
 }

@@ -12,11 +12,16 @@
 import Link from "next/link";
 import { useState } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
-import { UseQuestion, type UseItem } from "./use-question";
+import { hazmatKind } from "../_lib/hazmat-view";
+import { designationBasisText, isDesignationBasisField, isDesignationField } from "../_lib/designation-view";
+/** "용도에 따라" 줄의 해당 품목(태그로 보여 주고 누르면 품목 상세). use 는 예전 질문 줄에 쓰던 값(지금 화면에는 안 씀) */
+type UseItem = { no: number; nameKo: string; use: string };
 import { StatusBadge } from "./law-group-row";
 import type { LawItems } from "../_lib/change-words";
 import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
+import { billProgressParts } from "../_lib/bill-view";
+import { versionPairLabels } from "../_lib/law-in-force";
 import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { changeInfo } from "./change-info";
@@ -46,10 +51,10 @@ export function RelatedTags({
   extra?: React.ReactNode;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12px] leading-snug font-semibold text-brand-navy";
+  const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
   const stop = (e: React.MouseEvent) => e.stopPropagation(); // 줄 펼치기와 따로
   let body: React.ReactNode;
-  if (!related || (!related.all && related.items.length === 0)) body = <span className="text-[11.5px] text-ink">없음</span>;
+  if (!related || (!related.all && related.items.length === 0)) body = <span className="text-sub text-ink">없음</span>;
   else if (related.all) body = <span className={tag}>모든 품목</span>;
   else {
     const rest = related.items.length - RELATED_MAX;
@@ -88,7 +93,7 @@ export function RelatedTags({
   }
   return (
     <span className="flex flex-wrap items-center gap-1">
-      <span className={`mr-0.5 text-[11px] text-ink ${labelClass}`}>관련 품목</span>
+      <span className={`mr-0.5 text-tag text-ink ${labelClass}`}>관련 품목</span>
       {body}
       {extra}
     </span>
@@ -97,7 +102,7 @@ export function RelatedTags({
 
 /** 상세의 관련 품목 목록: 품목 태그(누르면 품목 상세) + 까닭 한 줄. 모든 품목이면 "모든 품목 · 까닭" */
 export function RelatedList({ related, view }: { related: LawItems | null | undefined; view: ViewState }) {
-  const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] leading-snug font-semibold text-brand-navy";
+  const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
   if (!related || (!related.all && related.items.length === 0)) return <p className="text-ink">관련 품목 없음</p>;
   if (related.all)
     return (
@@ -117,7 +122,7 @@ export function RelatedList({ related, view }: { related: LawItems | null | unde
           >
             {i.no}. {i.nameKo}
           </Link>
-          {i.reason && <span className="mt-0.5 block text-[12px] break-words text-ink">{i.reason}</span>}
+          {i.reason && <span className="mt-0.5 block text-body break-words text-ink">{i.reason}</span>}
         </li>
       ))}
     </ul>
@@ -147,14 +152,18 @@ export function ChangeDetailBody({
   pending?: boolean; // 원문 글을 읽는 중
 }) {
   const info = changeInfo(c, today);
+  // 107단계: 국내 법령 판 줄(매일 비교 "개정"·올해 이력 "[과거 이력] 개정")만 칸 이름을 바꾼다
+  const lawPair = c.source === "law" && (c.field === "개정" || c.field === "[과거 이력] 개정") ? versionPairLabels(c.beforeValue, c.afterValue) : null;
   const failed = !pending && (detail == null || !detail.ok);
   // 원문 링크: 줄의 원문 링크 + 상세의 링크(같은 주소는 한 번)
   const links = [...(sourceLink ? [sourceLink] : []), ...(detail?.ok ? detail.links : [])].filter(
     (l, i, all) => all.findIndex((x) => x.url === l.url) === i,
   );
   // 규제 줄의 관련 품목 = 그 품목 하나
+  // 유해화학물질 지정 고시 줄(50단계 3)은 법령 줄이지만 품목 하나에 걸린다
+  const desig = isDesignationField(c.field);
   const itemRelated: LawItems | null =
-    !info.isLaw && c.itemNo != null ? { all: false, reason: "", items: [{ no: c.itemNo, nameKo: c.nameKo ?? "", reason: "" }] } : null;
+    (!info.isLaw || desig) && c.itemNo != null ? { all: false, reason: "", items: [{ no: c.itemNo, nameKo: c.nameKo ?? "", reason: "" }] } : null;
   const boxes = info.isBill
     ? [{ label: "의결", value: dotDate(c.revisedOn) }]
     : info.isGazette
@@ -167,13 +176,30 @@ export function ChangeDetailBody({
         : [{ label: "적용", value: dotDate(c.revisedOn) }];
 
   return (
-    <article className="text-[13.5px] text-ink">
+    <article className="text-body text-ink">
       <DetailTags
         kind={info.kind}
         detail={`${info.role} · ${dotDates(info.what)}`}
         badges={
-          !info.isLaw && alertsOff ? (
-            <span className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">
+          !info.isLaw && hazmatKind(c.field, c.beforeValue, c.afterValue) ? (
+            // 위험물 지정·해제(49단계): 남색 바탕(지정) / 테두리(해제·종류 변경·등급 변경, 53단계), 빨강 없음
+            <span
+              className={`rounded px-1.5 py-px text-tag font-semibold whitespace-nowrap ${
+                hazmatKind(c.field, c.beforeValue, c.afterValue) === "지정" ? "bg-brand-navy text-white" : "border border-brand-navy text-brand-navy"
+              }`}
+            >
+              {hazmatKind(c.field, c.beforeValue, c.afterValue) === "등급 변경" ? "해상 위험물 등급 변경" : `위험물 ${hazmatKind(c.field, c.beforeValue, c.afterValue)}`}
+            </span>
+          ) : info.isLaw && c.lawNote && /^별표/.test(c.lawNote) ? (
+            // 80단계 사료검사기준·82단계 전략물자 별표를 못 연 개정 줄의 원문 확인 안내(긴 글이라 줄바꿈되는 안내 글로)
+            <span className="text-body text-ink">{c.lawNote}</span>
+          ) : info.isLaw && c.lawNote ? (
+            // 70단계: 개정 이유에 우리 품목이 나오면 "품목 직접 관련: ○○", 아니면 "법령 전체 개정"
+            <span className={`rounded px-1.5 py-px text-tag font-semibold whitespace-nowrap ${c.lawNote === "법령 전체 개정" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
+              {c.lawNote}
+            </span>
+          ) : !info.isLaw && alertsOff ? (
+            <span className="rounded-full bg-line-soft px-1.5 py-px text-tag font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">
               알림 꺼짐
             </span>
           ) : null
@@ -182,22 +208,84 @@ export function ChangeDetailBody({
       <DetailTitle title={info.name} links={links} />
       <DateBoxes boxes={boxes} />
 
-      <DetailSection title="변경 전 → 변경 후">
-        <BeforeAfter c={c} />
-      </DetailSection>
+      {isDesignationBasisField(c.field) ? (
+        // 73단계: 유해화학물질 기준(농도) 변경 — 앞 기준 / 새 기준 / 판(번호·발령일·시행일). 시행 전이면 위 날짜 칸에 "시행 예정"
+        <DetailSection title="기준 변경">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-muted">앞 기준</dt>
+            <dd>{designationBasisText(c.beforeValue)}</dd>
+            <dt className="text-muted">새 기준</dt>
+            <dd className="font-semibold">{designationBasisText(c.afterValue)}</dd>
+            <dt className="text-muted">판</dt>
+            <dd>{prettyDates((c.afterValue ?? "").match(/· (제[\d-]+호, .*)$/)?.[1] ?? "-")}</dd>
+          </dl>
+        </DetailSection>
+      ) : info.isBill ? (
+        // 95단계: 국회 본회의 가결 줄은 "변경 전 → 변경 후" 대신 법률안 진행(의안명·제안자·진행·공포) + 안내 한 줄
+        <DetailSection title="법률안 진행">
+          <BillProgress c={c} bill={pending ? undefined : detail?.ok ? (detail.bill ?? null) : null} view={view} />
+        </DetailSection>
+      ) : lawPair ? (
+        // 107단계: 국내 법령 판 줄은 "바로 앞 공포 판 → 이번 공포 판"(같은 날 공포면 한 줄 안내) + "지금 시행 중" 한 줄(상세를 읽은 뒤, 못 고르면 숨김)
+        <DetailSection title={`${lawPair.before} → ${lawPair.after}`}>
+          <BeforeAfter c={c} labels={lawPair} />
+          {lawPair.note && <p className="mt-1.5 text-body text-ink">{lawPair.note}</p>}
+          {detail?.ok && detail.inForce && <p className="mt-1.5 text-ink">{prettyDates(detail.inForce)}</p>}
+        </DetailSection>
+      ) : (
+        <DetailSection title="변경 전 → 변경 후">
+          <BeforeAfter c={c} />
+        </DetailSection>
+      )}
+      {/* 95단계: 법률 "개정" 줄 ↔ 같은 법률·같은 공포일의 국회 법률안(가결 줄) */}
+      {detail?.ok && (detail.lawBills?.length ?? 0) > 0 && (
+        <DetailSection title="이 개정의 국회 법률안">
+          <ul className="space-y-0.5">
+            {detail.lawBills!.map((b) => (
+              <li key={b.url}>
+                {b.changeId != null ? (
+                  <Link href={changeSelHref(view, b.changeId)} className="text-brand-sky underline underline-offset-2">
+                    {b.billName}
+                  </Link>
+                ) : (
+                  <a href={b.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                    {b.billName} ↗
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </DetailSection>
+      )}
 
       <DetailSection title="적용 여부">
         <p>
           <AppliesBadge applies={c.applies} />{" "}
           {c.applies === "용도에 따라" && uses.length > 0 ? null : <span className="text-ink">{APPLIES_MEANING[c.applies]}</span>}
         </p>
-        {/* 용도에 따라: 공통 설명 대신 법령마다 맞는 질문(품목마다), 등록된 용도, 품목 수입요건 보기 */}
-        {c.applies === "용도에 따라" && <UseQuestion lawName={info.isLaw ? (c.nameKo ?? c.key) : c.field} items={uses} />}
+        {/* 용도에 따라(71단계 보완): 품목마다 질문·등록된 용도 줄 대신 한 줄 + 해당 품목 태그(누르면 품목 상세) */}
+        {c.applies === "용도에 따라" && uses.length > 0 && (
+          <div className="mt-1 text-body text-ink">
+            <p>이 법령은 용도에 따라 적용돼요(식품·의약품 원료 등)</p>
+            <p className="mt-1 flex flex-wrap gap-1">
+              {uses.map((u) => (
+                <Link
+                  key={u.no}
+                  href={viewHref(view, { tab: "items", item: u.no, itemsView: "list", page: 1, q: "" })}
+                  className="rounded bg-brand-sky-pale px-1.5 py-px text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                  title={`${u.nameKo} 품목 상세 보기`}
+                >
+                  {u.no}. {u.nameKo}
+                </Link>
+              ))}
+            </p>
+          </div>
+        )}
         {detail?.appliesNote && <p className="mt-0.5 text-ink">{detail.appliesNote}</p>}
       </DetailSection>
 
       <DetailSection title="관련 품목">
-        <RelatedList related={info.isLaw ? related : itemRelated} view={view} />
+        <RelatedList related={info.isLaw && !desig ? related : itemRelated} view={view} />
       </DetailSection>
 
       {pending && <p className="mb-4 text-ink">원문을 불러오는 중…</p>}
@@ -206,7 +294,7 @@ export function ChangeDetailBody({
         <>
           {detail.reason && (
             <DetailSection title={detail.reason.title}>
-              <div className="rounded-md border border-line-soft bg-white px-3 py-2 whitespace-pre-wrap text-ink">{detail.reason.lines.join("\n")}</div>
+              <div className="rounded-card border border-line-soft bg-white px-3 py-2 whitespace-pre-wrap text-ink">{detail.reason.lines.join("\n")}</div>
             </DetailSection>
           )}
           {detail.reasonFailed && <p className="mb-4 text-ink">원문을 불러오지 못했습니다. 위 원문 링크에서 보세요.</p>}
@@ -228,23 +316,77 @@ export function ChangeDetailBody({
   );
 }
 
+/** 변경 내역의 다른 줄 하나를 바로 연다(거르기를 풀고 그 줄이 있는 쪽으로, screen-data.ts pageForSel) */
+function changeSelHref(view: ViewState, id: number): string {
+  return viewHref(view, { tab: "changes", sel: String(id), kind: null, period: "all", from: null, to: null, q: "", itemList: [], item: null, page: 1 });
+}
+
+/**
+ * 국회 본회의 가결 줄의 "법률안 진행"(95단계). 저장값 after = "의안명 | 제안자 | 단계 날짜", before = 직전 단계(모르면 null).
+ * 공포: regulation_law_bills 공포일(상세를 읽는 중이면 "확인 중"), 공포 판과 같으면 "공포됨: 날짜 (변경 내역의 공포 줄 보기)".
+ */
+function BillProgress({ c, bill, view }: { c: ChangeRow; bill: ChangeDetail["bill"] | undefined; view: ViewState }) {
+  const { billName, proposer, progress } = billProgressParts(c.afterValue, c.beforeValue);
+  const row = (label: string, value: React.ReactNode) => (
+    <>
+      <dt className="text-muted">{label}</dt>
+      <dd className="min-w-0 break-words">{value}</dd>
+    </>
+  );
+  const promulgated =
+    bill === undefined ? (
+      "확인 중…"
+    ) : bill?.promulgatedOn ? (
+      bill.matched ? (
+        <>
+          공포됨: {dotDate(bill.promulgatedOn)}
+          {bill.changeId != null && (
+            <>
+              {" "}
+              (
+              <Link href={changeSelHref(view, bill.changeId)} className="text-brand-sky underline underline-offset-2">
+                변경 내역의 공포 줄 보기
+              </Link>
+              )
+            </>
+          )}
+        </>
+      ) : (
+        dotDate(bill.promulgatedOn)
+      )
+    ) : (
+      "아직"
+    );
+  return (
+    <>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        {row("의안명", billName || "-")}
+        {row("제안자", proposer || "-")}
+        {row("진행", prettyDates(progress || "-"))}
+        {row("공포", promulgated)}
+      </dl>
+      <p className="mt-2 text-sub text-muted">법 내용은 공포되면 아래 &lsquo;이 법률의 최근 공포 판&rsquo;에 새 판으로 나오고, 변경 내역에도 따로 한 줄 생겨요.</p>
+    </>
+  );
+}
+
 /**
  * 변경 전 → 변경 후(2026-12-04 "바뀌기 전 → 바뀐 뒤"에서 바꿈). 저장된 값 그대로(우리가 요약하지 않음).
  * 긴 값(120자 넘음): 값 변경은 빠진 줄/추가 줄만 + [전체 보기], 추가·삭제는 [전체 보기]로 원문 전체(line-diff.ts, 메일과 같은 함수).
  */
-function BeforeAfter({ c }: { c: ChangeRow }) {
+function BeforeAfter({ c, labels }: { c: ChangeRow; labels?: { before: string; after: string } }) {
   const long = isLong(c.beforeValue, c.afterValue);
   const box = (label: string, value: string | null, white: boolean) =>
     value == null ? null : (
-      <div className={`rounded-md border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
-        <p className="mb-0.5 text-[11px] font-semibold text-ink">{label}</p>
+      <div className={`rounded-card border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
+        <p className="mb-0.5 text-tag font-semibold text-ink">{label}</p>
         <p className="whitespace-pre-wrap text-ink">{prettyDates(value)}</p>
       </div>
     );
   const both = (
     <div className="grid gap-2 md:grid-cols-2">
-      {box("변경 전", c.beforeValue, false)}
-      {box("변경 후", c.afterValue, true)}
+      {box(labels?.before ?? "변경 전", c.beforeValue, false)}
+      {box(labels?.after ?? "변경 후", c.afterValue, true)}
     </div>
   );
   if (!long) return both;
@@ -265,13 +407,13 @@ function BeforeAfter({ c }: { c: ChangeRow }) {
       <ul className="mt-1 space-y-0.5">
         {d.removed.map((l, i) => (
           <li key={`r${i}`} className="text-ink line-through">
-            <span className="mr-1 rounded bg-line-soft px-1 text-[10.5px] font-semibold text-ink no-underline">빠짐</span>
+            <span className="mr-1 rounded bg-line-soft px-1 text-tag font-semibold text-ink no-underline">빠짐</span>
             {prettyDates(l)}
           </li>
         ))}
         {d.added.map((l, i) => (
           <li key={`a${i}`} className="font-semibold text-ink">
-            <span className="mr-1 rounded bg-brand-sky-pale px-1 text-[10.5px] font-semibold text-brand-navy">추가</span>
+            <span className="mr-1 rounded bg-brand-sky-pale px-1 text-tag font-semibold text-brand-navy">추가</span>
             {prettyDates(l)}
           </li>
         ))}

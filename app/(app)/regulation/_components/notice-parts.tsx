@@ -7,7 +7,7 @@
 import { useState, useTransition } from "react";
 import type { LawItems } from "../_lib/change-words";
 import { loadNoticeContent } from "../_lib/notice-actions";
-import { noticeState, noticeStateText } from "../_lib/notice-view";
+import { GAZETTE_DUE_TEXT, noticeState, noticeStateText } from "../_lib/notice-view";
 import type { NoticeState, NoticeView } from "../_lib/notice-view";
 import { AppliesBadge } from "./applies-badge";
 import { APPLIES_MEANING } from "../_lib/applicability";
@@ -17,11 +17,12 @@ import { DateBoxes, DetailSection, DetailSource, DetailTags, DetailTitle } from 
 import { dotDate } from "./view";
 import type { ViewState } from "./view";
 
-const PILL = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+const PILL = "inline-block rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
 
 export function NoticeStateBadge({ s }: { s: NoticeState }) {
   if (s.kind === "open") return <span className={`${PILL} border border-brand-sky text-brand-sky`}>{noticeStateText(s)}</span>;
   if (s.kind === "canceled") return <span className={`${PILL} bg-line-soft text-ink`}>예고 취소</span>;
+  if (s.kind === "check") return <span className={`${PILL} border border-line text-ink`}>{noticeStateText(s)}</span>;
   return <span className={`${PILL} bg-canvas text-ink ring-1 ring-line`}>종료</span>;
 }
 
@@ -29,8 +30,8 @@ export function NoticeStateBadge({ s }: { s: NoticeState }) {
 export function NoticeKindBadge({ kind, agency = null }: { kind: "입법" | "행정"; agency?: string | null }) {
   return (
     <span className="mr-2.5 inline-flex items-baseline gap-1 whitespace-nowrap">
-      <span className="inline-block rounded border border-brand-navy px-1.5 text-[11px] font-bold text-brand-navy">예고</span>
-      <span className="text-[11.5px] font-semibold text-brand-navy">{agency ? `행정 · ${agency}` : kind}</span>
+      <span className="inline-block rounded border border-brand-navy px-1.5 text-tag font-bold text-brand-navy">예고</span>
+      <span className="text-sub font-semibold text-brand-navy">{agency ? `행정 · ${agency}` : kind}</span>
     </span>
   );
 }
@@ -41,7 +42,7 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
-  if (!hasContent) return <p className="text-[12.5px] text-ink">예고 내용은 원문 링크에서 볼 수 있습니다.</p>;
+  if (!hasContent) return <p className="text-body text-ink">예고 내용은 원문 링크에서 볼 수 있습니다.</p>;
   function toggle(e: React.MouseEvent) {
     e.stopPropagation();
     const next = !open;
@@ -64,12 +65,12 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="text-[12.5px] font-semibold text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="text-body font-semibold text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
         {open ? "예고 내용 접기" : "자세히 보기"}
       </button>
       {open && (
-        <div className="mt-1 max-h-[420px] overflow-y-auto rounded-md border border-line-soft bg-white px-2.5 py-1.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-ink">
+        <div className="relative mt-1 max-h-[420px] overflow-y-auto rounded-card border border-line-soft bg-white px-2.5 py-1.5 text-body leading-relaxed whitespace-pre-wrap text-ink">
           {pending ? "불러오는 중…" : failed ? "예고 내용을 불러오지 못했습니다. 원문 링크에서 보세요." : text}
         </div>
       )}
@@ -80,12 +81,13 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
 /** 한 예고의 정보 줄: 예고 기간 · 소관부처 · 담당 부서 · 공고일 (+ 사이트에서 수정됨) */
 function NoticeMeta({ n }: { n: NoticeView }) {
   const parts = [
-    `예고 기간 ${dotDate(n.startsOn)} ~ ${dotDate(n.endsOn)}`,
+    // 83단계: 관보로만 받은 예고는 기간을 몰라 "원문 확인"
+    n.fromGazette && !n.endsOn ? `예고 기간 ${GAZETTE_DUE_TEXT}` : `예고 기간 ${dotDate(n.startsOn)} ~ ${dotDate(n.endsOn)}`,
     [n.ministry, n.department].filter(Boolean).join(" "),
     `공고 ${dotDate(n.noticedOn)}`,
     n.status === "수정" ? "예고 내용 수정됨" : "",
   ].filter(Boolean);
-  return <p className="mt-0.5 text-[12.5px] text-ink tabular-nums">{parts.join(" · ")}</p>;
+  return <p className="mt-0.5 text-body text-ink tabular-nums">{parts.join(" · ")}</p>;
 }
 
 /** 관련 법령 탭 펼친 곳 "입법예고·행정예고" 칸 */
@@ -103,7 +105,7 @@ export function NoticeList({ notices, today }: { notices: NoticeView[]; today: s
                 <p className="min-w-0 text-ink">
                   <b className="mr-1.5">{n.role}</b>
                   <span className="font-semibold">{n.title}</span>
-                  <SourceLink href={n.url} label="예고 원문" />
+                  <SourceLink href={n.url} label={n.fromGazette ? "관보 원문" : "예고 원문"} />
                 </p>
                 <NoticeStateBadge s={noticeState(n, today)} />
               </div>
@@ -144,13 +146,23 @@ export function NoticeOpenLine({ notices, today }: { notices: NoticeView[]; toda
  */
 export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; related: LawItems | null; today: string; view: ViewState }) {
   return (
-    <article className="text-[13.5px] text-ink">
-      <DetailTags kind="예고" detail={n.agency ? `행정예고 · ${n.agency}` : `${n.kind}예고`} badges={<NoticeStateBadge s={noticeState(n, today)} />} />
-      <DetailTitle title={n.title} links={[{ label: "예고 원문", url: n.url }]} />
+    <article className="text-body text-ink">
+      <DetailTags kind="예고" detail={n.agency ? `행정예고 · ${n.agency}` : `${n.kind}예고`} badges={
+          <>
+            <NoticeStateBadge s={noticeState(n, today)} />
+            {/* 70단계: 저장된 예고 내용에 우리 품목이 나오는지 */}
+            {n.mentionNote && (
+              <span className={`rounded px-1.5 py-px text-tag font-semibold whitespace-nowrap ${n.mentionNote === "품목 언급 없음" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
+                {n.mentionNote}
+              </span>
+            )}
+          </>
+        } />
+      <DetailTitle title={n.title} links={[{ label: n.fromGazette ? "관보 원문" : "예고 원문", url: n.url }]} />
       <DateBoxes
         boxes={[
-          { label: "공고", value: dotDate(n.noticedOn) },
-          { label: "의견 마감", value: dotDate(n.endsOn) },
+          { label: n.fromGazette ? "관보 발행" : "공고", value: dotDate(n.noticedOn) },
+          { label: "의견 마감", value: n.fromGazette && !n.endsOn ? GAZETTE_DUE_TEXT : dotDate(n.endsOn) },
         ]}
       />
       <DetailSection title="적용 여부">
@@ -168,7 +180,9 @@ export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; r
       <DetailSection title="예고 내용">
         <NoticeContent id={n.id} hasContent={n.hasContent} />
       </DetailSection>
-      <DetailSource>출처 {n.agency ? `${n.agency} 누리집 행정예고 게시판` : "법제처 국민참여입법센터"}</DetailSource>
+      <DetailSource>
+        출처 {n.agency ? `${n.agency} 누리집 행정예고 게시판` : n.fromGazette ? "전자관보(행정안전부). 의견 마감일은 관보 원문에서 확인하세요" : "법제처 국민참여입법센터"}
+      </DetailSource>
     </article>
   );
 }

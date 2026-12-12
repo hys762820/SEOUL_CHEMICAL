@@ -1,9 +1,9 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { formatDate } from "./format";
 import { bidPriceInput, NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
-import { getBidTonPrice, type PriceInput } from "./price";
+import { getBidTonPrice, toTons, type PriceInput } from "./price";
 import { currentSource } from "./queries";
-import { fetchAll, median } from "./trend";
+import { fetchAll } from "./trend";
 
 /**
  * 업체 분석. 화면에서 읽는 자료이므로 부르기 전에 requireAllowedUser() 로 권한을 확인한다.
@@ -112,8 +112,9 @@ type NoticeLite = {
   unit: string | null;
   unit_price: number | null;
   matched_item_id: number | null;
+  contract_method: string | null;
 };
-const NOTICE_COLUMNS = "id, notice_no, notice_ord, is_latest, notice_name, demand_inst_name, budget_amount, estimated_price, vat_amount, item_count, quantity, unit, unit_price, matched_item_id";
+const NOTICE_COLUMNS = "id, notice_no, notice_ord, is_latest, notice_name, demand_inst_name, contract_method, budget_amount, estimated_price, vat_amount, item_count, quantity, unit, unit_price, matched_item_id";
 
 export type BidContext = { notice: NoticeLite; input: PriceInput; itemId: number | null };
 
@@ -188,6 +189,8 @@ export type CompanyBid = {
   noticeName: string;
   instName: string | null;
   itemId: number | null;
+  /** 공고의 계약방법(수의계약, 제한경쟁 등). 공고를 못 찾으면 null */
+  contractMethod: string | null;
   openedAt: string | null;
   bidderCount: number | null;
   /** 개찰 순위. 낙찰하한선 미달 등 무효 투찰은 null */
@@ -200,6 +203,8 @@ export type CompanyBid = {
   tonPrice: number | null;
   /** 같은 개찰의 낙찰 단가 */
   winnerTonPrice: number | null;
+  /** 공고의 톤수. 담당자가 확인한 값이 있으면 그것, 없으면 수량 칸에서 계산. 알 수 없으면 null */
+  tons: number | null;
 };
 
 type RankWithResult = {
@@ -237,6 +242,7 @@ export async function loadCompanyBids(bizNo: string): Promise<CompanyBid[]> {
       noticeName: context?.notice.notice_name ?? result.notice_no,
       instName: context?.notice.demand_inst_name ?? null,
       itemId: context?.itemId ?? null,
+      contractMethod: context?.notice.contract_method ?? null,
       openedAt: result.opened_at,
       bidderCount: result.bidder_count,
       rank: row.rank,
@@ -246,14 +252,18 @@ export async function loadCompanyBids(bizNo: string): Promise<CompanyBid[]> {
       won: !!result.winner_biz_no && result.winner_biz_no === bizNo,
       tonPrice: context ? tonOf(row.bid_amount, context.input) : null,
       winnerTonPrice: context ? tonOf(result.winner_amount, context.input) : null,
+      tons: context ? (context.input.confirmedTons ?? toTons(context.input.quantity, context.input.unit)) : null,
     });
   }
   return bids.sort((a, b) => ((a.openedAt ?? "") < (b.openedAt ?? "") ? 1 : -1));
 }
 
-export type YearRow = { year: string; valid: number; wins: number; priced: number; median: number | null; winnerMedian: number | null; gapPercent: number | null; rate: number | null };
+export type YearRow = { year: string; valid: number; wins: number; gapPercent: number | null; rate: number | null };
 
-/** 연도별 요약. 순위에 든 투찰만 센다. gapPercent 는 같은 개찰의 낙찰 단가보다 몇 % 높게 썼는지의 중앙값. */
+/**
+ * 연도별 요약. 순위에 든 투찰만 센다. gapPercent 는 같은 개찰의 낙찰 단가보다 몇 % 높게 썼는지의 중앙값, rate 는 투찰률 중앙값.
+ * 둘 다 공고 하나 안에서 낸 비율을 묶은 값이다. 여러 공고의 단가(원)를 묶은 중앙값은 내지 않는다(2026-12-11 결정).
+ */
 export function yearlySummary(bids: CompanyBid[]): YearRow[] {
   const byYear = new Map<string, CompanyBid[]>();
   for (const bid of bids) {
@@ -272,9 +282,6 @@ export function yearlySummary(bids: CompanyBid[]): YearRow[] {
         year,
         valid: list.length,
         wins: list.filter((bid) => bid.won).length,
-        priced: priced.length,
-        median: median(priced.map((bid) => bid.tonPrice as number)),
-        winnerMedian: median(both.map((bid) => bid.winnerTonPrice as number)),
         gapPercent: gap,
         rate: medianOf(rates),
       };
@@ -321,80 +328,4 @@ export function gapPercent(gap: Pick<GapRow, "first_amount" | "winner_bid_amount
 export function isOddGap(gap: Pick<GapRow, "first_amount" | "first_rate" | "winner_bid_amount">): boolean {
   const percent = gapPercent(gap);
   return (gap.first_rate !== null && gap.first_rate < ODD_FIRST_RATE) || (percent !== null && Math.abs(percent) > ODD_GAP_PERCENT);
-}
-
-export type GapCase = {
-  resultId: number;
-  noticeName: string;
-  instName: string | null;
-  itemId: number | null;
-  openedAt: string;
-  bidderCount: number | null;
-  rankedCount: number;
-  firstName: string | null;
-  firstBizNo: string | null;
-  firstCount: number;
-  firstRate: number | null;
-  winnerName: string | null;
-  winnerBizNo: string | null;
-  /** 낙찰자의 개찰 순위. 순위표에는 있지만 순위가 비어 있으면 null */
-  winnerRank: number | null;
-  winnerRate: number | null;
-  /** 낙찰자가 1순위였는지 */
-  isFirst: boolean;
-  /** 1순위 금액 대비 낙찰자 투찰금액의 차이(%) */
-  amountGapPercent: number | null;
-  /** 톤당 단가 차이(낙찰자 − 1순위, 부가세 제외) */
-  tonGap: number | null;
-  /** 금액을 잘못 적은 것으로 보여 통계에서 뺀 개찰 */
-  odd: boolean;
-};
-
-type ResultForGap = { id: number; notice_no: string; notice_ord: string; bid_class_no: string; winner_name: string | null; winner_biz_no: string | null; bidder_count: number | null; opened_at: string | null };
-
-/** 낙찰자가 정해졌고 순위표에서 낙찰자를 찾은 모든 개찰. 최근 것부터. */
-export async function loadGapCases(): Promise<GapCase[]> {
-  const db = createSupabaseAdminClient();
-  const source = currentSource();
-  const [results, gaps, contextOf] = await Promise.all([
-    fetchAll<ResultForGap>(
-      (from, to) => db.from("bid_results").select("id, notice_no, notice_ord, bid_class_no, winner_name, winner_biz_no, bidder_count, opened_at").eq("source", source).not("winner_biz_no", "is", null).order("id").range(from, to),
-      "개찰 결과",
-    ),
-    fetchAll<GapRow>((from, to) => db.from("bid_result_gaps").select(GAP_COLUMNS).not("winner_bid_amount", "is", null).order("result_id").range(from, to), "1순위 집계"),
-    loadContext(db, source, null),
-  ]);
-  const gapById = new Map(gaps.map((gap) => [gap.result_id, gap]));
-
-  const cases: GapCase[] = [];
-  for (const result of results) {
-    const gap = gapById.get(result.id);
-    if (!gap || !result.opened_at || gap.first_count === 0) continue;
-    const context = contextOf(result.notice_no, result.notice_ord, result.bid_class_no);
-    const odd = isOddGap(gap);
-    const firstTon = context && !odd ? tonOf(gap.first_amount, context.input) : null;
-    const winnerTon = context && !odd ? tonOf(gap.winner_bid_amount, context.input) : null;
-    cases.push({
-      resultId: result.id,
-      noticeName: context?.notice.notice_name ?? result.notice_no,
-      instName: context?.notice.demand_inst_name ?? null,
-      itemId: context?.itemId ?? null,
-      openedAt: result.opened_at,
-      bidderCount: result.bidder_count,
-      rankedCount: gap.ranked_count,
-      firstName: gap.first_name,
-      firstBizNo: gap.first_biz_no,
-      firstCount: gap.first_count,
-      firstRate: gap.first_rate,
-      winnerName: result.winner_name,
-      winnerBizNo: result.winner_biz_no,
-      winnerRank: gap.winner_rank,
-      winnerRate: gap.winner_bid_rate,
-      isFirst: gap.winner_rank === 1,
-      amountGapPercent: gapPercent(gap),
-      tonGap: firstTon !== null && winnerTon !== null ? winnerTon - firstTon : null,
-      odd,
-    });
-  }
-  return cases.sort((a, b) => (a.openedAt < b.openedAt ? 1 : -1));
 }

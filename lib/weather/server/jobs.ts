@@ -1,7 +1,9 @@
-import { getSender, type SendChannel } from "@/lib/adapters/sender";
+import { getWeatherSms, maskNo } from "@/app/(app)/weather/_adapters/sms";
+import { getSender, realSendEnabled, type SendChannel } from "@/lib/adapters/sender";
 import { mockSender } from "@/lib/adapters/sender/sample";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { BUNDLE_TYPES, hasContact, sigMatch, unitNameOf } from "../recipients";
+import { SMS_NAME_MARK, recipientSubject } from "../message";
 import { normalizeSettings } from "../settings";
 import type { Channel, Recipient, RecipientKind, StageId } from "../types";
 import { sampleRecipientsFlag, toRecipient } from "./data";
@@ -55,7 +57,11 @@ export type ApproveInput = {
   isSample: boolean;
 };
 
-type OneMessage = { subject: string; title: string; lines: string[]; html?: string };
+/** sender: 알림 설정의 발신 표기 (관공서 문자 맨 끝 서명, 2026-12-10) */
+// sms: 알림 미리보기의 문자와 같은 글 (2026-12-11). 관공서는 받는 곳 이름 자리에 SMS_NAME_MARK 가 들어 있다
+type OneMessage = { subject: string; title: string; lines: string[]; html?: string; sender?: string; sms?: string };
+/** 테스트 번호 문자는 발송 한 번(채널 하나)에 이만큼까지만 보낸다 (관공서는 받는 곳마다 글이 달라 많아질 수 있음) */
+const SMS_TEST_MAX = 10;
 
 export async function approveJob(input: ApproveInput, user: string): Promise<Result> {
   if (!input.channels.length) return { ok: false, msg: "채널을 하나 이상 고르세요" };
@@ -66,6 +72,23 @@ export async function approveJob(input: ApproveInput, user: string): Promise<Res
   const target = recs.filter((r) => !r.optout && !ex.has(r.id) && hasContact(r)).length;
   const optout = recs.filter((r) => r.optout).length;
   if (!target) return { ok: false, msg: "보낼 대상이 없습니다 (수신거부·제외 확인)" };
+
+  // 시·군·구별 개별 발송 (2026-12-08): 같은 묶음·채널에서 이미 보낸 시·군·구와 겹치면 막는다 (두 번 보내지 않게)
+  const { data: dup } = await db()
+    .from("weather_send_jobs")
+    .select("approved_by")
+    .eq("kind", input.kind)
+    .eq("region_key", input.regionKey)
+    .eq("stage", input.stage)
+    .eq("issued_at", input.issuedAt)
+    .eq("is_sample", input.isSample)
+    .neq("status", "canceled")
+    .is("retry_of", null)
+    .eq("channels", `{${input.channels.join(",")}}`)
+    .overlaps("sigungu", input.sigungu)
+    .limit(1)
+    .maybeSingle();
+  if (dup) return { ok: false, msg: `이미 ${dup.approved_by ?? "다른 직원"}님이 보낸 시·군·구가 들어 있습니다` };
 
   // 예약 발송은 없앴다: 화면이 시각을 보내더라도 승인하면 바로 보낸다
   const when: string | null = null;
@@ -113,14 +136,15 @@ export async function approveJob(input: ApproveInput, user: string): Promise<Res
   }
   const id = Number(data.id);
   await audit("approve", user, { id, ...input, message: undefined, target });
-  if (!when) await dispatchJob(id);
-  return { ok: true, id, msg: when ? "예약 승인 완료" : "승인하고 발송 처리" };
+  const note = when ? undefined : await dispatchJob(id);
+  return { ok: true, id, msg: when ? "예약 승인 완료" : `승인하고 발송 처리${note ? ` · ${note}` : ""}` };
 }
 
 /* ───────── 발송 (승인된 건만) ───────── */
 const CONTACT: Record<Channel, "fax" | "mobile" | "email"> = { fax: "fax", sms: "mobile", talk: "mobile", mail: "email" };
 
-export async function dispatchJob(id: number): Promise<void> {
+/** 보낸 뒤 화면에 덧붙일 말(문자 테스트 번호 발송 결과)을 돌려준다. 없으면 undefined */
+export async function dispatchJob(id: number): Promise<string | undefined> {
   const { data: job } = await db().from("weather_send_jobs").select("*").eq("id", id).maybeSingle();
   if (!job || job.status !== "scheduled" || !job.approved_by) return;
   // 먼저 상태를 바꿔 두 번 보내지 않게 한다
@@ -149,24 +173,99 @@ export async function dispatchJob(id: number): Promise<void> {
     groups.set(key, g);
   }
   let anyOk = false;
+  let note: string | undefined;
+  // 문자 테스트 발송 (2026-12-11): 실제 발송이 켜져 있고 중계·테스트 번호가 있으면, 문자는 거래처가 아니라 테스트 번호 한 곳으로만 간다.
+  // 거래처에 가지 않으므로 샘플 예보로 승인한 건도 보낸다(시연용). 기록(weather_send_results)은 거래처 기준이라 모의 발송으로 남긴다.
+  const smsTest = realSendEnabled() ? getWeatherSms() : null;
   for (const ch of job.channels as Channel[]) {
     let ok = 0,
       fail = 0;
+    if (ch === "sms" && smsTest) {
+      const r = await sendSmsTest(job.kind, groups.values(), msg, smsTest);
+      if (r.ok) anyOk = true;
+      note = r.note;
+      await db().from("weather_send_results").insert({ job_id: id, channel: ch, ok: r.ok, fail: r.fail, simulated: true });
+      await audit("sms_test", String(job.approved_by), { id, to: maskNo(smsTest.testTo), sent: r.sent, ok: r.ok, fail: r.fail, detail: r.detail });
+      continue;
+    }
     for (const { m, list } of groups.values()) {
-      const to = list.map((r) => r[CONTACT[ch]]).filter((x): x is string => !!x);
-      if (!to.length) continue;
-      try {
-        const r = await sender.send({ channel: ch as SendChannel, to, subject: m.subject ?? "", body: [m.title, ...(m.lines ?? [])].join("\n"), html: ch === "mail" ? m.html : undefined });
-        ok += r.ok;
-        fail += r.fail;
-      } catch {
-        fail += to.length;
+      // 관공서는 받는 곳 이름을 넣어 한 곳씩 보낸다 (2026-12-10, 03안 + 문자 C안): 제목 앞 [이름], 메일 제목은 [이름], 문자는 맨 끝 발신 서명
+      const sends =
+        job.kind === "gov"
+          ? list
+              .filter((r) => r[CONTACT[ch]])
+              .map((r) => ({
+                to: [r[CONTACT[ch]] as string],
+                subject: recipientSubject(m.subject ?? "", r.name),
+                body: [`[${r.name}] ${m.title ?? ""}`, ...(m.lines ?? []), ...(ch === "sms" && (m.sender ?? msg.sender) ? [`- ${m.sender ?? msg.sender}`] : [])].join("\n"),
+              }))
+          : [{ to: list.map((r) => r[CONTACT[ch]]).filter((x): x is string => !!x), subject: m.subject ?? "", body: [m.title, ...(m.lines ?? [])].join("\n") }];
+      for (const s of sends) {
+        if (!s.to.length) continue;
+        try {
+          const r = await sender.send({ channel: ch as SendChannel, to: s.to, subject: s.subject, body: s.body, html: ch === "mail" ? m.html : undefined });
+          ok += r.ok;
+          fail += r.fail;
+        } catch {
+          fail += s.to.length;
+        }
       }
     }
     if (ok) anyOk = true;
     await db().from("weather_send_results").insert({ job_id: id, channel: ch, ok, fail, simulated: sender.simulated });
   }
   if (!anyOk) await db().from("weather_send_jobs").update({ status: "failed" }).eq("id", id);
+  return note;
+}
+
+/**
+ * 문자를 테스트 번호 한 곳으로 보낸다. 글은 알림 미리보기의 문자(message.sms)와 같다.
+ * 같은 글은 한 번만, 발송 한 번에 SMS_TEST_MAX 통까지. ok/fail 은 그 글을 받을 거래처 수로 센다.
+ */
+async function sendSmsTest(
+  kind: RecipientKind,
+  groups: Iterable<{ m: Partial<OneMessage>; list: Recipient[] }>,
+  msg: Partial<OneMessage>,
+  t: NonNullable<ReturnType<typeof getWeatherSms>>,
+): Promise<{ ok: number; fail: number; sent: number; detail: string | null; note: string }> {
+  // 받는 글 → 그 글을 받을 거래처 수
+  const texts = new Map<string, number>();
+  for (const { m, list } of groups) {
+    const has = list.filter((r) => r.mobile);
+    if (!has.length) continue;
+    // 미리보기 첫 줄 '[Web발신]'은 휴대폰이 붙여 보여 주는 말이라 보낼 때는 뺀다
+    const base = (m.sms ?? msg.sms ?? [m.title, ...(m.lines ?? [])].join("\n")).replace(/^\[Web발신\]\n/, "");
+    const add = (text: string, n: number) => texts.set(text, (texts.get(text) ?? 0) + n);
+    if (kind === "gov") for (const r of has) add(base.replaceAll(SMS_NAME_MARK, r.name), 1);
+    else add(base, has.length);
+  }
+  let ok = 0,
+    fail = 0,
+    sent = 0,
+    skipped = 0;
+  let detail: string | null = null;
+  for (const [text, n] of texts) {
+    if (sent >= SMS_TEST_MAX) {
+      // 한도를 넘은 글은 보내지 않고 성공으로 센다 (거래처에는 어차피 가지 않음)
+      ok += n;
+      skipped++;
+      continue;
+    }
+    sent++;
+    const r = await t.provider.send(t.testTo, text, msg.subject || undefined).catch((e: unknown) => ({ ok: false, detail: e instanceof Error ? e.message : String(e) }));
+    if (r.ok) ok += n;
+    else {
+      fail += n;
+      detail = r.detail;
+    }
+  }
+  const to = maskNo(t.testTo);
+  const note = !texts.size
+    ? "문자 받을 휴대폰 번호 없음"
+    : detail
+      ? `문자 테스트 발송 실패(${to}): ${detail}`
+      : `문자는 테스트 번호 ${to}로 ${sent}통 보냄${skipped ? ` · ${skipped}통은 생략` : ""}`;
+  return { ok, fail, sent, detail, note };
 }
 
 /** 예약 시각이 된 승인 건 보내기 (예약 실행에서 호출) */

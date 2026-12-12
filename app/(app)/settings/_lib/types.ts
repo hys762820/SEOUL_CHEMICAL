@@ -18,6 +18,9 @@ export const KEYWORD_LABEL: Record<KeywordKind, string> = {
 };
 
 /** 주제마다 펼친 칸에 보일 키워드 묶음과, 환경설정에서 더할 수 있는지 */
+/** 보기 전용 키워드(누르면 켜고 끄지 않음): 규제 HS코드(규제 탭이 지금 조회하는 10자리, 2026-12-11 규제 연동) */
+export const READONLY_KINDS: readonly KeywordKind[] = ["hs_code"];
+
 export const TOPIC_KINDS: Record<Topic, { kind: KeywordKind; addable: boolean }[]> = {
   news: [
     { kind: "en_term", addable: true },
@@ -44,6 +47,8 @@ export type ItemRow = {
   enabled: boolean;
   /** 환경설정에서 더한 품목(각 탭에는 아직 없음) */
   added?: boolean;
+  /** 규제: 추가한 품목이라 뺄 수 있음(규제 표에서 빠짐, 2026-12-11 규제 연동) */
+  removable?: boolean;
   /** 마지막 변경(서울 시각 "YYYY-MM-DD HH:mm")과 바꾼 사람. 환경설정에서 바꾼 것이 있으면 그것, 없으면 각 탭의 값 */
   changedAt?: string;
   changedBy?: string;

@@ -15,10 +15,11 @@ import { DateBoxes, DetailSection, DetailTags, DetailTitle } from "./master-deta
 import { LIST_ROW_PLAIN } from "./view";
 import { dotDate, dotDates } from "./view";
 
-export function LawGroupDetail({ g, today }: { g: LawGroup; today: string }) {
+/** showHistory: "2026년 개정 이력" 묶음을 보일지. 변경 내역 탭 상세에서는 뺀다(2026-12-08), 감시 중인 법령 보기는 그대로 */
+export function LawGroupDetail({ g, today, showHistory = true }: { g: LawGroup; today: string; showHistory?: boolean }) {
   const srcLabel = g.latest ? `개정 ${g.latest.role} 원문` : `${g.members[0]?.role ?? "법률"} 원문`;
   return (
-    <article className="space-y-3 text-[13.5px] text-ink">
+    <article className="space-y-3 text-body text-ink">
       <div>
         <DetailTags
           kind="법령"
@@ -33,7 +34,7 @@ export function LawGroupDetail({ g, today }: { g: LawGroup; today: string }) {
         <DetailTitle
           title={g.name}
           links={[{ label: srcLabel, url: g.latest?.url ?? g.url }]}
-          note={<p className="mt-1 text-[12.5px] text-muted">감시 까닭: {g.why}</p>}
+          note={<p className="mt-1 text-sub text-muted">감시 까닭: {g.why}</p>}
         />
         <DateBoxes
           boxes={[
@@ -58,7 +59,7 @@ export function LawGroupDetail({ g, today }: { g: LawGroup; today: string }) {
           g.related?.note ? null : <p className="text-ink">관련 품목 없음</p>
         ) : g.related.all ? (
           <p className="text-ink">
-            모든 품목{g.related.reason && <span className="ml-2 text-[13px] text-ink">{g.related.reason}</span>}
+            모든 품목{g.related.reason && <span className="ml-2 text-body text-ink">{g.related.reason}</span>}
           </p>
         ) : (
           <ul className="mt-1 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
@@ -67,17 +68,17 @@ export function LawGroupDetail({ g, today }: { g: LawGroup; today: string }) {
                 <Link
                   href={`/regulation?tab=items&item=${i.no}`}
                   title={`${i.no}. ${i.nameKo} 품목 상세 보기`}
-                  className="inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
+                  className="inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
                 >
                   {i.no}. {i.nameKo}
                 </Link>
-                {i.reason && <span className="mt-0.5 block text-[12px] break-words text-ink">{i.reason}</span>}
+                {i.reason && <span className="mt-0.5 block text-body break-words text-ink">{i.reason}</span>}
               </li>
             ))}
           </ul>
         )}
         {/* 관련 품목을 확인하지 못한 부분 안내(감시 고시, 2026-12-04) */}
-        {g.related?.note && <p className="mt-1 text-[12.5px] text-ink">{g.related.note}</p>}
+        {g.related?.note && <p className="mt-1 text-body text-ink">{g.related.note}</p>}
       </div>
       {/* 법률·시행령·시행규칙: 같은 모양(왼쪽 어느 것 제N호 / 일부 조항 · 제개정 · 원문 ↗, 오른쪽 날짜 칸) */}
       <ul className="divide-y divide-line">
@@ -98,6 +99,8 @@ export function LawGroupDetail({ g, today }: { g: LawGroup; today: string }) {
                   </a>,
                 ]}
               />
+              {/* 107단계: 최근 공포 판이 아직 시행 전이면 지금 시행 중인 판 한 줄 */}
+              {m.inForce && <p className="mt-0.5 text-body text-ink">{dotDates(m.inForce)}</p>}
             </div>
             <div />
             <DateCell
@@ -112,28 +115,30 @@ export function LawGroupDetail({ g, today }: { g: LawGroup; today: string }) {
       <NoticeList notices={g.notices} today={today} />
       {/* 국회 법률안(2026-12-04, 30단계): 법률이 있는 묶음만(고시 묶음은 국회 의안이 아님) */}
       {g.members.some((m) => m.role === "법률") && <BillList bills={g.bills} />}
-      <div>
-        <p className="font-semibold text-brand-navy">2026년 개정 이력</p>
-        {g.history.length === 0 ? (
-          <p className="text-ink">불러온 개정 없음</p>
-        ) : (
-          <ul className="mt-1 divide-y divide-line">
-            {g.history.map((h, i) => (
-              <li key={i} className="py-1.5 tabular-nums">
-                <b className="mr-1.5 text-ink">{h.role}</b>
-                <span className="text-ink">{dotDates(h.text)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {showHistory && (
+        <div>
+          <p className="font-semibold text-brand-navy">2026년 개정 이력</p>
+          {g.history.length === 0 ? (
+            <p className="text-ink">불러온 개정 없음</p>
+          ) : (
+            <ul className="mt-1 divide-y divide-line">
+              {g.history.map((h, i) => (
+                <li key={i} className="py-1.5 tabular-nums">
+                  <b className="mr-1.5 text-ink">{h.role}</b>
+                  <span className="text-ink">{dotDates(h.text)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </article>
   );
 }
 
 /** 시행 상태 표시(관련 법령 탭·변경 내역 탭 같이): 30일 안 "곧 시행 · D-N", 그 뒤 "시행 예정 · D-N", 시행 중, 확인 전 */
 export function StatusBadge({ s }: { s: LawStatus }) {
-  const base = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+  const base = "inline-block rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
   if (s.kind === "soon") return <span className={`${base} bg-brand-navy text-white`}>D-{s.dDay}</span>;
   if (s.kind === "upcoming") return <span className={`${base} border border-brand-sky text-brand-sky`}>D-{s.dDay}</span>;
   // 날짜 칸 위에 시행일(법 전체)이 이미 있으므로 "일부 시행 중"만(2026-12-03)
@@ -141,5 +146,7 @@ export function StatusBadge({ s }: { s: LawStatus }) {
   if (s.kind === "partial")
     return <span className={`${base} border border-brand-sky text-brand-sky`}>시행 중 · 일부 조항 시행 예정</span>;
   if (s.kind === "inForce") return <span className={`${base} bg-canvas text-ink ring-1 ring-line`}>시행 중</span>;
+  // 84단계: 적용시한이 지난 한시 고시(매점매석 고시 등)
+  if (s.kind === "ended") return <span className={`${base} bg-line-soft text-muted`}>적용 끝남{s.date ? `(${s.date})` : ""}</span>;
   return <span className={`${base} text-ink`}>확인 전</span>;
 }

@@ -9,7 +9,7 @@ import type { Applies } from "../_lib/applicability";
 //   해당 없음    회색 점선 테두리 + 흐린 글씨
 const STYLE: Record<Applies, string> = {
   항상: "border border-brand-navy bg-brand-navy font-semibold text-white",
-  "확인 필요": "border-2 border-brand-navy bg-white font-extrabold text-brand-navy",
+  "확인 필요": "border-2 border-brand-navy bg-white font-bold text-brand-navy",
   "공통 적용": "border border-line bg-line font-bold text-ink",
   "용도에 따라": "border border-brand-sky bg-white font-semibold text-brand-sky",
   "해당 없음(다른 물질)": "border border-dashed border-faint bg-white font-normal text-ink",
@@ -18,7 +18,7 @@ const STYLE: Record<Applies, string> = {
 export function AppliesBadge({ applies }: { applies: Applies }) {
   return (
     <span
-      className={`inline-block rounded-full px-2 py-0.5 text-[11.5px] leading-tight whitespace-nowrap ${STYLE[applies]}`}
+      className={`inline-block rounded-full px-2 py-0.5 text-sub leading-tight whitespace-nowrap ${STYLE[applies]}`}
       title={APPLIES_MEANING[applies]}
     >
       {applies}

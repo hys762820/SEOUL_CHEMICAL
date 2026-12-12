@@ -1,7 +1,8 @@
 "use client";
 
-import { fmt, isoDate, STAGE_NAMES, whenTxt } from "@/lib/weather/forecast";
+import { fmt, isoDate, STAGE_NAMES } from "@/lib/weather/forecast";
 import { includedRowNames } from "@/lib/weather/recipients";
+import { formatDateTime } from "@/lib/shared/date-format";
 import { CH, KIND_NAME, type Channel } from "@/lib/weather/types";
 import { ApproveFlow } from "./approve-flow";
 import { useWeather, type ModalState } from "./store";
@@ -41,7 +42,7 @@ export function ScheduleModal() {
         hints.push(["warn", `강설 시작(${W.cal.halfShort(ev.start)}) 이후입니다 — 사전 살포 안내로는 늦을 수 있습니다.`]);
       const h = Number(M.time.slice(0, 2));
       if (h < 9 || h >= 18) hints.push(["info", "관리사무소 근무시간(09~18시) 밖입니다 — 팩스 확인이 늦을 수 있습니다."]);
-      if (!err) hints.push(["ok", `${whenTxt(w)} 발송 예정`]);
+      if (!err) hints.push(["ok", `${formatDateTime(w)} 발송 예정`]);
     }
   }
   if (!M.ch.size) {

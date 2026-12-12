@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { findPlaceAddress, geocodeAddresses } from "../actions";
-import { REGION_BY_ID, REGIONS, regionFromAdmin } from "../_lib/regions";
-import { findIssues, formatKg, itemSummary } from "../_lib/stops";
+import { REGION_BY_ID, REGIONS } from "../_lib/regions";
+import { findIssues, formatKg, itemSummary, newAreaLabel } from "../_lib/stops";
 import { ISSUE_ACTION, ISSUE_HELP, ISSUE_LABEL, type IssueCode, type Stop } from "../_lib/types";
 import { AddressSearchButton } from "./address-search-button";
 import { badge, btn, input, rowToggle } from "./ui";
@@ -15,13 +15,11 @@ export type StopFix = {
   address: string;
   /** kg. 빈칸이면 그대로 */
   weightKg: number | null;
-  /** 빈칸이면 주소로 다시 정함 */
-  regionId: string | null;
   unloadMethod: string;
 };
 
 /**
- * 확인 필요 리스트. 주소·무게·권역·하차 방식을 고치고 [반영]을 누르면 다시 확인해서
+ * 확인 필요 리스트. 주소·무게·하차 방식을 고치고 [반영]을 누르면 다시 확인해서
  * 문제가 없으면 배송 대상으로 넘어간다.
  */
 export function IssueTable({
@@ -46,9 +44,9 @@ export function IssueTable({
       return n;
     });
   if (stops.length === 0) {
-    return <p className="py-4 text-center text-[13px] text-muted">확인할 건이 없습니다.</p>;
+    return <p className="py-4 text-center text-body text-muted">확인할 건이 없습니다.</p>;
   }
-  // 권역(설명서 3장 15개)별로 묶는다. 주소가 없거나 권역 밖이라 권역을 모르는 곳은 맨 끝 "권역 모름"
+  // 권역(설명서 3장 15개)별로 묶는다. 주소가 없거나 새 지역이라 권역을 모르는 곳은 맨 끝
   const groups = [...REGIONS, null]
     .map((region) => ({
       region,
@@ -57,14 +55,13 @@ export function IssueTable({
     .filter((g) => g.list.length > 0);
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[980px] border-collapse text-[13px]">
+      <table className="w-full min-w-[980px] border-collapse text-body">
         <thead>
-          <tr className="border-b border-line text-left text-[12px] text-muted">
+          <tr className="border-b border-line text-left text-sub text-muted">
             <th className="py-2 pr-2 font-semibold">아파트 · 원래 주소</th>
             <th className="py-2 pr-2 font-semibold">문제</th>
             <th className="py-2 pr-2 font-semibold">주소 고치기</th>
             <th className="py-2 pr-2 font-semibold">무게(kg)</th>
-            <th className="py-2 pr-2 font-semibold">권역</th>
             <th className="py-2 pr-2 font-semibold">하차</th>
             <th className="py-2 font-semibold" />
           </tr>
@@ -77,15 +74,18 @@ export function IssueTable({
           return (
             <tbody key={key}>
               <tr className="border-t-2 border-line bg-[#f3f6fb]">
-                <td colSpan={7} className="px-3 py-2">
-                  {/* 한 줄 높이(24px)에 모두 가운데 맞춤 */}
-                  <div className="flex min-h-6 cursor-pointer flex-wrap items-center gap-2 leading-none" onClick={rowToggle(() => toggle(key))}>
+                {/* 문제 수 배지는 아래 줄의 '문제' 칸에 맞춘다 (권역 이름 길이와 상관없이 같은 위치) */}
+                <td className="cursor-pointer px-3 py-2" onClick={rowToggle(() => toggle(key))}>
+                  <div className="flex min-h-6 items-center gap-2 leading-none">
                     <button type="button" className="flex h-6 cursor-pointer items-center gap-2 text-left" data-row-toggle aria-expanded={open}>
-                      <span className="flex w-3 items-center justify-center text-[11px] text-muted">{open ? "▼" : "▶"}</span>
-                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: region?.color ?? "#adb5bd" }} />
-                      <b className="text-[14px] leading-none text-ink">{region?.name ?? "권역 모름 (주소 없음·권역 밖)"}</b>
+                      <span className="flex w-3 items-center justify-center text-tag text-muted">{open ? "▼" : "▶"}</span>
+                      <b className="text-body leading-none text-ink">{region?.name ?? "권역 없음 (주소 없음·새 지역)"}</b>
                     </button>
-                    <span className="text-[12.5px] leading-none text-muted">{list.length}곳</span>
+                    <span className="text-sub leading-none text-muted">{list.length}곳</span>
+                  </div>
+                </td>
+                <td colSpan={5} className="cursor-pointer py-2 pr-2" onClick={rowToggle(() => toggle(key))}>
+                  <div className="flex min-h-6 flex-wrap items-center gap-1 leading-none">
                     {[...counts].map(([code, n]) => (
                       <span key={code} className={`${badge.issue} inline-flex h-6 items-center leading-none`}>
                         {ISSUE_LABEL[code]} {n}
@@ -120,7 +120,6 @@ function IssueRow({
 }) {
   const [address, setAddress] = useState(stop.address);
   const [weight, setWeight] = useState(stop.issues.includes("unknown-weight") ? "" : String(stop.weightKg));
-  const [regionId, setRegionId] = useState(stop.regionFixed ? (stop.regionId ?? "") : "");
   const [unloadMethod, setUnloadMethod] = useState(stop.unloadMethod);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -128,10 +127,10 @@ function IssueRow({
   const [check, setCheck] = useState<{ state: "checking" } | { state: "ok"; matched: string | null } | { state: "fail"; issues: IssueCode[] } | null>(null);
   // 고쳐야 할 칸에 빨간 테두리 (확인해서 해결되면 없앤다)
   const left: IssueCode[] = check?.state === "ok" ? [] : check?.state === "fail" ? check.issues : stop.issues;
-  const need = (...codes: IssueCode[]) => (codes.some((c) => left.includes(c)) ? "!border-[#d92d20] ring-2 ring-[#d92d20]/20" : "");
+  const need = (...codes: IssueCode[]) => (codes.some((c) => left.includes(c)) ? "!border-red-700 ring-2 ring-red-700/20" : "");
 
   /** 고른 주소로 위치를 찾아 보고, 고친 값으로 문제가 남는지 미리 본다 (아직 반영하지 않음) */
-  async function runCheck(addr: string, region: string) {
+  async function runCheck(addr: string) {
     setCheck({ state: "checking" });
     setMsg(null);
     try {
@@ -144,8 +143,7 @@ function IssueRow({
         weightKg: w != null && Number.isFinite(w) && w > 0 ? w : stop.weightKg,
         weightFixed: w != null ? true : stop.weightFixed,
         unloadMethod,
-        regionId: region || item?.regionId || null,
-        regionFixed: !!region,
+        regionId: stop.regionFixed ? stop.regionId : (item?.regionId ?? null),
         geocoded: true,
         coord: item?.coord ?? null,
       };
@@ -171,8 +169,6 @@ function IssueRow({
       if (!hit) return setFound("none");
       setFound(hit);
       setAddress(hit.roadAddress);
-      const r = regionFromAdmin(hit.sido, hit.sgg);
-      if (r) setRegionId(r);
     });
     return () => {
       alive = false;
@@ -189,7 +185,7 @@ function IssueRow({
       setBusy(false);
       return;
     }
-    await onApply(stop.id, { address: address.trim(), weightKg: w, regionId: regionId || null, unloadMethod });
+    await onApply(stop.id, { address: address.trim(), weightKg: w, unloadMethod });
     setBusy(false);
     setMsg("반영했지만 아직 문제가 남아 있습니다. 위 표시를 확인하세요.");
   }
@@ -198,8 +194,8 @@ function IssueRow({
     <tr className="border-b border-line-soft align-middle">
       <td className="py-2 pr-2">
         <div className="font-semibold">{stop.apartment}</div>
-        <div className="text-[12px] text-faint">{stop.address || stop.regionText || "(주소 없음)"}</div>
-        <div className="text-[12px] text-faint">{itemSummary(stop)}</div>
+        <div className="text-sub text-faint">{stop.address || stop.regionText || "(주소 없음)"}</div>
+        <div className="text-sub text-faint">{itemSummary(stop)}</div>
       </td>
       <td className="py-2 pr-2">
         <div className="flex flex-wrap gap-1">
@@ -213,15 +209,20 @@ function IssueRow({
               {ISSUE_ACTION[i]}
             </span>
           ))}
+          {newAreaLabel(stop) && (
+            <span className={`${badge.info} cursor-help whitespace-nowrap`} title="평소 권역에 없는 곳이에요. 주소만 맞으면 그대로 배차돼요.">
+              {newAreaLabel(stop)}
+            </span>
+          )}
         </div>
-        {check?.state === "checking" && <p className="mt-1 text-[12px] text-muted">확인 중…</p>}
+        {check?.state === "checking" && <p className="mt-1 text-sub text-muted">확인 중…</p>}
         {check?.state === "ok" && (
-          <p className="mt-1 text-[12px] font-bold text-[#1e7a3c]" title={check.matched ?? undefined}>
+          <p className="mt-1 text-body font-bold text-[#1e7a3c]" title={check.matched ?? undefined}>
             ✓ 해결됨 · [반영]을 누르면 배차에 들어감
           </p>
         )}
         {check?.state === "fail" && (
-          <p className="mt-1 flex flex-wrap items-center gap-1 text-[12px] text-[#b42318]">
+          <p className="mt-1 flex flex-wrap items-center gap-1 text-body text-red-700">
             아직 남음:
             {check.issues.map((i) => (
               <span key={i} className={`${badge.issue} cursor-help`} title={ISSUE_HELP[i]}>
@@ -230,10 +231,10 @@ function IssueRow({
             ))}
           </p>
         )}
-        {msg && <p className="mt-1 text-[12px] text-[#b42318]">{msg}</p>}
-        {found === "searching" && <p className="mt-1 text-[12px] text-muted">주소 찾는 중…</p>}
+        {msg && <p className="mt-1 text-body text-red-700">{msg}</p>}
+        {found === "searching" && <p className="mt-1 text-sub text-muted">주소 찾는 중…</p>}
         {found && typeof found === "object" && (
-          <p className="mt-1 max-w-[220px] text-[12px] text-brand-navy">
+          <p className="mt-1 max-w-[220px] text-body text-brand-navy">
             업체명으로 찾음: <b>{found.placeName}</b>
           </p>
         )}
@@ -248,9 +249,7 @@ function IssueRow({
             label="검색"
             onSelect={(a) => {
               setAddress(a.roadAddr);
-              const r = regionFromAdmin(a.siNm, a.sggNm) ?? regionId;
-              setRegionId(r);
-              void runCheck(a.roadAddr, r);
+              void runCheck(a.roadAddr);
             }}
             onError={setMsg}
             className={`${cell} shrink-0 whitespace-nowrap`}
@@ -265,16 +264,6 @@ function IssueRow({
           placeholder={stop.weightKg > 0 ? formatKg(stop.weightKg) : "kg"}
           inputMode="numeric"
         />
-      </td>
-      <td className="py-2 pr-2">
-        <select className={`${input} ${cell} w-[150px] ${need("out-of-area")}`} value={regionId} onChange={(e) => setRegionId(e.target.value)}>
-          <option value="">주소로 자동</option>
-          {REGIONS.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
       </td>
       <td className="py-2 pr-2">
         <select className={`${input} ${cell} w-[96px] ${need("parcel")}`} value={unloadMethod} onChange={(e) => setUnloadMethod(e.target.value)}>
@@ -298,7 +287,7 @@ function IssueRow({
         {onRemove && (
           <button
             type="button"
-            className={`${btn.secondary} ${cell} ml-1 shrink-0 px-2.5 text-[#b42318] hover:bg-[#fdecec]`}
+            className={`${btn.secondary} ${cell} ml-1 shrink-0 px-2.5 text-red-700 hover:bg-red-50`}
             onClick={onRemove}
             disabled={busy}
             aria-label={`${stop.apartment} 배차 목록에서 빼기`}

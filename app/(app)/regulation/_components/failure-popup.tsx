@@ -47,7 +47,7 @@ export function FailurePopup({ failures, today }: { failures: PopupFailure[]; to
     <div
       role="dialog"
       aria-label="조회 실패 알림"
-      className="fixed right-4 bottom-4 z-40 w-[min(380px,calc(100vw-2rem))] rounded-xl border border-brand-navy/25 bg-white p-3.5 text-[12.5px] text-ink shadow-lg"
+      className="fixed right-4 bottom-4 z-40 w-[min(380px,calc(100vw-2rem))] rounded-xl border border-brand-navy/25 bg-white p-3.5 text-body text-ink shadow-lg"
     >
       <div className="flex gap-2">
         <span aria-hidden className="mt-1 inline-block size-2 shrink-0 rounded-full bg-brand-navy" />
@@ -66,7 +66,7 @@ export function FailurePopup({ failures, today }: { failures: PopupFailure[]; to
             <li key={`${f.label}|${f.item}`}>
               <span className="font-semibold">{f.label}</span>
               {f.item && <span className="text-ink"> · {f.item}</span>}
-              <span className="block text-[11.5px] text-ink tabular-nums">처음 실패한 날 {f.firstDay}</span>
+              <span className="block text-sub text-ink tabular-nums">처음 실패한 날 {f.firstDay}</span>
             </li>
           ))}
         </ul>

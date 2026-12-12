@@ -68,8 +68,8 @@ export async function refreshPendingNames(opts: {
   sample: boolean;
   log: (line: string) => void;
   max?: number;
-}): Promise<{ tried: number; found: number; failed: number }> {
-  const out = { tried: 0, found: 0, failed: 0 };
+}): Promise<{ tried: number; found: number; failed: number; changedNos: number[] }> {
+  const out = { tried: 0, found: 0, failed: 0, changedNos: [] as number[] };
   if (opts.sample) return out;
   const pending = opts.items.filter((it) => it.custom && it.overseasNames && RETRY_STATUSES.includes(it.overseasNames.status)).slice(0, opts.max ?? DAILY_RETRY_MAX);
   if (pending.length === 0) return out;
@@ -88,6 +88,7 @@ export async function refreshPendingNames(opts: {
       }
     }
     it.overseasNames = toCustomNames(f, it.overseasNames?.searchedAt ?? null);
+    if (f.status !== "조회 실패") out.changedNos.push(it.no); // 70단계: 이름이 바뀐 품목(부르는 쪽이 화학 전반 줄을 다시 맞춘다)
   }
   return out;
 }

@@ -48,7 +48,16 @@ export function FaxPreview({ m, dateStr }: { m: Message; dateStr: string }) {
           발신 {set.sender}
         </div>
       </div>
-      <h4>[ {m.title} ]</h4>
+      {/* 관공서는 제목 위에 [받는 곳 이름] (2026-12-10) */}
+      {m.to ? (
+        <h4>
+          [{m.to}]
+          <br />
+          {m.title}
+        </h4>
+      ) : (
+        <h4>[ {m.title} ]</h4>
+      )}
       {m.lines.map((b, i) => (
         <p key={i}>
           <Rich text={b} />
@@ -99,11 +108,12 @@ export function SmsPreview({ m, head }: { m: Message; head?: string }) {
 export function TalkPreview({ m }: { m: Message }) {
   return (
     <div className="talk">
-      <div className="from">(주)서울케미칼</div>
+      {/* 맨 위 보낸 곳 = 알림 설정의 '발신 표기' (2026-12-08) */}
+      <div className="from">{m.set.sender}</div>
       <div className="tcard">
         <div className="th">알림톡 도착</div>
         <div className="tb">
-          <b>{m.title}</b>
+          <b>{m.to ? `[${m.to}] ${m.title}` : m.title}</b>
           {m.lines.map((l, i) => (
             <Fragment key={i}>
               {i > 0 && <br />}
@@ -124,6 +134,8 @@ export function TalkPreview({ m }: { m: Message }) {
               <span>{peakText(m)}</span>
             </div>
           </div>
+          {/* 마무리 문구: 항목 표 다음, 자료 줄 앞 (팩스·문자와 같은 자리, 2026-12-08) */}
+          {m.set.closing && <div className="tclose">{plain(m.set.closing)}</div>}
           <div style={{ fontSize: 11, color: "#778", marginTop: 8 }}>{m.source}</div>
         </div>
         <div className="tbtn">재고·주문 문의하기</div>

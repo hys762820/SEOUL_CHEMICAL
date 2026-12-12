@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardLine, legPercent, whereText } from "../driver-board";
+import { boardLine, messageState, messageTo, whereText } from "../driver-board";
 import { finishAllByOffice, handle, newEffects, type Ctx, type LinkRoute, type LinkStop } from "../driver-core";
 import { finishedRoute, officeView } from "../driver-view";
 
@@ -49,18 +49,20 @@ const view = (r: LinkRoute, now: number) =>
 
 describe("상황판 한 줄", () => {
   it("출발 전", () => {
-    const b = boardLine(view(route(), at(7)), at(7));
-    expect(b.where).toBe("출발 전 · 08:00 출발 예정");
+    const v = view(route(), at(7));
+    const b = boardLine(v, at(7));
+    // 출발 전에는 '지금 어디'가 없다 (출발 · 복귀 시각은 머리줄에)
+    expect(b.where).toBe("");
     expect(b.dots.map((d) => d.kind)).toEqual(["left", "left", "left"]);
     expect([b.done, b.total]).toEqual([0, 3]);
     expect(b.status).toEqual({ kind: "ok", text: "정상" });
   });
 
-  it("창고에서 첫 곳으로 이동 중 (진행률)", () => {
+  it("창고에서 첫 곳으로 이동 중 (진행률 % 는 안 보임)", () => {
     const r = route();
     handle(r, "depart", null, null, "driver", ctx(at(8)));
     const b = boardLine(view(r, at(8, 12)), at(8, 12));
-    expect(b.where).toBe("창고 → A-1 이동 중 · 약 60% · 08:20 예정");
+    expect(b.where).toBe("A-1로 가는 중 · 08:20 도착 예정");
     expect(b.dots[0].kind).toBe("moving");
   });
 
@@ -68,22 +70,24 @@ describe("상황판 한 줄", () => {
     const r = route();
     handle(r, "depart", null, null, "driver", ctx(at(8)));
     handle(r, "arrive", 1, null, "driver", ctx(at(8, 20)));
-    expect(whereText(view(r, at(8, 25)), at(8, 25))).toBe("A-1에 있음 (08:20 도착)");
+    expect(whereText(view(r, at(8, 25)), at(8, 25))).toBe("A-1 하차 중 (08:20 도착)");
     expect(boardLine(view(r, at(8, 25)), at(8, 25)).dots[0].kind).toBe("here");
     handle(r, "done", 1, null, "driver", ctx(at(8, 40)));
     const b = boardLine(view(r, at(8, 45)), at(8, 45));
-    expect(b.where).toBe("A-1 → A-2 이동 중 · 약 50% · 08:50 예정");
+    expect(b.where).toBe("A-2로 가는 중 · 08:50 도착 예정");
+    // 받침에 따라 로 / 으로
+    expect(whereText({ ...view(r, at(8, 45)), stops: view(r, at(8, 45)).stops.map((s, i) => (i === 1 ? { ...s, apt: "토평동양" } : s)) }, at(8, 45))).toBe("토평동양으로 가는 중 · 08:50 도착 예정");
     expect(b.dots.map((d) => d.kind)).toEqual(["done", "moving", "left"]);
     expect(b.done).toBe(1);
   });
 
-  it("구간 시간이 없으면 % 생략", () => {
+  it("앞 곳을 건너뛰고 다음 곳으로", () => {
     const r = route();
     handle(r, "depart", null, null, "driver", ctx(at(8)));
     handle(r, "done", 2, null, "driver", ctx(at(9)));
     const v = view(r, at(9, 1));
-    expect(whereText(v, at(9, 1))).toBe("A-2 → A-3 이동 중 · 09:01 예정");
-    expect(boardLine(v, at(9, 1)).status).toEqual({ kind: "auto", text: "⚠ 자동 완료" });
+    expect(whereText(v, at(9, 1))).toBe("A-3로 가는 중 · 09:01 도착 예정");
+    expect(boardLine(v, at(9, 1)).status).toEqual({ kind: "auto", text: "자동 완료" });
   });
 
   it("마지막 곳 출발 후 복귀 중 → 완료", () => {
@@ -92,24 +96,21 @@ describe("상황판 한 줄", () => {
     handle(r, "fail", 2, "부재", "driver", ctx(at(8, 50)));
     handle(r, "done", 3, null, "driver", ctx(at(9)));
     const b = boardLine(view(r, at(9, 10)), at(9, 10));
-    expect(b.where).toBe("창고로 복귀 중 · 09:30 예정");
+    expect(b.where).toBe("창고로 돌아가는 중");
     expect(b.dots.map((d) => d.kind)).toEqual(["done", "failed", "done"]);
-    expect(b.status.text).toBe("⚠ 못 내림");
+    expect(b.status.text).toBe("못 내림");
     expect(whereText(view(r, at(10)), at(10))).toBe("완료");
+    // 그날 마지막 운행이면 창고로 안 가고 퇴근: 마지막 곳 끝나면 바로 완료
+    expect(boardLine(view(r, at(9, 10)), at(9, 10), true).where).toBe("완료");
   });
 
   it("늦음 N분", () => {
     const r = route();
     handle(r, "depart", null, null, "driver", ctx(at(8)));
     // 08:20 예정, 08:40 이면 20분 지남
-    expect(boardLine(view(r, at(8, 40)), at(8, 40)).status).toEqual({ kind: "late", text: "⚠ 늦음 20분" });
+    expect(boardLine(view(r, at(8, 40)), at(8, 40)).status).toEqual({ kind: "late", text: "늦음 20분" });
   });
 
-  it("진행률은 0~95%", () => {
-    expect(legPercent(at(9), at(8), 10)).toBe(95);
-    expect(legPercent(at(8), at(8, 5), 10)).toBe(0);
-    expect(legPercent(at(8), at(8), 0)).toBeNull();
-  });
 });
 
 describe("시간 지남 · 다 끝남으로 처리", () => {
@@ -119,7 +120,7 @@ describe("시간 지남 · 다 끝남으로 처리", () => {
     expect(boardLine(v0, at(8, 10)).status.kind).toBe("ok");
     const late = at(14);
     const b = boardLine(view(r, late), late);
-    expect(b.status).toEqual({ kind: "overdue", text: "⚠ 시간 지남" });
+    expect(b.status).toEqual({ kind: "overdue", text: "시간 지남" });
     expect(b.where).toContain("버튼 기록 없음");
   });
 
@@ -140,14 +141,14 @@ describe("확인 필요 (기록 없음)", () => {
   it("출발 예정 + 30분이 지났는데 출발 기록이 없으면 '출발 기록 없음'", () => {
     const r = route();
     expect(boardLine(view(r, at(8, 20)), at(8, 20)).status.kind).toBe("ok");
-    expect(boardLine(view(r, at(8, 40)), at(8, 40)).status).toEqual({ kind: "check", text: "⚠ 확인 필요 · 출발 기록 없음" });
+    expect(boardLine(view(r, at(8, 40)), at(8, 40)).status).toEqual({ kind: "check", text: "확인 필요 · 출발 기록 없음" });
   });
 
   it("약속 끝이 지났는데 그곳 기록이 없으면 '약속 시간 지남', [이대로 확정]한 곳은 빼고", () => {
     const r = route();
     r.stops[1].window = { from: null, to: 9 * 60 };
     handle(r, "depart", null, null, "driver", ctx(at(8)));
-    expect(boardLine(view(r, at(9, 5)), at(9, 5)).status.text).toBe("⚠ 확인 필요 · 약속 시간 지남 (A-2)");
+    expect(boardLine(view(r, at(9, 5)), at(9, 5)).status.text).toBe("확인 필요 · 약속 시간 지남 (A-2)");
     r.stops[1].lateOk = "아파트에 늦는다고 알림";
     expect(boardLine(view(r, at(9, 5)), at(9, 5)).status.kind).not.toBe("check");
   });
@@ -167,5 +168,21 @@ describe("배송 완료 기록", () => {
     expect(h.stops[1].note).toBe("받는 사람 없음");
     expect(h.stops[2].note).toBe("일정 변경 (사무실)");
     expect(JSON.stringify(h)).not.toContain("가상시");
+  });
+});
+
+describe("고객 문자 탭: 상태와 받는 곳", () => {
+  it("보냄 · 모의 · 못 보냄 · 수신거부 · 번호 없음", () => {
+    expect(messageState({ channel: "sms", ok: true, result: "보냄" })).toBe("sent");
+    expect(messageState({ channel: "mock", ok: true, result: "모의 발송" })).toBe("mock");
+    expect(messageState({ channel: "sms", ok: false, result: "발신번호 미등록" })).toBe("fail");
+    expect(messageState({ channel: "mock", ok: false, result: "수신거부한 번호라 안 보냄" })).toBe("optout");
+    expect(messageState({ channel: "mock", ok: false, result: "받는 번호 없음" })).toBe("nonum");
+    expect(messageState({ channel: "mock", ok: true, result: "받는 번호 없음 · 모의 발송" })).toBe("nonum");
+  });
+  it("받는 곳 글에서 배송지와 끝자리", () => {
+    expect(messageTo("A-1단지 담당자 010-****-0001")).toEqual({ apt: "A-1단지", tail: "0001" });
+    expect(messageTo("A-2단지 담당자 (번호 없음)")).toEqual({ apt: "A-2단지", tail: null });
+    expect(messageTo(" 담당자 010-****-0002")).toEqual({ apt: "(배송지)", tail: "0002" });
   });
 });

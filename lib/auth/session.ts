@@ -18,7 +18,7 @@ export async function getAllowedUser(): Promise<AllowedUser | null> {
   // 실제 요청에서만 실행하게 한다. 이 줄이 없으면 개발 서버에 Date.now() 오류가 찍힌다.
   await io();
 
-  // 로컬 개발 서버에서 AUTH_BYPASS_DEV=true 이면 로그인을 건너뛴다. 배포 환경에서는 적용되지 않는다.
+  // 로컬 개발 서버(AUTH_BYPASS_DEV=true) 또는 배포 환경(Vercel AUTH_BYPASS_DEPLOY=true)이면 로그인을 건너뛴다. dev-bypass.ts 참고
   if (isAuthBypassed()) return DEV_BYPASS_USER;
 
   const supabase = await createSupabaseServerClient();

@@ -29,10 +29,12 @@ async function call(svc: Svc, op: string, params: Record<string, string | number
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, String(v));
 
   let text = "";
+  let status = 0;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch(u, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
       text = await res.text();
+      status = res.status;
       if (res.ok || res.status < 500) break;
     } catch (e) {
       if (attempt === 1) throw new KmaError(`${op} 연결 실패: ${(e as Error).message}`);
@@ -45,15 +47,22 @@ async function call(svc: Svc, op: string, params: Record<string, string | number
     if (Number(code) === 3) return { items: [], total: 0 };
     throw new KmaError(`${op} 오류 ${code} ${msg}`);
   }
-  let json: { response?: { header?: { resultCode?: string; resultMsg?: string }; body?: { totalCount?: number; items?: { item?: unknown } | "" } } };
+  let json: {
+    response?: { header?: { resultCode?: string; resultMsg?: string }; body?: { totalCount?: number; items?: { item?: unknown } | "" } };
+    // 공공데이터포털 게이트웨이 오류(일일 요청 한도 초과 22 등)는 이 모양의 JSON으로 온다 (2026-12-08 확인: HTTP 429)
+    OpenAPI_ServiceResponse?: { cmmMsgHeader?: { returnReasonCode?: string; returnAuthMsg?: string; errMsg?: string } };
+  };
   try {
     json = JSON.parse(text);
   } catch {
-    throw new KmaError(`${op} 응답을 읽을 수 없습니다`);
+    throw new KmaError(`${op} 응답을 읽을 수 없습니다 (HTTP ${status})`);
   }
-  const code = Number(json.response?.header?.resultCode ?? -1);
+  const gw = json.OpenAPI_ServiceResponse?.cmmMsgHeader;
+  if (gw) throw new KmaError(`${op} 오류 ${gw.returnReasonCode ?? "?"} ${gw.returnAuthMsg ?? gw.errMsg ?? ""}`.trim());
+  if (!json.response?.header) throw new KmaError(`${op} 응답 형식을 알 수 없습니다 (HTTP ${status})`);
+  const code = Number(json.response.header.resultCode ?? -1);
   if (code === 3) return { items: [], total: 0 };
-  if (code !== 0) throw new KmaError(`${op} 오류 ${json.response?.header?.resultCode} ${json.response?.header?.resultMsg ?? ""}`);
+  if (code !== 0) throw new KmaError(`${op} 오류 ${json.response.header.resultCode} ${json.response.header.resultMsg ?? ""}`);
   const body = json.response?.body;
   const raw = body && typeof body.items === "object" ? body.items.item : undefined;
   const items = (Array.isArray(raw) ? raw : raw ? [raw] : []) as Record<string, unknown>[];
