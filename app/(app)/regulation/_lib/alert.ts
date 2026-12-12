@@ -2,13 +2,14 @@
 // - 고르는 줄: 이번 실행(오늘 아침 국내 확인)에서 새로 생긴 변경 내역 줄 + 새 입법·행정예고 + 지난 메일 뒤 새로 본 해외 문서. 화면 카드는 최근 7일이라
 //   숫자가 다를 수 있어 메일 맨 위에 기준을 한 줄로 적는다. 바뀐 게 없으면 null.
 // - 칸 순서(화면 카드 이름 그대로): 1. 국내 변경 · 2. 위험물·유해화학물질 지정 · 3. HS 코드 변경 · 4. 새 해외 문서. 0건 칸도 "변경 0건"으로 남긴다.
-//   한 줄은 한 칸에만 넣는다(화면 카드는 2·3번 줄도 국내 변경에 함께 센다). 칸마다 앞 10줄, 나머지는 "외 N건은 규제 화면에서 보기".
+//   한 줄은 한 칸에만 넣는다(화면 카드는 2·3번 줄도 국내 변경에 함께 센다). 칸마다 우선순위순 10줄(긴급은 모두 표시), 나머지는 "외 N건은 규제 화면에서 보기".
 // - 문장은 DB 칸 값을 정해진 틀에 끼운다(AI 를 쓰지 않음). 해외 원문 제목은 넣지 않는다(번역 제목도 넣지 않음).
 // - [자세히 보기] = 규제 화면의 그 줄(?sel=)을 그 줄의 구분·날짜 하루로 좁힌 주소(view.ts viewHref). 줄 번호를 모르면(dry-run) 그 구분 목록.
 //   사이트 주소: REGULATION_SITE_URL → VERCEL_PROJECT_PRODUCTION_URL(https://) → http://localhost:3000(alertSiteUrl).
 // - 오래 불러오지 못한 출처(3일 이상)와 확인할 것은 4칸 뒤에. 요청 주소, 키, DB 주소, 오류 원문, 메일 주소는 넣지 않는다.
 
 import { isBroadChangeField } from "./chem-broad";
+import { comparePriority, priority, type Priority } from "./review-priority";
 import type { EmailMessage } from "../_adapters/email";
 import type { Applies } from "./applicability";
 import { LAW_EFFECTIVE_FIELD, LAW_ENDED_FIELD, SOURCE_INFO, parseLawVersionText } from "./change-words";
@@ -41,7 +42,7 @@ export const APPLIES_ORDER: readonly Applies[] = ["항상", "확인 필요", "�
 export type AlertLawNotice = { kind: "입법" | "행정"; title: string; endsOn: string | null; url: string; lawName?: string; id?: number; day?: string; /** 2026-12-12: 이미 알린 예고의 마감일 정정·취소 한 줄 */ note?: string };
 
 /** 새 해외 문서. country = 나라 이름, items = "5. 가성소다" 같은 품목 글자, kind = 화면 문서 종류 한국어 이름, id·day = 해외 규제 줄 번호·처음 본 날 */
-export type AlertOverseasDoc = { country: string; items: string[]; title: string; kind: string; url: string; id?: number; day?: string; /** 111단계: 화학물질 전반 줄(all-chem-view.ts) */ allChem?: boolean };
+export type AlertOverseasDoc = { due?: string | null; comment?: boolean; withdrawn?: boolean; country: string; items: string[]; title: string; kind: string; url: string; id?: number; day?: string; /** 111단계: 화학물질 전반 줄(all-chem-view.ts) */ allChem?: boolean };
 
 /** 매일 확인에서 FAILURE_STREAK_ALERT번 이상 이어진 조회 실패(화면 팝업과 같은 것) */
 export type AlertFailure = { label: string; itemLabel: string; days: number; firstDay: string };
@@ -82,7 +83,7 @@ export function lawCauseKey(c: Pick<Change, "name_ko" | "after_value">): string 
 
 type Section = 1 | 2 | 3 | 4;
 /** 한 줄: 칸, 문장, [자세히 보기] 주소, 제목에 쓸 짧은 말과 우선순위(작을수록 먼저) */
-type MailLine = { section: Section; text: string; href: string; short: string; rank: number };
+type MailLine = { priority: Priority; section: Section; text: string; href: string; short: string; rank: number };
 
 const SECTION_TITLE: Record<Section, string> = {
   1: SCREEN_CARD_LINKS.find((c) => c.key === "domestic")!.title,
@@ -167,6 +168,12 @@ export function buildRegulationAlert(opts: {
   const itemNameOnly = (c: Change) => itemOf(c).replace(/^\d+\.\s*/, "");
 
   for (const c of changes) {
+    const assessment = priority({
+      target: "change", field: c.field, excluded: c.applies === "해당 없음(다른 물질)",
+      due: c.effective_on ?? (c.source === "customs" ? c.revised_on : null),
+      direct: c.source === "law" ? splitLawNote(c.after_value).note?.startsWith("품목 직접 관련") : c.item_no != null,
+    }, date);
+    const add = (line: Omit<MailLine, "priority">) => lines.push({ ...line, priority: assessment });
     const ref = opts.changeRefs?.get(c);
     const f = bareField(c.field);
     // 2. 위험물·유해화학물질 지정: 지정 고시 줄(지정·해제·기준 변경)
@@ -180,7 +187,7 @@ export function buildRegulationAlert(opts: {
           : `지정 ${designationBasisText(c.after_value)}`;
       const eff = effText(c.effective_on, date);
       const word = isDesignationBasisField(c.field) ? "기준 변경" : c.change_type === "삭제" ? "지정 해제" : "지정";
-      lines.push({
+      add({
         section: 2,
         text: `${short} 지정고시: ${item} ${what}.${eff ? ` ${eff}` : ""}`,
         href: changeLink("changes", "hazmat", ref),
@@ -192,7 +199,7 @@ export function buildRegulationAlert(opts: {
     // 2. 위험물 지정·해제·종류·등급 변경(49·53단계, 국내 화학물질 출처 줄)
     if (c.source !== "law" && isHazmatField(c.field)) {
       const title = hazmatTitle(c.field, c.before_value, c.after_value) ?? f;
-      lines.push({
+      add({
         section: 2,
         text: `${itemOf(c)}: ${title} — ${c.before_value ?? "없음"} → ${c.after_value ?? "없음"}.`,
         href: changeLink("changes", "hazmat", ref),
@@ -203,7 +210,7 @@ export function buildRegulationAlert(opts: {
     }
     // 3. HS 코드 변경: HS부호 파일에서 우리 코드가 없어지거나 나뉨(53단계) / 품목분류표 고시 개정(40단계)
     if (c.field === HS_CODE_FIELD) {
-      lines.push({
+      add({
         section: 3,
         text: `${itemOf(c)}: HS 코드 변경 ${c.before_value ?? ""} → ${c.after_value ?? ""}.`,
         href: changeLink("changes", "hs", ref),
@@ -216,7 +223,7 @@ export function buildRegulationAlert(opts: {
     if (c.source === "law" && isSupplyField(c.field)) {
       const isNew = c.field.replace(/^\[과거 이력\] /, "") === SUPPLY_NEW_FIELD;
       const item = c.item_no != null ? ` '${c.item_no}번 품목'에 관련된 고시입니다.` : "";
-      lines.push({
+      add({
         section: 1,
         text: isNew
           ? `새 매점매석·긴급수급조정 고시: ${c.name_ko ?? ""}.${item} ${c.after_value ?? ""}.`
@@ -232,7 +239,7 @@ export function buildRegulationAlert(opts: {
       const word = c.change_type === "삭제" ? "해제" : c.change_type === "값 변경" ? "조건 변경" : "해당 추가";
       const now = (c.after_value ?? "").replace(/ · 전략물자수출입고시 제.*$/, "");
       const what = c.change_type === "추가" ? now : c.change_type === "삭제" ? `${c.before_value ?? ""} → 별표에서 빠짐` : `${c.before_value ?? ""} → ${now}`;
-      lines.push({
+      add({
         section: 1,
         text: `전략물자수출입고시 ${word}: ${what}. 수출할 때 확인하세요.${c.revised_on ? ` 발령 ${c.revised_on}.` : ""}`,
         href: changeLink("changes", "law", ref),
@@ -245,7 +252,7 @@ export function buildRegulationAlert(opts: {
     if (c.source === "law" && isFeedImportField(c.field)) {
       const removed = c.change_type === "삭제";
       const what = removed ? `${(c.before_value ?? "").replace(/ · 사료로 수입하면 수입신고 대상$/, "")} — 수입신고 대상에서 빠짐` : (c.after_value ?? "").split(" · ")[0];
-      lines.push({
+      add({
         section: 1,
         text: `사료검사기준 별표 5(수입신고대상 사료의 품목): ${what}.${removed ? "" : " 사료로 수입하면 수입신고 대상입니다."}${c.revised_on ? ` 발령 ${c.revised_on}.` : ""}`,
         href: changeLink("changes", "law", ref),
@@ -260,7 +267,7 @@ export function buildRegulationAlert(opts: {
       const impfood = isImpfoodField(c.field);
       // 78단계: 저장한 한 줄의 "제조국 … · 제조회사 … · 위반 …" 부분(앞의 게시판·날짜는 빼고)
       const extra = impfood ? (c.after_value ?? "").split(" · ").filter((p) => /^(제조국|제조회사|위반) /.test(p)).join(", ") : "";
-      lines.push({
+      add({
         section: 1,
         text: impfood
           ? `${IMPFOOD_SITE} ${mfdsBoardWord(c.field)} "${c.name_ko ?? ""}"에 '${item}'이 나옵니다.${extra ? ` ${extra}.` : ""}${c.revised_on ? ` 등록 ${c.revised_on}.` : ""}`
@@ -284,7 +291,7 @@ export function buildRegulationAlert(opts: {
       const eff = effText(c.effective_on, date);
       const word = kindWord(c);
       const kind: ListKind = hsRule ? "hs" : f === BILL_PASSED_FIELD ? "bill" : "law";
-      lines.push({
+      add({
         section: hsRule ? 3 : 1,
         text: `${c.name_ko ?? c.key}에 변경된 내용이 있습니다(${word}). '${items}'에 관련된 변경입니다${note ? `(${note})` : ""}.${cause}${eff ? ` ${eff}` : ""}`,
         href: changeLink("changes", kind, ref),
@@ -297,7 +304,7 @@ export function buildRegulationAlert(opts: {
     const head = f.split(" > ")[0];
     const value = c.change_type === "값 변경" ? `${c.before_value ?? ""} → ${c.after_value ?? ""}` : ((c.change_type === "추가" ? c.after_value : c.before_value) ?? "");
     const shortValue = isLong(value) ? shorten(value) : value;
-    lines.push({
+    add({
       section: 1,
       text: `${itemOf(c)}: ${SOURCE_INFO[c.source].short}${head && c.source !== "customs" ? ` '${head}'` : ""}에 변경된 내용이 있습니다(${kindWord(c)}).${shortValue ? ` ${shortValue}` : ""}${c.revised_on && !/적용/.test(shortValue) ? ` 적용 ${c.revised_on}` : ""}`,
       href: changeLink("changes", "regulation", ref),
@@ -312,6 +319,7 @@ export function buildRegulationAlert(opts: {
     // 83단계: 마감일을 모르는 예고(관보로만 받은 것 등)는 "(의견 마감 원문 확인)"
     const due = n.note === "취소됨" ? "" : n.endsOn ? `의견 마감 ${n.endsOn}${d != null && d > 0 ? ` (D-${d})` : d === 0 ? " (오늘)" : ""}` : "(의견 마감 원문 확인)";
     lines.push({
+      priority: priority({ target: "notice", due: n.endsOn, canceled: n.note === "취소됨", corrected: Boolean(n.note) }, date),
       section: 1,
       text: `${n.kind}예고${n.note ? ` ${n.note}` : ""}: ${n.title}.${items ? ` '${items}'에 관련된 예고입니다.` : ""}${due ? ` ${due}` : ""}`,
       href: changeLink("changes", "notice", n),
@@ -323,18 +331,21 @@ export function buildRegulationAlert(opts: {
   for (const o of overseas) {
     const items = docItemsShort(o.items);
     lines.push({
+      priority: priority({ target: "overseas", due: o.due, comment: o.comment, canceled: o.withdrawn }, date),
       section: 4,
       // 111단계: 화학물질 전반 줄은 화면과 같은 말로
-      text: `${o.country} - ${o.kind || "문서"}: ${items ? `${items} 관련 문서가 새로 나왔습니다.` : o.allChem ? "화학물질 전반에 적용되는 문서가 새로 나왔습니다(우리 품목 이름은 없음, 참고)." : "우리 품목 없이 규제 단어로 걸린 문서가 새로 나왔습니다."}`,
+      text: `${o.country} - ${o.kind || "문서"} · ${o.title}${o.due && !o.withdrawn ? ` (${o.comment ? "의견 마감" : "시행"} ${o.due})` : ""}: ${items ? `${items} 관련 문서가 새로 나왔습니다.` : o.allChem ? "화학물질 전반에 적용되는 문서가 새로 나왔습니다(우리 품목 이름은 없음, 참고)." : "우리 품목 없이 규제 단어로 걸린 문서가 새로 나왔습니다."}`,
       href: changeLink("overseas", null, o),
       short: `${o.country} 새 해외 문서`,
       rank: 4,
     });
   }
 
-  // 제목: "[규제 알림] 12월 9일 · <가장 중요한 한 줄> 외 N건"(지정 → 품목 직접 관련 법령 → HS → 국내 → 해외 → 예고)
-  const top = [...lines].sort((a, b) => a.rank - b.rank)[0];
-  const subject = `[규제 알림] ${koDay(date)} · ${top.short}${lines.length > 1 ? ` 외 ${lines.length - 1}건` : ""}`;
+  // 검토 등급과 가까운 기한 우선. 동률이면 기존 문서 종류별 순서를 유지한다.
+  lines.sort((a, b) => comparePriority(a.priority, b.priority) || a.rank - b.rank);
+  for (const l of lines) l.text = `[${l.priority.level} · ${l.priority.reason}] ${l.text}`;
+  const top = lines[0];
+  const subject = `[규제 알림] ${koDay(date)} · [${top.priority.level}] ${top.short}${lines.length > 1 ? ` 외 ${lines.length - 1}건` : ""}`;
 
   const sections = ([1, 2, 3, 4] as Section[]).map((s) => {
     const list = lines.filter((l) => l.section === s);
@@ -342,9 +353,11 @@ export function buildRegulationAlert(opts: {
     const head =
       s === 1 && lawNotices.length ? `변경 ${changeCount}건 · 예고 ${lawNotices.length}건` : `변경 ${list.length}건`;
     const more = SCREEN_CARD_LINKS.find((c) => c.key === SECTION_KEY[s])!;
-    return { s, title: SECTION_TITLE[s], head, shown: list.slice(0, MAX_LINES), rest: list.length - MAX_LINES, moreHref: link(more.link) };
+    const limit = Math.max(MAX_LINES, list.filter((l) => l.priority.level === "긴급").length);
+    return { s, title: SECTION_TITLE[s], head, shown: list.slice(0, limit), rest: list.length - limit, moreHref: link(more.link) };
   });
-  const basis = "오늘 아침 확인에서 새로 생긴 변경입니다(화면 카드는 최근 7일 기준).";
+  const urgent = lines.filter((l) => l.priority.level === "긴급").length;
+  const basis = `${urgent ? "긴급 " + urgent + "건 · " : ""}이번 수집에서 확인한 변경입니다. 등급은 검토 우선순위입니다.`;
   const failureLines = failures.map((f) => `${streakSentence(f.label, f.itemLabel, f.days)} (처음 실패 ${f.firstDay})`);
   const home = `${site}/regulation`;
 

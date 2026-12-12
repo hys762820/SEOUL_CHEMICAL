@@ -24,6 +24,7 @@ import type { ChangeRow, ChangesPage } from "../_lib/screen-data";
 import type { NoticesPage } from "../_lib/notice-screen";
 import { noticeState, noticeStateText } from "../_lib/notice-view";
 import type { NoticeView } from "../_lib/notice-view";
+import { ReviewLog } from "./review-log";
 import { NoticeDetailBody } from "./notice-parts";
 import { ChangeDetailBody } from "./change-item";
 import type { VersionItem } from "./change-item";
@@ -372,12 +373,16 @@ export function ChangesTab({
           mobileOpenKey={view.sel}
           detail={
             sel ? (
+              <>
               <NoticeDetailBody
                 n={sel}
                 related={lawItems.get(sel.lawName) ?? null}
                 today={today}
                 view={view}
               />
+              <ReviewLog key={sel.id} id={sel.id} today={today} signal={{ target: "notice", due: sel.endsOn,
+                canceled: sel.status === "취소", corrected: sel.status === "수정" }} />
+              </>
             ) : null
           }
           empty={
@@ -473,10 +478,17 @@ export function ChangesTab({
         selectedKey={sel ? String(sel.id) : null}
         mobileOpenKey={view.sel}
         detail={
-          detailProps ? (
+          detailProps && sel ? (
+            <>
             <Suspense fallback={<ChangeDetailBody {...detailProps} detail={null} pending />}>
               <LoadedChangeDetail {...detailProps} />
             </Suspense>
+            <ReviewLog key={sel.id} id={sel.id} today={today} signal={{
+              target: "change", field: sel.field, excluded: sel.applies === "해당 없음(다른 물질)",
+              due: sel.effectiveOn ?? (sel.source === "customs" ? sel.revisedOn : null),
+              direct: sel.source === "law" ? sel.lawNote?.startsWith("품목 직접 관련") : sel.itemNo != null,
+            }} />
+            </>
           ) : null
         }
         empty={
@@ -505,7 +517,7 @@ async function LoadedChangeDetail(
 function noticeListDate(n: NoticeView, today: string) {
   const state = noticeState(n, today);
   if (state.kind === "canceled" || !n.endsOn) return noticeStateText(state);
-  return `${state.kind === "open" ? "예고 중" : noticeStateText(state)} · ${dotDate(n.endsOn)}`;
+  return `${state.kind === "open" ? "마감" : "종료"} ${dotDate(n.endsOn)}`;
 }
 
 /** 목록은 날짜만 표시한다. 남은 일수는 상세와 일정에서 확인한다. */

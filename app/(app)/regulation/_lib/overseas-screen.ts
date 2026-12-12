@@ -50,6 +50,7 @@ import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
 import type { ListItem } from "./item-list";
+import { comparePriority, priority } from "./review-priority";
 import type { AlertOverseasDoc } from "./alert";
 import { itcCaseUrl } from "../_adapters/overseas/us-itc";
 import { designationLines } from "./chem-designation";
@@ -539,7 +540,7 @@ export async function loadOverseasAlertDocs(
 ): Promise<{ docs: AlertOverseasDoc[]; total: number; alertsOffSkipped: number }> {
   const { data, error } = await db
     .from(OVERSEAS_TABLE)
-    .select("id, source, country, title, title_ko, doc_type, url, item_nos, matched_terms, first_seen_at")
+    .select("id, source, country, title, title_ko, doc_type, url, item_nos, matched_terms, first_seen_at, effective_on, comment_to, comment_status")
     .eq("is_active", true)
     .gte("first_seen_at", sinceIso)
     .not("matched_terms", "cs", BROAD_TERMS_CS) // 58단계: 화학 전반 줄은 메일에 넣지 않는다
@@ -559,7 +560,12 @@ export async function loadOverseasAlertDocs(
     return nos.length > 0 && nos.every((no) => alertsOff.has(Number(no)));
   };
   const rows = notRef.filter((r) => !offOnly(r));
-  const docs = rows.slice(0, max).map((r) => ({
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const docs = rows.map((r) => ({
+    comment: r.source === DRAFT_SOURCE,
+    due: r.source === DRAFT_SOURCE ? (r.comment_status === "closed" ? null : r.comment_to)
+      : india.mateOf.get(Number(r.id))?.upcoming.effectiveOn ?? r.effective_on,
+    withdrawn: Boolean(india.withdrawnOf.get(Number(r.id)) || india.twinOfDcpc.get(Number(r.id))?.withdrawnOn),
     country: SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.country)),
     items: ((r.item_nos ?? []) as number[]).map(no => {
       const label = name.get(no) ?? `${no}번`;
@@ -579,7 +585,10 @@ export async function loadOverseasAlertDocs(
     id: Number(r.id),
     day: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(String(r.first_seen_at))),
   }));
-  return { docs, total: rows.length, alertsOffSkipped: notRef.length - rows.length };
+  const ordered = docs.map(doc => ({
+    doc, grade: priority({ target: "overseas", due: doc.due, comment: doc.comment, canceled: doc.withdrawn }, today),
+  })).sort((a, b) => comparePriority(a.grade, b.grade));
+  return { docs: ordered.slice(0, max).map(({ doc }) => doc), total: rows.length, alertsOffSkipped: notRef.length - rows.length };
 }
 
 /** 메일에 넣는 새 해외 문서 기간의 최대 길이(54단계) */
