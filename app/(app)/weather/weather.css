@@ -1671,3 +1671,17 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .bd-meta{margin:0;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .wx .bd-meta b{font-size:15px;font-weight:800;color:var(--ink);margin-right:1px}
 .wx .bd-card .bd-foot .bd-go,.wx .bd-foot .bd-go{width:auto;flex:none;height:36px;padding:0 16px;margin:0;border-radius:10px;font-size:13px;gap:6px}
+
+/* 2026-12-12 8차 (색 통일): 확률 숫자는 회색(발송 준비 기준 이상은 검정), 담기 ○ · 숫자 조금 작게,
+   지도 범례는 이어지는 색 띠 하나, 지역 창 값은 모두 검정(경보·주의보 구분은 배지만) */
+.wx .rk-row .rb-p,.wx .rk-row .rb-p.mid{color:#8A97A8;font-size:13px}
+.wx .rk-row .rb-p.hi{color:var(--ink)}
+.wx .rk-row .rb-w{font-size:13px}
+.wx .rb-pk{width:17px;height:17px;border-width:1.8px}
+.wx .rb-pk::after,.wx .rb-pk.on::after{width:7px;height:4px;border-width:2px}
+.wx .rb-pk:not(.on):not(.off){border-color:#9AA8BA}
+.wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:16px 52px minmax(0,1fr) 44px 18px}
+.wx #wx-map .km-map .detail.km-ov[data-w] .dl dt:nth-last-of-type(2)+dd{color:var(--ink)}
+.wx .km-ramp-w{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+.wx .km-legend-row .km-ramp{position:relative;display:block;width:84px;height:8px;border-radius:4px}
+.wx .km-ramp b{position:absolute;top:-2px;bottom:-2px;width:1.5px;margin-left:-1px;background:var(--ink);border-radius:1px}

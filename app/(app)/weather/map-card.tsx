@@ -18,7 +18,17 @@ const LVC = ["#F3F5F8", "#B9D3F4", "#4A86DC", "#1F2A5C"]; // weather.css의 --lv
  * 지도 색 (팀 기준 2026-12-04): 눈 강수확률 60~69% 옅은 파랑 → 70% 이상 진한 파랑 → 대설 특보 남색. 60% 미만은 색 없음.
  * 단계(0~3)는 알림 설정의 기준(내부 알림 60% · 발송 준비 70%)을 따른다. 지역 타일과 같은 색(LVC)
  */
-const shade = (lv: number) => ({ fill: LVC[lv], dark: lv >= 2 });
+/**
+ * 2026-12-12 담당자 요청 (색 통일): 지도 칸 색을 60~69% / 70% 이상 두 단계 대신 눈 강수확률에 따라 이어지는 색으로.
+ * 0% 옅은 회색 → 100% 파랑 (RAMP). 대설 특보는 지금처럼 남색. 알림 판단(60% 내부 알림 · 70% 발송 준비)은 그대로다
+ */
+const RAMP0 = [241, 244, 248],
+  RAMP1 = [47, 104, 196];
+const rampColor = (p: number) => {
+  const t = Math.pow(Math.max(0, Math.min(100, p)) / 100, 1.2);
+  return `rgb(${RAMP0.map((a, i) => Math.round(a + (RAMP1[i] - a) * t)).join(",")})`;
+};
+const shade = (lv: number, p = 0) => ({ fill: lv === 3 ? LVC[3] : rampColor(p), dark: lv === 3 || p >= 85 });
 /** 지도 좌표(korea-map.ts와 같은 투영). 독도 = 동도·서도 가운데, 울릉도 = 섬 가운데 */
 /**
  * 지도 그림 손질 (그림에서만. 지역 판단·예보·수신처는 그대로, 2026-12-04):
@@ -261,7 +271,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
     return W.cal.days[d > 0 ? d : 0][1];
   };
   // 지도 칸의 값 = W.pNow (지역 창·수신처 보기와 같은 함수). cellNow 는 말풍선의 강수 종류·시점에 쓴다
-  const shadeOf = (k: string) => shade(lvNow(k));
+  const shadeOf = (k: string) => shade(lvNow(k), cellNow(k).p);
 
   // ───── 시·군·구 보기 (2배 이상 확대, 2026-12-09) ─────
   // 시·군·구마다 자기 예보로 칠한다(구가 있는 시는 구마다). 이름표·알림창·말풍선은 시 하나로 묶는다(수원시 = 구 4개)
@@ -425,16 +435,15 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
         {summary}
         {/* 지도 색 설명 (2026-12-09 범례_02안): 116 아래 옅은 선 밑에 한 줄. '눈 강수확률' 묶음 | '특보' 묶음(남색 칸 + 경보·주의보 점). 자세한 뜻은 마우스를 올리면 보인다 */}
         <span className="km-legend km-legend-row">
+          {/* 2026-12-12: 눈 강수확률은 0 → 100% 이어지는 색 띠 하나. 띠 위 눈금 = 발송 준비 기준(기본 70%) */}
           <span className="g">눈 강수확률</span>
-          {[
-            [LVC[1], `${rules.pop1}~${rules.pop2 - 1}%`, `내부 알림: 눈 강수확률 ${rules.pop1}~${rules.pop2 - 1}%`],
-            [LVC[2], `${rules.pop2}% 이상`, `발송 준비: 눈 강수확률 ${rules.pop2}% 이상`],
-          ].map(([bg, label, t]) => (
-            <span key={label} title={t}>
-              <i style={{ background: bg }} />
-              {label}
-            </span>
-          ))}
+          <span className="km-ramp-w" title={`0%(옅은 회색) → 100%(파랑). 눈금 = 발송 준비 ${rules.pop2}% · 내부 알림은 ${rules.pop1}%부터`}>
+            0
+            <i className="km-ramp" style={{ background: `linear-gradient(90deg, ${[0, 25, 50, 75, 100].map((v) => `${rampColor(v)} ${v}%`).join(", ")})` }}>
+              <b style={{ left: `${rules.pop2}%` }} />
+            </i>
+            100%
+          </span>
           <span className="sep" />
           <span className="g">특보</span>
           <span title="대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)">
@@ -583,6 +592,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                       const sig = sigOf(sh.k, sh.n);
                       const gk = GROUP_OF.get(`${sh.k}|${sh.n}`) ?? "";
                       const l = sig ? lvOfCells(sig.cells, sig.warn) : 0;
+                      const sp = sig ? (moved ? sig.cells[slot].p : Math.max(0, ...span.map((i) => sig.cells[i]?.p ?? 0))) : 0;
                       const mv = sh.k === "jeju" ? JEJU_MOVE : sh.n === "울릉군" ? ULL_MOVE : null;
                       return (
                         <path
@@ -590,7 +600,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                           className={`sgg ${l === 3 ? "w" : ""}`}
                           d={sh.d}
                           transform={mv ? `translate(${mv.dx} ${mv.dy})` : undefined}
-                          fill={shade(l).fill}
+                          fill={shade(l, sp).fill}
                           onClick={() => openSig(sh.k, gk)}
                         />
                       );
@@ -838,7 +848,7 @@ function RegionDetail({ onClose, p, when, sig = null, onBack }: { onClose: () =>
           <dd>{ev ? `${W.cal.halfShort(ev.start)} → ${W.cal.halfShort(ev.end)}` : "—"}</dd>
           <dt>눈 강수확률</dt>
           {/* 지도에 적힌 값과 같다. 60% 이상이면 '알림 대상'과 같은 파란색. 앞의 작은 글자 = 보는 시점 */}
-          <dd style={p >= W.rules.pop1 ? { color: "var(--blue)" } : undefined}>
+          <dd>
             <small>{when}</small>
             {p ? `${p}%` : "—"}
           </dd>
@@ -871,7 +881,6 @@ function RegionDetail({ onClose, p, when, sig = null, onBack }: { onClose: () =>
             <dd>—</dd>
           ) : (
             <dd
-              style={{ color: "var(--blue)" }}
               title={`아직 승인 안 한 보낼 곳 · 아파트 ${fmt(ra)} · 관공서 ${fmt(rg)} · 기타 ${fmt(re)}${dn ? ` · 승인 완료 ${fmt(dn)}곳` : ""}`}
             >
               {fmt(ra + rg + re)}곳
