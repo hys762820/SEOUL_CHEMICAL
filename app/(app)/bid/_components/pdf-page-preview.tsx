@@ -107,6 +107,16 @@ export function PdfPagePreview({
     }
   }, [loadDoc]);
 
+  // 다른 공고로 넘어가거나 화면을 닫으면 읽어 둔 PDF를 풀어 메모리를 돌려준다.
+  useEffect(
+    () => () => {
+      const loaded = doc.current;
+      doc.current = null;
+      void loaded?.then((pdf) => pdf.loadingTask.destroy()).catch(() => {});
+    },
+    [loadDoc],
+  );
+
   const pageKey = pages.join(",");
   useEffect(() => {
     alive.current = true;

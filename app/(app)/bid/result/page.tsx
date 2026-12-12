@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
@@ -105,6 +106,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     const text = next.toString();
     return text ? `/bid/result?${text}` : "/bid/result";
   };
+  // 주소에 마지막 쪽보다 큰 번호를 적어 빈 쪽이 나오면 마지막 쪽(모르면 첫 쪽)으로 보낸다. 앞 쪽으로만 보내 되돌아오지 않는다.
+  if (page > 1 && rows.length === 0) {
+    const lastPage = knownTotal === null ? 1 : Math.max(1, Math.ceil(knownTotal / RESULT_LIST_LIMIT));
+    redirect(query(mineOnly, awardedOnly, Math.min(lastPage, page - 1)));
+  }
 
   return (
     <>
@@ -253,7 +259,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           cap={more && page >= maxPage ? "더 예전 것은 품목을 하나만 고르거나 공고명·수요기관으로 찾아 주세요." : undefined}
         />
         {keywordCut && <p className="mt-2 text-sub text-faint">찾는 말에 맞는 공고가 많아 최근 공고부터 일부만 봤습니다. 더 구체적으로 적어 주세요.</p>}
-        {itemIds.length > 0 && <p className="mt-2 text-sub text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰이 안 보이면 업체 분석 화면에서 &lsquo;지금 집계&rsquo;를 눌러 주세요.</p>}
+        {itemIds.length > 0 && <p className="mt-2 text-sub text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰이 안 보이면 업체 분석 화면 아래 &lsquo;전체 다시 집계&rsquo;를 눌러 주세요.</p>}
       </Panel>
     </>
   );
