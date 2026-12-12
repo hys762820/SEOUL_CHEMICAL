@@ -103,7 +103,7 @@ export async function planAgencyNotices(
     if (postedSince && n.postedOn && n.postedOn < postedSince && (!old || old.title === n.title) && (!n.endsOn || n.endsOn < postedSince)) continue;
     const status = trackedStatus(n.title, "", old?.status);
     const changed = old && (old.title !== n.title || old.ends_on !== n.endsOn || old.noticed_on !== n.postedOn || old.department !== n.department || old.status !== status);
-    const correction = old ? noticeCorrection(old, { title: n.title, ends_on: n.endsOn, status }) : undefined;
+    const correction = old ? noticeCorrection(old, { title: n.title, ends_on: n.endsOn, status }) : status === "취소" ? "취소됨" : undefined;
     lines.push({ ...h, status, correction, action: !old ? "새로" : changed ? "고침" : "그대로", id: old ? Number(old.id) : null });
   }
   return { lines, errors };

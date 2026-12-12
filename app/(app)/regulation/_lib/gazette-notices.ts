@@ -26,7 +26,7 @@ export type GazetteNoticeTitle = { kind: "입법" | "행정"; ministry: string; 
 /** 관보 제목 → 예고(입법·행정)·부처·공고번호·괄호 안 예고명. 예고가 아니면 null */
 export function parseGazetteNotice(g: Pick<GazetteItem, "title" | "isCorrection">): GazetteNoticeTitle | null {
   const title = fixBrackets(g.title);
-  const kind = /입법예고/.test(title) ? "입법" : /행정예고/.test(title) ? "행정" : null;
+  const kind = /입법\s*(?:재\s*)?예고/.test(title) ? "입법" : /행정\s*(?:재\s*)?예고/.test(title) ? "행정" : null;
   if (!kind) return null;
   const m = title.match(/^(.+?)(?:공고|고시)\s*제?\s*(\d{4}-\d+)\s*호\s*[(（](.*)[)）]\s*$/);
   const ministry = m?.[1].trim() ?? "";
@@ -83,7 +83,7 @@ export async function planGazetteNotices(db: SupabaseClient, items: readonly Gaz
   const seqs = new Set(all.map((r) => r.notice_seq));
 
   const findByNo = (ministry: string, no: string, kind: string, lawName: string) =>
-    all.find((r) => noNorm(r.notice_no) === no && (sameMinistry(r.ministry, ministry) || r.law_name === lawName) && (r.kind === kind || r.kind === "기관"));
+    all.find((r) => noNorm(r.notice_no) === no && r.law_name === lawName && (!ministry || !r.ministry || sameMinistry(r.ministry, ministry)) && (r.kind === kind || r.kind === "기관"));
   // 이번 실행에서 먼저 고른 예고(정정이 같은 날 원래 예고와 함께 올 때)
   const fresh: { ministry: string; no: string; law: string; on: string; label: string }[] = [];
 

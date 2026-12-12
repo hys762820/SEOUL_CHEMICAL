@@ -10,7 +10,7 @@
 //     (「관세법 제71조에 따른 할당관세의 적용에 관한 규정」이 "관세법"으로 걸리지 않게).
 //   행정예고: 예고명 안에 감시 고시 이름(또는 검색어)이 있으면 건다.
 //   둘 다 「」·따옴표·띄어쓰기·가운뎃점을 지우고 비교한다. 품목 이름만 들어 있는 예고는 넣지 않는다(2026-12-04 결정). 예외: 덤핑방지관세 예고는 품목 이름으로 맞춘다(28단계, planNotices extra).
-// 상태: 사이트 status "수정"이면 같은 줄(kind + notice_seq)의 값을 고친다. "취소"면 줄을 남기고 status = '취소'(화면 "예고 취소", 알림 없음).
+// 상태: 사이트 status "수정"이면 같은 줄(kind + notice_seq)의 값을 고친다. "취소"면 줄을 남기고 status = '취소'(화면 "예고 취소", 기존 예고의 취소를 알림).
 // 처음 본 날(first_seen_at) = 공고일 09:00(서울). 올해 이력을 넣어도 카드·최근 7일에 몰리지 않게.
 // 우리가 요약하지 않는다: 예고명·기간·원문 링크, 예고 내용은 원문 글자 그대로(content_text).
 
@@ -148,7 +148,7 @@ export type NoticePlan = {
   lines: NoticePlanLine[]; // 우리 법령에 걸린 것
 };
 
-/** 같은 예고가 진행·종료 목록에 다 오면 진행 쪽을 쓴다. */
+/** 같은 예고가 진행·종료 목록에 다 오면 취소와 최신 수정을 우선한다. */
 function dedupe(notices: LawNotice[]): LawNotice[] {
   const m = new Map<string, LawNotice>();
   for (const n of notices) {
@@ -194,7 +194,7 @@ export async function planNotices(
       for (const r of (data ?? []) as unknown as Existing[]) existing.set(`${r.kind}:${r.notice_seq}`, r);
     }
   }
-  // 83단계: 관보로 먼저 받은 같은 예고(부처 + 공고번호, 부처 이름이 다르면 같은 법령)
+  // 83단계: 관보로 먼저 받은 같은 예고(부처 + 공고번호, 같은 법령, 부처 충돌 제외)
   const gz = new Map<string, Existing & { ministry: string }>();
   const newNos = [...new Set(hits.filter((h) => !existing.has(`${h.notice.kind}:${h.notice.seq}`) && h.notice.noticeNo).map((h) => h.notice.noticeNo))];
   for (let i = 0; i < newNos.length; i += 200) {
@@ -207,7 +207,7 @@ export async function planNotices(
     for (const r of (data ?? []) as unknown as (Existing & { ministry: string })[]) gz.set(`${r.kind}:${r.notice_no}:${r.ministry.replace(/\s+/g, "")}:${r.law_name}`, r);
   }
   const gazetteRow = (n: LawNotice, law: LawWatch) =>
-    [...gz.values()].find((r) => r.kind === n.kind && r.notice_no === n.noticeNo && (r.ministry.replace(/\s+/g, "") === n.ministry.replace(/\s+/g, "") || r.law_name === law.name)) ?? null;
+    [...gz.values()].find((r) => r.kind === n.kind && r.notice_no === n.noticeNo && (r.law_name === law.name && (!r.ministry || !n.ministry || r.ministry.replace(/\s+/g, "") === n.ministry.replace(/\s+/g, "")))) ?? null;
 
   const lines = hits.map(({ notice: raw, law }): NoticePlanLine => {
     const notice = { ...raw };
@@ -222,7 +222,7 @@ export async function planNotices(
     if (!had) {
       const g = prior;
       if (g) return { notice, law, action: "고침", changed: ["관보로 받은 예고에 마감일·상태 채움"], needDetail: true, id: g.id, fillGazette: true, correction: noticeCorrection(g, listValues(notice, law)) ?? (notice.endsOn && notice.status !== "취소" ? "마감일 확인(" + notice.endsOn + ")" : undefined) };
-      return { notice, law, action: "새로", changed: [], needDetail: true, id: null };
+      return { notice, law, action: "새로", changed: [], needDetail: true, id: null, correction: noticeEvent(notice.title) === "취소" ? "취소됨" : undefined };
     }
     const now = listValues(notice, law);
     const changed = LIST_FIELDS.filter((f) => (had[f] ?? null) !== (now[f] ?? null)).map((f) => FIELD_WORDS[f]);
