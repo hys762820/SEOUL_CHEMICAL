@@ -18,7 +18,7 @@
 
 import { pressText } from "../_lib/paywall";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useMemo, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { BRIEF_DAYS, isRelated } from "../_lib/briefing";
 import { BreakingBadge, isBreaking } from "./breaking-badge";
 import { NewsChat } from "./news-chat";
@@ -87,6 +87,7 @@ import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
 import { HeadMenu, type HeadOption } from "./head-menu";
 import { PeriodPicker } from "./period-picker";
+import { CollectDialog, CollectToast } from "./collect-dialog";
 import { pageItems, PAGER_BOX, PAGER_CURRENT, PAGER_DISABLED, PAGER_IDLE, PAGER_ROW } from "@/lib/shared/pager";
 
 type Props = {
@@ -463,64 +464,102 @@ function nextNewsDataAt(status: CollectionStatus[], now: number): number | null 
   return next > now ? next : null;
 }
 
+/** 수집 버튼이 띄우는 팝업: 6시간 제한이라 먼저 묻기(ask) 또는 결과 안내(notice) */
+type CollectPopup = { kind: "ask"; nextAt: number } | { kind: "notice"; result: CollectNowResult };
+
 function CollectButton({ status }: { status: CollectionStatus[] }) {
-  const now = useContext(NowContext);
-  // 2026-12-03 팀 의견: 지금 수집으로 무엇을 받을 수 있는지 보이게. NewsData(국내·해외·중국 기사)는 6시간마다만 받는다
-  const nextAt = nextNewsDataAt(status, now);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [result, setResult] = useState<CollectNowResult | null>(null);
+  const [popup, setPopup] = useState<CollectPopup | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // 팝업을 닫으면 수집 버튼으로 포커스를 돌려준다. 수집 중에는 버튼이 잠겨 있어, 풀린 뒤에 돌려준다
+  // (그 사이 다른 곳을 눌렀으면 옮기지 않는다)
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (!returnFocus.current || pending || popup) return;
+    returnFocus.current = false;
+    if (document.activeElement === document.body) button.current?.focus({ preventScroll: true });
+  }, [pending, popup]);
 
+  // 2026-12-12 뉴스 7: 버튼 옆 글씨·결과 띠 대신 팝업. NewsData(국내·해외·중국 기사)를 아직 못 받는 때면 누르기 전에 묻는다.
+  // 화면을 오래 열어 둬도 맞게, 화면을 만든 시각이 아니라 누른 시각으로 본다
   function onClick() {
-    setResult(null);
+    setToast(null);
+    const nextAt = nextNewsDataAt(status, Date.now());
+    if (nextAt) setPopup({ kind: "ask", nextAt });
+    else collect();
+  }
+
+  function collect() {
+    returnFocus.current = true;
+    setPopup(null);
     startTransition(async () => {
       try {
         const r = await collectNewsNow();
-        setResult(r);
-        router.refresh();
+        if (r.kind === "done") setToast(r.message);
+        else setPopup({ kind: "notice", result: r });
       } catch {
         // 인터넷이 끊기거나 서버가 다시 시작되면 결과만 못 받고, 수집은 서버에서 끝났을 수 있다.
         // 그래서 "다시 누르라"(10분 안에는 막힘) 대신 새 화면과 수집 상태를 확인하게 안내하고, 화면을 한 번 새로 읽는다.
-        setResult({
-          ok: false,
-          message:
-            "수집 결과를 받지 못했습니다(인터넷 연결이 끊겼거나 서버가 응답하지 않음). 수집은 서버에서 끝났을 수 있으니, 1~2분 뒤 화면을 새로고침해 \"수집 상태\"를 확인해 주세요.",
+        setPopup({
+          kind: "notice",
+          result: {
+            ok: false,
+            kind: "failed",
+            message:
+              "수집 결과를 받지 못했습니다(인터넷 연결이 끊겼거나 서버가 응답하지 않음). 수집은 서버에서 끝났을 수 있으니, 1~2분 뒤 화면을 새로고침해 \"수집 상태\"를 확인해 주세요.",
+          },
         });
-        router.refresh();
       }
+      router.refresh();
     });
+  }
+
+  function closePopup() {
+    returnFocus.current = true;
+    setPopup(null);
   }
 
   return (
     <>
       <button
+        ref={button}
         type="button"
         onClick={onClick}
         disabled={pending}
         // 2026-12-11 UI 세부(뉴스 1): 작게(높이 28px) · 글자 "수집", 돌아가는 화살표는 그대로. 뉴스 2: 남색 → 짙은 회색(마우스 올리면 옅은 회색 바탕)
-        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-[#4b5263] bg-white px-2.5 text-sub font-semibold text-[#4b5263] hover:bg-[#f1f3f7] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white"
+        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-[#4b5263] bg-white px-2.5 text-sub font-semibold text-[#4b5263] hover:bg-[#f1f3f7] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white"
       >
         <RefreshIcon spinning={pending} />
         {pending ? "수집 중… (1~2분)" : "수집"}
       </button>
-      {nextAt && !pending && (
-        <span
-          className="text-sub whitespace-nowrap text-muted"
-          title="NewsData(국내·해외·중국 기사)는 무료 사용량 때문에 6시간마다 받습니다. 그 전에 누르면 정부 보도자료·KOTRA·경제지만 받습니다."
-        >
-          {formatSeoulDateTime(new Date(nextAt).toISOString()).slice(11)}부터 전체 기사 다시 받기 가능
-        </span>
+      {popup?.kind === "ask" && (
+        <CollectDialog
+          key="ask"
+          title="다시 받기"
+          body="사용량 제한으로 NewsData는 불러오지 못합니다. 그래도 다시 받기 하시겠습니까?"
+          small={[
+            `국내·해외·중국 기사(NewsData)는 ${formatSeoulDateTime(new Date(popup.nextAt).toISOString()).slice(11)} 이후에 받을 수 있습니다.`,
+            "정부 보도자료·KOTRA·경제지는 지금 받습니다.",
+          ]}
+          cancel="아니오"
+          confirm="예"
+          onConfirm={collect}
+          onClose={closePopup}
+        />
       )}
-      {result && (
-        <p
-          role="status"
-          className={`w-full rounded-md px-3 py-2 text-body ${
-            result.ok ? "bg-[#eaf5ee] text-[#1f7a43]" : "bg-[#fff7e0] text-[#7a5200]"
-          }`}
-        >
-          {result.message}
-        </p>
+      {popup?.kind === "notice" && (
+        <CollectDialog
+          key="notice"
+          title={popup.result.kind === "cooldown" ? "다시 받기" : "수집 결과"}
+          body={popup.result.message}
+          small={popup.result.kind === "cooldown" ? ["지금 보이는 기사는 마지막으로 수집한 것입니다."] : []}
+          confirm="확인"
+          onClose={closePopup}
+        />
       )}
+      {toast && <CollectToast key={toast} message={toast} onClose={() => setToast(null)} />}
     </>
   );
 }
