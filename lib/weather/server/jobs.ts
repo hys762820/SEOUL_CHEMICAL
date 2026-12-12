@@ -275,6 +275,70 @@ export async function dispatchDue(): Promise<number> {
   return data?.length ?? 0;
 }
 
+/* ───────── 채널 '안 보냄' (2026-12-12) ───────── */
+export type SkipInput = { regionKey: string; kind: RecipientKind; stage: StageId; issuedAt: string; sigungu: string[]; excludedIds: string[]; channel: Channel; isSample: boolean };
+
+/**
+ * 승인 창 '이 채널은 안 보냄': 이 묶음·단계에서 그 채널은 보내지 않기로 기록한다(status 'skipped', 실제로 보내지 않음).
+ * 보낼 곳이 있는 채널이 모두 '보냄' 또는 '안 보냄'이 되면 화면이 그 묶음을 '승인 완료'로 본다. 발송 이력에서 취소하면 되돌아간다.
+ * 이미 그 채널로 보낸 시·군·구와 겹치면 막는다(같은 고유 인덱스 · 겹침 검사).
+ */
+export async function skipJob(input: SkipInput, user: string): Promise<Result> {
+  if (!input.sigungu.length) return { ok: false, msg: "포함한 시·군·구가 없습니다" };
+  // 승인과 같게: 대상 조정에서 뺀 곳(excludedIds)·수신거부는 세지 않는다
+  const ex = new Set(input.excludedIds);
+  const recs = (await bundleRecipients(input.regionKey, input.kind, input.sigungu, input.isSample)).filter((r) => !r.optout && !ex.has(r.id) && r[CONTACT[input.channel]]);
+  const { data: dup } = await db()
+    .from("weather_send_jobs")
+    .select("approved_by, status")
+    .eq("kind", input.kind)
+    .eq("region_key", input.regionKey)
+    .eq("stage", input.stage)
+    .eq("issued_at", input.issuedAt)
+    .eq("is_sample", input.isSample)
+    .neq("status", "canceled")
+    .is("retry_of", null)
+    .eq("channels", `{${input.channel}}`)
+    .overlaps("sigungu", input.sigungu)
+    .limit(1)
+    .maybeSingle();
+  if (dup) return { ok: false, msg: `이미 ${dup.approved_by ?? "다른 직원"}님이 ${dup.status === "skipped" ? "'안 보냄'으로 정한" : "보낸"} 시·군·구가 들어 있습니다` };
+  const { data, error } = await db()
+    .from("weather_send_jobs")
+    .insert({
+      region_key: input.regionKey,
+      kind: input.kind,
+      stage: input.stage,
+      issued_at: input.issuedAt,
+      sigungu: input.sigungu,
+      excluded_ids: input.excludedIds,
+      channels: [input.channel],
+      target_count: recs.length,
+      optout_count: 0,
+      status: "skipped",
+      approved_by: user,
+      is_sample: input.isSample,
+    })
+    .select("id")
+    .single();
+  if (error) return { ok: false, msg: error.code === "23505" ? "이미 처리된 채널입니다" : error.message };
+  await audit("skip", user, { id: Number(data.id), ...input });
+  return { ok: true, id: Number(data.id), msg: "안 보냄으로 기록했습니다" };
+}
+
+/** 발송 이력의 '안 보냄' 취소: 그 채널이 다시 '다음 차례'가 되고 묶음이 묶음 발송에 돌아온다 */
+export async function undoSkip(ids: number[], user: string): Promise<Result> {
+  const { data, error } = await db()
+    .from("weather_send_jobs")
+    .update({ status: "canceled", canceled_by: user, canceled_at: new Date().toISOString() })
+    .in("id", ids)
+    .eq("status", "skipped")
+    .select("id");
+  if (error) return { ok: false, msg: error.message };
+  await audit("skip-undo", user, { ids });
+  return { ok: true, msg: `'안 보냄' ${data.length}건을 취소했습니다 — 다시 보낼 수 있습니다` };
+}
+
 /* ───────── 예약 관리 ───────── */
 export async function cancelJobs(ids: number[], user: string): Promise<Result> {
   const { data, error } = await db()

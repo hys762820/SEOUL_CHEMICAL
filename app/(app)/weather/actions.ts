@@ -15,8 +15,11 @@ import {
   saveFilterRow,
   saveSettingsRow,
   setOptout,
+  skipJob,
+  undoSkip,
   type ApproveInput,
   type Result,
+  type SkipInput,
 } from "@/lib/weather/server/jobs";
 import { addRecipient, deleteRecipient, updateRecipient, type NewRecipient, type RecipientPatch } from "@/lib/weather/server/recipients";
 import { mailEnv, sendMails } from "@/lib/adapters/sender/mail";
@@ -41,6 +44,14 @@ async function run(fn: (user: string) => Promise<Result>): Promise<Result> {
 
 export async function approveAction(input: ApproveInput) {
   return run((u) => approveJob(input, u));
+}
+/** 승인 창 '이 채널은 안 보냄' (2026-12-12) */
+export async function skipAction(input: SkipInput) {
+  return run((u) => skipJob(input, u));
+}
+/** 발송 이력 '안 보냄' 취소 */
+export async function undoSkipAction(ids: number[]) {
+  return run((u) => undoSkip(ids, u));
 }
 export async function cancelAction(ids: number[]) {
   return run((u) => cancelJobs(ids, u));

@@ -250,12 +250,13 @@ export type RegionInfo = { max: Level; maxP: number; ev: SnowEvent | null };
  * - 첫 '발송 준비(2)' 구간을 강설 구간(ev)으로 잡는다.
  * - 대설 특보(발령 중)가 있으면 단계 3이고, 확률과 관계없이 구간을 만든다(임시 결정 Q5).
  */
-export function regionInfo(cells: Cell[], win: number, rules: Rules, warn: SnowWarn | null = null): RegionInfo {
+/** from: 판단을 시작하는 칸 (2026-12-12 A안: 지금 시간대부터, 지난 칸은 빼고 끝(win)은 그대로). 기본 0 */
+export function regionInfo(cells: Cell[], win: number, rules: Rules, warn: SnowWarn | null = null, from = 0): RegionInfo {
   const on = warn && warn.status === "on" ? warn : null;
   let max: Level = 0,
     maxP = 0,
     start = -1;
-  for (let i = 0; i < Math.min(win, cells.length); i++) {
+  for (let i = from; i < Math.min(win, cells.length); i++) {
     const l = cellLevel(cells[i], rules);
     if (l > max) max = l;
     if (cells[i].p > maxP) maxP = cells[i].p;
@@ -263,8 +264,8 @@ export function regionInfo(cells: Cell[], win: number, rules: Rules, warn: SnowW
   }
   if (on) max = 3;
   if (start < 0 && on) {
-    start = 0;
-    for (let i = 0; i < Math.min(win, cells.length); i++)
+    start = from;
+    for (let i = from; i < Math.min(win, cells.length); i++)
       if (cells[i].p > 0) {
         start = i;
         break;

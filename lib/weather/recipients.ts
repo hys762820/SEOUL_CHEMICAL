@@ -18,8 +18,8 @@ export const splitBundle = (b: BundleKey) => {
  * 발송할 수 있는 시·군·구: 눈 강수확률 70% 이상(발송 준비) 또는 대설 특보인 곳만.
  * 60~69%는 내부 알림만이라 넣지 않는다. 해당하는 곳이 없으면 빈 목록(예전에는 '모두'였는데 45% 구까지 켜져 바로잡음, 2026-12-04)
  */
-export function defaultSigOn(region: RegionAgg, rules: Rules, win: number): Set<string> {
-  return new Set(region.sigs.filter((s) => regionInfo(s.cells, win, rules, s.warn).ev).map((s) => s.name));
+export function defaultSigOn(region: RegionAgg, rules: Rules, win: number, from = 0): Set<string> {
+  return new Set(region.sigs.filter((s) => regionInfo(s.cells, win, rules, s.warn, from).ev).map((s) => s.name));
 }
 
 /**
@@ -37,9 +37,9 @@ export const cityOfSig = (regionKey: string, name: string) => (CITY_GROUP_REGION
  * - 경기·충북은 구를 시 한 줄로 묶는다 · 시 단위로만 정한 수신처는 묶는 시·도면 그 시 줄, 아니면 '○○시 (구 미정)' 줄
  * - 순서: 대설 특보 → 기간 중 눈 강수확률 높은 순(같으면 원래 순서), '(구 미정)' 줄은 뒤
  */
-export function includedRowNames(region: RegionAgg, list: Pick<Recipient, "sigungu">[], rules: Rules, win: number): string[] {
+export function includedRowNames(region: RegionAgg, list: Pick<Recipient, "sigungu">[], rules: Rules, win: number, from = 0): string[] {
   const k = region.key;
-  const rankOf = (s: RegionAgg["sigs"][number]) => (s.warn?.status === "on" ? 1000 : 0) + regionInfo(s.cells, win, rules, s.warn).maxP;
+  const rankOf = (s: RegionAgg["sigs"][number]) => (s.warn?.status === "on" ? 1000 : 0) + regionInfo(s.cells, win, rules, s.warn, from).maxP;
   const rowKey = new Map<string, { v: number; i: number }>();
   region.sigs.forEach((s, i) => {
     const name = cityOfSig(k, s.name) ?? s.name;
@@ -79,8 +79,8 @@ export function sigUnits(region: RegionAgg, on: Set<string>): Map<string, SigUni
 export const unitNameOf = (regionKey: string, sigungu: string | null | undefined) => (sigungu ? (cityOfSig(regionKey, sigungu) ?? sigungu) : null);
 
 /** 직원이 끈 것을 뺀 포함 시·군·구. 켜기는 발송할 수 있는 시·군·구 안에서만(60~69%·그 아래는 켤 수 없음) */
-export function sigOn(region: RegionAgg, filter: FilterRow | undefined, rules: Rules, win: number): Set<string> {
-  const ok = defaultSigOn(region, rules, win);
+export function sigOn(region: RegionAgg, filter: FilterRow | undefined, rules: Rules, win: number, from = 0): Set<string> {
+  const ok = defaultSigOn(region, rules, win, from);
   const on = new Set(ok);
   filter?.sigunguOff.forEach((n) => on.delete(n));
   filter?.sigunguOn.forEach((n) => ok.has(n) && on.add(n));
