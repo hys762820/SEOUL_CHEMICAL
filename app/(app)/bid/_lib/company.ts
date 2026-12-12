@@ -11,7 +11,7 @@ import { fetchAll } from "./trend";
  * - 업체별 횟수(bid_company_stats)와 개찰별 1순위·낙찰자(bid_result_gaps)는 DB 함수가 미리 모아 둔다.
  *   개찰 순위표가 100만 줄이 넘어 화면에서 바로 셀 수 없다.
  * - 집계는 바뀐 개찰만 다시 센다(bid_analysis_refresh). 순위를 다시 받았거나 낙찰자가 바뀐 개찰이 대상이다.
- * - 톤당 단가는 모아 두지 않고 화면을 열 때 계산한다(단가 추세와 같은 계산).
+ * - 톤당 단가는 모아 두지 않고 화면을 열 때 계산한다(낙찰 단가 화면와 같은 계산).
  */
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;

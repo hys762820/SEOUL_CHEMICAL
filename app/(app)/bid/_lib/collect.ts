@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createCollectDb } from "./collect-db";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { getG2bClient, type G2bClient, type G2bNotice, type G2bOpening } from "../_adapters/g2b";
 import { assertG2bRoom, recordUsage } from "./usage";
@@ -7,8 +8,9 @@ import { assertSampleCollectAllowed } from "./sample-guard";
 import { autoSummarize } from "./auto-summary";
 import { refreshAnalysis } from "./analysis";
 
-/** collection_runs 표에 남기는 출처 이름 */
-export const BID_SOURCE = "g2b-bids";
+import { BID_SOURCE } from "./source";
+
+export { BID_SOURCE };
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -462,7 +464,7 @@ export async function collectBids(options: { from?: Date; /** 예약 실행이�
   const source = client.mode === "real" ? "g2b" : "sample";
 
   try {
-    const db = createSupabaseAdminClient();
+    const db = createCollectDb();
     const now = new Date();
     const { from, to } = getWindow(now, options.from);
     if (from.getTime() >= to.getTime()) throw new Error("수집 시작일이 오늘보다 뒤입니다.");

@@ -8,7 +8,7 @@ import { recordUsage, usedToday } from "./usage";
 
 /*
  * 예약 실행(Vercel Schedules, 1시간마다)이 부르는 함수. 권한 확인(CRON_SECRET)은 예약 실행 경로가 먼저 한다.
- * - runScheduledCollect: '지금 수집'과 같은 일(공고, 개찰, 낙찰자, 품목 수량, 참가 제한, 기초금액, AI 요약, 업체 분석)
+ * - runScheduledCollect: 매시 정각 자동 수집(공고, 개찰, 낙찰자, 품목 수량, 참가 제한, 기초금액, AI 요약, 업체 분석)
  * - runScheduledBackfill: 과거 자료 받기 한 번 분량과, 최근 계약의 업체 이름 채우기
  * 둘 다 실행마다 collection_runs 에 한 줄을 남긴다(실패해도 남긴다).
  */

@@ -17,7 +17,7 @@ const HTABS = [
   ["canceled", "취소·실패"],
 ] as const;
 type Tab = (typeof HTABS)[number][0];
-const ST_NAME: Record<JobRow["status"], string> = { scheduled: "예약", sent: "발송 완료", canceled: "취소", failed: "실패" };
+const ST_NAME: Record<JobRow["status"], string> = { scheduled: "예약", sent: "발송 완료", canceled: "취소", failed: "실패", skipped: "안 보냄" };
 
 /** '예보 확인 → 발송 준비 완료' 걸린 분 (알림이 처음 뜬 시각 → 승인 시각). 측정용 */
 const leadMin = (j: JobRow) => (j.alertFirstSeenAt ? Math.max(0, Math.round((new Date(j.approvedAt).getTime() - new Date(j.alertFirstSeenAt).getTime()) / 60e3)) : null);
@@ -54,6 +54,8 @@ export function HistoryView() {
     const edited = "editedAt" in x && x.editedAt;
     if (st === "scheduled") return <span className="badge st-next">예약됨{edited ? " · 수정됨" : ""}</span>;
     if (st === "canceled") return <span className="badge st-sched">취소됨</span>;
+    // 승인 창 '이 채널은 안 보냄' (2026-12-12): 보낸 것으로 세지 않는다
+    if (st === "skipped") return <span className="badge st-skip">안 보냄</span>;
     const n = x.ok + x.fail,
       r = n ? (x.ok / n) * 100 : 0;
     return (
@@ -80,6 +82,13 @@ export function HistoryView() {
           </button>
         </>
       );
+    // '안 보냄' 취소: 그 채널이 다시 '다음 차례'가 되고 묶음이 묶음 발송에 돌아온다
+    if (x.status === "skipped")
+      return (
+        <button className="mini danger" onClick={() => W.undoSkips([x.id])}>
+          취소
+        </button>
+      );
     if ((x.status === "sent" || x.status === "failed") && x.fail && !retried.has(x.id))
       return (
         <button className="mini" onClick={() => W.resendJobs([x.id])}>
@@ -95,6 +104,12 @@ export function HistoryView() {
       return (
         <button className="mini danger" onClick={() => W.cancelJobs(b.items.map((x) => x.id))}>
           회차 전체 취소
+        </button>
+      );
+    if (b.st === "skipped")
+      return (
+        <button className="mini danger" onClick={() => W.undoSkips(b.items.map((x) => x.id))}>
+          안 보냄 전체 취소
         </button>
       );
     if (b.toResend.length)

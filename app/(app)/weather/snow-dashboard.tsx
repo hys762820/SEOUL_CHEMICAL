@@ -31,7 +31,6 @@ export function SnowDashboard() {
   const bundles = regions.flatMap((r) => KINDS.filter((kd) => W.sendable(r.k, kd)).map((kd) => ({ r, kd, t: W.target(r.k, kd) })));
   const sum = (kd: RecipientKind) => regions.reduce((a, r) => a + W.remainOf(r.k, kd), 0);
   const optout = bundles.reduce((a, b) => a + b.t.optout, 0);
-  const w72 = W.win === 6;
 
   // 지역별 강설 예보 제목 줄의 'N일 내 눈 예보'·'대설 특보' 칩은 사용자 요청으로 뺐다 (2026-12-09)
   const summary = (
@@ -40,7 +39,7 @@ export function SnowDashboard() {
       <div className="km-kpi" title={optout ? `수신거부 제외 ${fmt(optout)}` : undefined}>
         <b className="n">{fmt(sum("apt") + sum("gov") + sum("etc"))}</b>
         <div className="t">
-          <b>곳에 오늘 알림을 보내야 해요</b>
+          <b>곳에 알림을 보내야 해요</b>
           <span>
             아파트 {fmt(sum("apt"))} · 관공서 {fmt(sum("gov"))} · 기타 {fmt(sum("etc"))}
           </span>
@@ -66,14 +65,7 @@ export function SnowDashboard() {
         {/* ‹ 보는 시간 ›이 들어갈 자리 (지도 카드가 그림, 2026-12-09) */}
         <div className="ph-time" ref={setTimeSlot} />
         <div className="head-actions">
-          <div className="seg" id="winSeg">
-            <button className={w72 ? "on" : ""} onClick={() => W.setWin(6)}>
-              3일
-            </button>
-            <button className={!w72 ? "on" : ""} onClick={() => W.setWin(14)}>
-              7일
-            </button>
-          </div>
+          {/* 3일·7일 버튼은 없앴다 (2026-12-12): 판단 기간은 3일로 고정, 날짜·시간대는 ‹ ›와 지도 '7일 보기'로 옮긴다 */}
           {/* 예전에는 제목 위 따로 한 줄에 있던 버튼. 한 화면에 들어오게 제목 줄로 옮김 */}
           {W.data.kmaConfigured && (
             <button className="btn btn-ghost sm" disabled={W.busy} onClick={() => W.setSampleMode(!W.sample)} title="시연용: 눈 예보·대설 특보가 들어 있는 샘플 예보로 바꿔 봅니다">

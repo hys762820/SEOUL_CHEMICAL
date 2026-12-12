@@ -3,7 +3,10 @@
 // 환경설정 팝업의 서버 액션. 모두 로그인과 허용 목록을 먼저 확인한다.
 // 규제 주제는 2026-12-11(규제 110단계, minji 허락)부터 규제 public.ts 함수로 규제 표에 바로 쓴다(settings_toggles 에 쓰지 않음):
 //   품목 켜기 = setRegulationItemAlerts(알림 받기), 품목 추가 = previewRegulationItem → addRegulationItem, 품목 빼기 = removeRegulationItem.
-//   규제 HS코드는 보기 전용. 저장한 뒤 refresh() 로 지금 화면(규제 탭 등)을 새로 그린다. 뉴스·입찰은 그대로(settings_toggles).
+//   규제 HS코드는 보기 전용. 저장한 뒤 refresh() 로 지금 화면(규제 탭 등)을 새로 그린다. 뉴스는 그대로(settings_toggles).
+// 입찰 주제는 2026-12-12(sanghyeop, 병합 담당 승인)부터 입찰 public.ts 함수로 bid_items 에 바로 쓴다(settings_toggles 에 쓰지 않음):
+//   품목 켜기 = setBidItemActive(수집), 품목 추가 = addBidItem(조달청 목록에서 번호 확인), 찾기 = searchBidItemsInNotices·searchBidCatalog, 번호 확인 = checkBidItemNo.
+//   입찰 품목은 지우지 않고 끄기만 한다. 키는 세부품명번호.
 
 import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
@@ -27,8 +30,9 @@ import {
   type RegulationHsInfo,
   type RegulationNewItemInput,
 } from "../../regulation/_lib/public";
+import { addBidItem, checkBidItemNo, searchBidCatalog, setBidItemActive } from "../../bid/_lib/public";
 import { deleteAdded, loadSettings, loadTopicItems, saveAdded, saveToggle, searchBidCandidates } from "./settings-db";
-import { EN_TERMS_MAX, TOPIC_KINDS, isKind, isTopic, type BidCandidate, type NewItem, type ToggleTarget, type TopicData } from "./types";
+import { EN_TERMS_MAX, TOPIC_KINDS, isKind, isTopic, type BidCandidate, type BidFound, type NewItem, type ToggleTarget, type TopicData } from "./types";
 
 type Result = { ok: true } | { ok: false; message: string };
 const failed = (error: unknown, fallback: string): { ok: false; message: string } => ({ ok: false, message: error instanceof Error ? error.message : fallback });
@@ -83,6 +87,19 @@ export async function setToggleAction(target: ToggleTarget, enabled: boolean): P
       return failedRegulation(error, SAVE_FAILED);
     }
   }
+  if (target.topic === "bid") {
+    // 입찰: 품목 켜기 = 수집(bid_items). itemKey 는 세부품명번호
+    if (target.kind !== "") return { ok: false, message: "입찰 품목에는 키워드가 없습니다." };
+    try {
+      const r = await setBidItemActive(target.itemKey, enabled, user.email);
+      if (!r.ok) return { ok: false, message: r.message };
+      refresh();
+      return { ok: true };
+    } catch (error) {
+      console.error("[settings] 입찰 켜기:", error instanceof Error ? error.message : error);
+      return { ok: false, message: SAVE_FAILED };
+    }
+  }
   try {
     await saveToggle({ topic: target.topic, itemKey: target.itemKey, kind: target.kind, keyword: target.keyword }, enabled, user.email);
     return { ok: true };
@@ -105,8 +122,8 @@ export async function searchBidAction(word: string): Promise<{ ok: true; candida
 }
 
 /**
- * 품목을 더한다(환경설정에만 저장). 주제마다 각 탭의 품목 추가와 같은 값을 받는다.
- * - 입찰: 이름 + 세부품명번호(숫자 10자리)
+ * 품목을 더한다. 주제마다 각 탭의 품목 추가와 같은 값을 받는다. 뉴스는 환경설정에만 저장하고, 규제·입찰은 각 분야 표에 바로 쓴다.
+ * - 입찰: 세부품명번호(숫자 10자리) + 이름(조달청에 묻지 못했을 때만 씀)
  * - 뉴스: 이름 + 영문명(해외 검색어). 국내 검색어는 이름으로 시작한다.
  * - 규제: 이름 + CAS 번호 + HS코드 10자리(쉼표로 여러 개, 앞 6자리가 같아야 한다)
  */
@@ -120,17 +137,18 @@ export async function addItemAction(input: NewItem): Promise<Result> {
     const r = await addRegulationItemAction({ nameKo: text(input.name), cas: text(input.cas), codes });
     return r.ok ? { ok: true } : { ok: false, message: r.message };
   }
+  if (topic === "bid") {
+    // 입찰: bid_items 에 바로(조달청 목록에서 번호 확인). 화면은 addBidItemAction(결과 문장을 보여 줌)을 쓴다
+    const r = await addBidItemAction(text(input.code), text(input.name));
+    return r.ok ? { ok: true } : { ok: false, message: r.message };
+  }
   const name = text(input.name);
   if (name.length < 1 || name.length > 50) return { ok: false, message: "품목 이름은 1~50자로 적어 주세요." };
 
   const rows: { target: ToggleTarget; sub?: string }[] = [];
   const item = (sub: string) => rows.push({ target: { topic, itemKey: name, kind: "", keyword: "" }, sub });
   let code = "";
-  if (topic === "bid") {
-    code = text(input.code).replace(/[\s-]/g, "");
-    if (!/^\d{10}$/.test(code)) return { ok: false, message: "세부품명번호는 숫자 10자리입니다." };
-    item(code);
-  } else if (topic === "news") {
+  if (topic === "news") {
     const en = text(input.en);
     if (!en || en.length > EN_TERMS_MAX || /[가-힣]/.test(en)) return { ok: false, message: "영문명을 영어로 적어 주세요(100자까지)." };
     item(en);
@@ -182,6 +200,7 @@ export async function addKeywordAction(target: ToggleTarget, existing: string[])
 export async function removeAddedAction(target: ToggleTarget): Promise<Result> {
   const user = await requireAllowedUser();
   if (!validTarget(target)) return { ok: false, message: "지울 수 없는 요청입니다." };
+  if (target.topic === "bid") return { ok: false, message: "입찰 품목은 지우지 않고 꺼 둡니다. 이미 받은 공고와 업체 분석 집계를 지키기 위해서입니다." };
   if (target.topic === "regulation") {
     // 규제: 추가한 품목만 뺀다(기본 28종은 규제 쪽이 거절). HS코드는 지우지 않는다
     if (target.kind !== "") return { ok: false, message: "규제 HS코드는 여기서 지우지 않습니다." };
@@ -296,4 +315,57 @@ export async function finishHsSaveAction(path: string, kind: "hs_codes" | "std_n
 export async function abortHsSaveAction(kind: "hs_codes" | "std_names", versionId: number) {
   await requireAllowedUser();
   return abortRegulationHsSave(kind, versionId);
+}
+
+// ---- 입찰 품목(2026-12-12 연동): 입찰 public.ts 로 bid_items 를 바로 보고 바꾼다 ----
+
+/** 입찰 품목 찾기. from = notices: 받은 공고에 나온 품목(API 안 부름), catalog: 조달청 물품 목록(API 1회, 못 물으면 받은 공고에서 찾고 이유를 알림) */
+export async function searchBidItemsAction(word: string, from: "notices" | "catalog"): Promise<{ ok: true; found: BidFound[]; note?: string } | { ok: false; message: string }> {
+  const user = await requireAllowedUser();
+  const value = text(word);
+  if (value.length < 2 || value.length > 50) return { ok: false, message: "품목 이름을 두 글자 이상 적어 주세요." };
+  try {
+    if (from === "notices") return { ok: true, found: await searchBidCandidates(value) };
+    const r = await searchBidCatalog(value, user.email);
+    const note = r.problem
+      ? "조달청 물품 목록에 묻지 못해, 받은 공고에 나온 품목에서 찾았습니다."
+      : r.total > r.candidates.length
+        ? `${r.total.toLocaleString("ko-KR")}건 중 ${r.candidates.length}건만 보여 줍니다. 더 길게 적으면 줄어듭니다.`
+        : undefined;
+    if (r.problem) console.error("[settings] 조달청 품목 찾기:", r.problem);
+    return { ok: true, found: r.candidates, note };
+  } catch (error) {
+    console.error("[settings] 입찰 품목 찾기 실패:", error instanceof Error ? error.message : error);
+    return { ok: false, message: "품목을 찾지 못했습니다. 잠시 뒤 다시 해 보세요." };
+  }
+}
+
+/** 세부품명번호가 조달청 물품 목록에 있는지 확인(저장 안 함, API 1회). 있으면 조달청 이름을 돌려준다 */
+export async function checkBidItemNoAction(no: string): Promise<{ ok: true; found: BidFound } | { ok: false; message: string }> {
+  const user = await requireAllowedUser();
+  const value = text(no).replace(/[\s-]/g, "");
+  if (!/^\d{10}$/.test(value)) return { ok: false, message: "세부품명번호는 숫자 10자리입니다." };
+  try {
+    const r = await checkBidItemNo(value, user.email);
+    if (r.status === "found") return { ok: true, found: { no: r.item.no, name: r.item.name, noticeCount: 0, description: r.item.description, inUse: r.item.inUse } };
+    if (r.status === "missing") return { ok: false, message: `조달청 물품 목록에 없는 번호입니다: ${value}. 번호를 다시 확인해 주세요.` };
+    console.error("[settings] 입찰 번호 확인:", r.reason);
+    return { ok: false, message: "조달청에서 번호를 확인하지 못했습니다. 잠시 뒤 다시 해 주세요." };
+  } catch (error) {
+    console.error("[settings] 입찰 번호 확인 실패:", error instanceof Error ? error.message : error);
+    return { ok: false, message: "조달청에서 번호를 확인하지 못했습니다. 잠시 뒤 다시 해 주세요." };
+  }
+}
+
+/** 입찰 품목 추가(입찰 탭에 있던 품목 추가와 같음). 조달청 목록에서 번호를 확인하고 이름을 채운다. 꺼 둔 품목이면 다시 켠다 */
+export async function addBidItemAction(no: string, name: string): Promise<{ ok: boolean; message: string }> {
+  const user = await requireAllowedUser();
+  try {
+    const r = await addBidItem(text(no), text(name), user.email);
+    if (r.ok) refresh();
+    return r;
+  } catch (error) {
+    console.error("[settings] 입찰 품목 추가 실패:", error instanceof Error ? error.message : error);
+    return { ok: false, message: SAVE_FAILED };
+  }
 }

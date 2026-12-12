@@ -67,9 +67,6 @@ export function LateMsgRow() {
         />
         분
       </label>
-      <span className="text-sub text-muted">
-        고객에게 알려 준 도착 시각보다 이만큼 넘게 늦어지거나 약속 시간을 넘길 것 같으면, 그 배송지에 사과 문자를 1번 보내요.
-      </span>
       {msg && <span className={`text-sub font-semibold ${msg.ok ? "text-[#1e7a3c]" : "text-red-700"}`}>{msg.text}</span>}
     </div>
   );

@@ -3,16 +3,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { aggregate, type RegionAgg } from "@/lib/weather/aggregate";
-import { regionInfo, type Cell, type RegionInfo, type SnowWarn } from "@/lib/weather/engine";
+import { regionInfo, type Cell, type RegionInfo, type SnowEvent, type SnowWarn } from "@/lib/weather/engine";
 import { calendar, fmt, fromInputs, hm, isoDate, REGION_META, STAGE_NAMES, type Cal, type RegionMeta } from "@/lib/weather/forecast";
-import { stages as stagesOf, type Stage } from "@/lib/weather/history";
+import { recentJobs, stages as stagesOf, type Stage } from "@/lib/weather/history";
 import { formatDateTime } from "@/lib/shared/date-format";
-import { mailHTML, message, type Message } from "@/lib/weather/message";
-import { applyRecipientPatch, bundleKey, bundleTargets, defaultChannels, includedRowNames, inBundle, sigOn, sigUnits, unitNameOf, type BundleKey, type Target } from "@/lib/weather/recipients";
+import { SMS_NAME_MARK, forRecipient, mailHTML, message, smsText, type Message } from "@/lib/weather/message";
+import { applyRecipientPatch, bundleKey, bundleTargets, defaultChannels, defaultSigOn, hasContact, includedRowNames, inBundle, sigMatch, sigUnits, unitNameOf, type BundleKey, type Target } from "@/lib/weather/recipients";
 import type { Settings } from "@/lib/weather/settings";
 import { KIND_NAME, KINDS, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
 import type { NewRecipient, RecipientPatch } from "@/lib/weather/server/recipients";
-import { ackAction, approveAction, cancelAction, editAction, optoutAction, recipientAddAction, recipientDeleteAction, recipientEditAction, resendAction, saveFilterAction, saveSettingsAction, setSampleModeAction } from "./actions";
+import { ackAction, approveAction, cancelAction, editAction, skipAction, undoSkipAction, optoutAction, recipientAddAction, recipientDeleteAction, recipientEditAction, resendAction, saveFilterAction, saveSettingsAction, setSampleModeAction } from "./actions";
 
 /* ───────── 상태 모양 ───────── */
 export type DrawerFilter = "all" | "check";
@@ -55,6 +55,8 @@ export type PendingItem = QueueItem;
 const POLL_MS = 20_000;
 /** 채널별 승인 순서 · 채널마다 쓰는 연락처 */
 const CH_ORDER: Channel[] = ["fax", "sms", "talk", "mail"];
+/** 승인 완료를 따지는 채널 (알림톡은 연동 전이라 기다리지 않는다) */
+const USE_CH: Channel[] = ["fax", "sms", "mail"];
 const CH_NAME: Record<Channel, string> = { fax: "팩스", sms: "문자", talk: "알림톡", mail: "메일" };
 export const contactOf = (r: Pick<Recipient, "fax" | "mobile" | "email">, ch: Channel) => (ch === "fax" ? r.fax : ch === "mail" ? r.email : r.mobile);
 
@@ -66,6 +68,12 @@ function useWeatherState(data: WeatherData) {
   const settings: Settings = data.settings;
   const rules = settings.rules;
   const cal: Cal = useMemo(() => calendar(F.days), [F.days]);
+  // 판단은 지금 시간대부터 (2026-12-12 A안): 지난 칸(오후면 오늘 오전)은 빼고, 끝은 모레 오후(win) 그대로
+  const fromSlot = useMemo(() => {
+    const k = new Date(new Date(data.now).getTime() + 9 * 3600e3);
+    const di = cal.days.findIndex((d) => d[3] === k.toISOString().slice(0, 10).replace(/-/g, ""));
+    return di < 0 ? 0 : Math.min(di * 2 + (k.getUTCHours() >= 12 ? 1 : 0), 5);
+  }, [data.now, cal]);
   const agg = useMemo(() => aggregate(F), [F]);
 
   /* 서버에서 20초마다 바뀌는 부분 (서버가 다시 그리면 그 값으로 맞춘다) */
@@ -80,10 +88,12 @@ function useWeatherState(data: WeatherData) {
 
   /* 화면 상태 */
   const [win, setWin] = useState(6);
-  // 강설 예보 지도가 보여 주는 시점: 처음(mapMoved=false)은 3일·7일 중 가장 높은 값, 날짜를 옮기면 그 시간대(mapSlot).
+  // 판단 기간: 3일로 고정 (2026-12-12, 3일·7일 버튼 없앰). 3일 안의 눈 예보만 발송 준비로 본다
+  // 강설 예보 지도가 보여 주는 시점(mapSlot): 처음은 지금 시간대, ‹ ›·띠·재생으로 옮긴다.
   // 지도·지역 창·수신처 보기의 '눈 강수확률'이 모두 이 시점 값을 쓴다 (2026-12-05: 지역 창 50% / 수신처 보기 90% 처럼 달랐다)
   const [mapSlot, setMapSlot] = useState(() => ((new Date(data.now).getUTCHours() + 9) % 24 >= 12 ? 1 : 0));
-  const [mapMoved, setMapMoved] = useState(false);
+  // 2026-12-12: 처음부터 지금 시간대 값으로 칠한다 (3일 최고값 보기 없앰). 지도·지역별 강설 예보·지역 창·수신처 보기가 같은 시간대 값을 쓴다
+  const [mapMoved, setMapMoved] = useState(true);
   const [sel, setSel] = useState<string>(() => {
     const first = REGION_META.find((m) => agg[m.k] && regionInfo(agg[m.k].cells, 6, rules, agg[m.k].warn).ev);
     return first?.k ?? "gyeonggi";
@@ -145,9 +155,9 @@ function useWeatherState(data: WeatherData) {
     () =>
       REGION_META.map((m) => {
         const a = agg[m.k];
-        return { ...m, agg: a, cells: a.cells, warn: a.warn, info: regionInfo(a.cells, win, rules, a.warn) };
+        return { ...m, agg: a, cells: a.cells, warn: a.warn, info: regionInfo(a.cells, win, rules, a.warn, fromSlot) };
       }),
-    [agg, win, rules],
+    [agg, win, rules, fromSlot],
   );
   const byKey = useMemo(() => Object.fromEntries(regions.map((r) => [r.k, r])), [regions]);
   const order = useMemo(() => Object.fromEntries(regions.map((r, i) => [r.k, i])), [regions]);
@@ -155,15 +165,84 @@ function useWeatherState(data: WeatherData) {
   /* ───────── 묶음(유형 × 시·도) ───────── */
   const filterOf = (k: string, kd: RecipientKind): FilterRow | undefined =>
     localFilters[bundleKey(kd, k)] ?? live.filters.find((f) => f.regionKey === k && f.kind === kd);
-  const sigOnOf = (k: string, kd: RecipientKind) => sigOn(agg[k], filterOf(k, kd), rules, win);
+  /* 직접 선택 (2026-12-12 A안): 발송 준비(70% 이상 · 특보)가 아닌 지역도 ○로 담을 수 있다.
+     그런 지역의 묶음은 '60% 이상인 시간대'를 강설 기간으로 쓴다 (안내문 기간 · 강수확률 · 켜지는 시·군·구).
+     판단(알림 대상 수 · 오늘 승인 대기 · 빠른 선택)은 지금처럼 발송 준비 지역만 센다 (sendable) */
+  const rules60 = useMemo(() => ({ ...rules, pop2: rules.pop1 }), [rules]);
+  /** 발송 준비 지역인지 (3일 안에 70% 이상 또는 대설 특보) */
+  const ready = (k: string) => !!byKey[k].info.ev;
+  const rulesOf = (k: string) => (ready(k) ? rules : rules60);
+  /** 묶음의 강설 구간: 발송 준비면 70% 기준, 아니면 60% 기준 */
+  const ev60 = (k: string) => regionInfo(byKey[k].cells, win, rules60, byKey[k].warn, fromSlot).ev;
+  /* 직접 선택 넓히기 (2026-12-12 '금지 표시 풀기'): 연락처가 있는 거래처가 있으면 모든 지역을 ○로 담을 수 있다.
+     경우 1) 기준을 넘은 시·군·구에 거래처가 없으면 → 그 시·도의 시·군·구 전체 (wideOf)
+     경우 2) 판단 기간에 60% 이상인 시간대가 없으면 → 지도에서 고른 시간대 한 칸을 강설 기간으로 (viaSlot)
+     판단(알림 대상 수 · 오늘 승인 대기 · 빠른 선택)은 그대로: sendable 은 경우 1·2 묶음을 세지 않는다 */
+  const viaSlot = (k: string) => !byKey[k].info.ev && !ev60(k);
+  const slotEv = (k: string): SnowEvent => {
+    const c = byKey[k].cells[mapSlot];
+    return { start: mapSlot, end: mapSlot, peak: c?.p ?? 0, sno: c?.sno ?? null, mid: c?.src === "mid", warn: null };
+  };
+  /** 묶음의 강설 구간: 발송 준비면 70% 기준, 아니면 60% 기준, 그것도 없으면 고른 시간대 */
+  const bev = (k: string) => byKey[k].info.ev ?? ev60(k) ?? slotEv(k);
+  /** 기준을 넘은 시·군·구에 (연락처 있는) 거래처가 없는 묶음 → 시·도 전체 시·군·구로 보낸다 */
+  const wideCache = new Map<string, boolean>();
+  const wideOf = (k: string, kd: RecipientKind) => {
+    const key = kd + k;
+    if (!wideCache.has(key)) {
+      const on = defaultSigOn(agg[k], rulesOf(k), win, fromSlot);
+      wideCache.set(key, !recipients.some((r) => r.regionKey === k && inBundle(r, kd) && !r.optout && hasContact(r) && sigMatch(r.sigungu, on)));
+    }
+    return wideCache.get(key)!;
+  };
+  /** 직접 선택 묶음인지 (발송 준비가 아니거나, 시·도 전체로 넓힌 묶음) */
+  const manualOf = (k: string, kd: RecipientKind) => !ready(k) || wideOf(k, kd);
+  /** 켤 수 있는 시·군·구 (수신처 보기 스위치 · 기본으로 켜지는 곳) */
+  const defSigOf = (k: string, kd: RecipientKind) => (wideOf(k, kd) ? new Set(agg[k].sigs.map((x) => x.name)) : defaultSigOn(agg[k], rulesOf(k), win, fromSlot));
+  const sigOnOf = (k: string, kd: RecipientKind) => {
+    const ok = defSigOf(k, kd),
+      f = filterOf(k, kd),
+      on = new Set(ok);
+    f?.sigunguOff.forEach((n) => on.delete(n));
+    f?.sigunguOn.forEach((n) => ok.has(n) && on.add(n));
+    return on;
+  };
   const unitOffOf = (k: string, kd: RecipientKind) => new Set(filterOf(k, kd)?.unitOff ?? []);
   const target = (k: string, kd: RecipientKind): Target => bundleTargets(recipients, k, kd, sigOnOf(k, kd), unitOffOf(k, kd));
   const hasKind = (k: string, kd: RecipientKind) => recipients.some((r) => r.regionKey === k && inBundle(r, kd));
   const jobsOf = (k: string, kd: RecipientKind) => live.jobs.filter((j) => j.regionKey === k && j.kind === kd && j.isSample === sample);
-  const stagesFor = (k: string, kd: RecipientKind): Stage[] => stagesOf(byKey[k].info.ev, { cal, rules, day0, jobs: jobsOf(k, kd) });
+  /* 채널별 승인 완료 (2026-12-12): 채널마다 '보냄' 또는 '안 보냄'으로 끝난 시·군·구를 센다.
+     받을 수 있는 채널(팩스·문자·메일, 알림톡은 연동 전이라 제외)이 모두 끝난 곳만 '끝난 곳'이고,
+     묶음은 보낼 곳이 모두 끝나야 '승인 완료'가 된다 */
+  /** 이 단계의 최근 발송 건 (보냄·실패·안 보냄. 취소·재발송 제외 — recentJobs) */
+  const stageJobs = (k: string, kd: RecipientKind, s: StageId) => recentJobs(jobsOf(k, kd), day0).filter((j) => j.stage === s);
+  /** 채널 하나로 끝난 시·군·구 (sigungu 가 빈 예전 건은 묶음 전체) */
+  const coveredOf = (k: string, kd: RecipientKind, s: StageId, ch: Channel) => {
+    const js = stageJobs(k, kd, s).filter((j) => j.channels.includes(ch));
+    return { js, all: js.some((j) => !j.sigungu.length), on: new Set(js.flatMap((j) => j.sigungu)) };
+  };
+  const coveredBy = (r: Recipient, c: { all: boolean; on: Set<string> }) => c.all || sigMatch(r.sigungu, c.on);
+  /** 아직 끝나지 않은 채널로 받을 곳 (알림 대상) */
+  const remainList = (k: string, kd: RecipientKind, s: StageId) => {
+    const cov = USE_CH.map((c) => [c, coveredOf(k, kd, s, c)] as const);
+    return target(k, kd).list.filter((r) => cov.some(([c, x]) => contactOf(r, c) && !coveredBy(r, x)));
+  };
+  /** 묶음 칩용: 받을 곳이 있고 모두 끝난 채널들 (예: 문자만 끝났으면 ['sms']) */
+  const chanDoneOf = (k: string, kd: RecipientKind, s: StageId) =>
+    USE_CH.filter((c) => {
+      const has = target(k, kd).list.filter((r) => contactOf(r, c));
+      const x = coveredOf(k, kd, s, c);
+      return has.length > 0 && has.every((r) => coveredBy(r, x));
+    });
+  // 단계가 '승인 완료'인 것은 보낼 곳이 모두 끝났을 때만 (예전: 한 채널만 보내도 완료) → 끝난 단계의 발송 건만 넘긴다
+  const stagesFor = (k: string, kd: RecipientKind): Stage[] => {
+    const js = jobsOf(k, kd);
+    const full = new Set([...new Set(js.map((j) => j.stage))].filter((s) => remainList(k, kd, s).length === 0));
+    return stagesOf(bev(k), { cal, rules, day0, jobs: js.filter((j) => full.has(j.stage)) });
+  };
   const isDone = (k: string, kd: RecipientKind, s: StageId) => stagesFor(k, kd).find((x) => x.id === s)?.st === "done";
   /** 보낼 것이 있는 묶음인지 (강설 구간이 있음) */
-  const active = (k: string, kd: RecipientKind) => hasKind(k, kd) && !!byKey[k].info.ev;
+  const active = (k: string, kd: RecipientKind) => hasKind(k, kd) && !!bev(k);
   /** 지도에 보이는 시점의 눈 강수확률 (시·도·시·군·구 모두 같은 규칙) */
   const pNow = (cells: Cell[]) => (mapMoved ? (cells[mapSlot]?.p ?? 0) : Math.max(0, ...cells.slice(0, win).map((c) => c.p)));
 
@@ -173,11 +252,13 @@ function useWeatherState(data: WeatherData) {
    * 묶음 발송에 담을 수 있는 묶음: 강설 구간이 있고, 실제로 보낼 곳이 1곳 이상.
    * (보낼 곳 0곳 묶음을 담으면 '2개 묶음 차례로 승인'을 눌러도 '보낼 대상이 없음'만 떴다 — 2026-12-04 수정)
    */
-  const sendable = (k: string, kd: RecipientKind) => active(k, kd) && target(k, kd).list.length > 0;
+  const sendable = (k: string, kd: RecipientKind) => ready(k) && !wideOf(k, kd) && active(k, kd) && target(k, kd).list.length > 0;
+  /** ○로 담을 수 있는 묶음 (발송 준비가 아닌 지역도 · 직접 선택) */
+  const pickable = (k: string, kd: RecipientKind) => active(k, kd) && target(k, kd).list.length > 0;
   /** 알림 대상(아직 승인 안 한 보낼 곳) / 승인 완료된 곳 — 지도 말풍선·지역 창·위쪽 칩·묶음 발송이 모두 이 값을 쓴다 */
-  const remainOf = (k: string, kd?: RecipientKind) =>
-    (kd ? [kd] : KINDS).filter((x) => sendable(k, x) && !isDone(k, x, bstage)).reduce((n, x) => n + target(k, x).list.length, 0);
-  const doneOf = (k: string) => KINDS.filter((x) => sendable(k, x) && isDone(k, x, bstage)).reduce((n, x) => n + target(k, x).list.length, 0);
+  // 채널별 (2026-12-12): 알림 대상 = 아직 끝나지 않은 채널로 받을 곳, 승인 완료 = 받을 채널이 모두 끝난 곳
+  const remainOf = (k: string, kd?: RecipientKind) => (kd ? [kd] : KINDS).filter((x) => sendable(k, x)).reduce((n, x) => n + remainList(k, x, bstage).length, 0);
+  const doneOf = (k: string) => KINDS.filter((x) => sendable(k, x)).reduce((n, x) => n + target(k, x).list.length - remainList(k, x, bstage).length, 0);
   // 고른 목록에서 빼는 기준은 '예보 범위 밖(강설 구간 없음)'. 수신처 보기에서 잠시 0곳이 된 묶음은 지우지 않고 숨기기만 해서,
   // 스위치를 다시 켜면 묶음 발송에 그대로 돌아온다 (보이는 칩·○는 sendable 기준이라 0곳 동안은 안 보인다)
   const activeAll = regions.flatMap((r) => KINDS.filter((kd) => active(r.k, kd)).map((kd) => bundleKey(kd, r.k)));
@@ -218,9 +299,9 @@ function useWeatherState(data: WeatherData) {
    */
   const unitRows = (k: string, kd: RecipientKind) => {
     const us = unitsOf(k, kd);
-    return includedRowNames(agg[k], target(k, kd).list, rules, win).map((name) => {
+    return includedRowNames(agg[k], target(k, kd).list, rulesOf(k), win, fromSlot).map((name) => {
       const u = us.get(name);
-      const ev = u ? regionInfo(u.cells, win, rules, u.warn).ev : null;
+      const ev = u ? regionInfo(u.cells, win, rulesOf(k), u.warn, fromSlot).ev : null;
       return { name, unit: !!(u && ev), peak: ev?.peak ?? null, range: ev ? `${cal.halfShort(ev.start)} ~ ${cal.halfShort(ev.end)}` : null, warn: ev?.warn ?? null };
     });
   };
@@ -231,8 +312,8 @@ function useWeatherState(data: WeatherData) {
   const messageFor = (k: string, kd: RecipientKind, s: StageId, set: Settings = settings, unit?: string | null): Message | null => {
     const r = byKey[k];
     const u = unit ? unitsOf(k, kd).get(unit) : undefined;
-    const uEv = u ? regionInfo(u.cells, win, rules, u.warn).ev : null;
-    const ev = uEv ?? r.info.ev;
+    const uEv = u ? regionInfo(u.cells, win, rulesOf(k), u.warn, fromSlot).ev : null;
+    const ev = uEv ?? bev(k);
     if (!ev || s !== 1) return null; // ①예비만 쓴다 (②강설 예정·③당일 아침·④정정은 없앤 단계)
     const one = !!(u && uEv);
     return message({
@@ -412,11 +493,12 @@ function useWeatherState(data: WeatherData) {
   const approveBundle = async (it: QueueItem, chs: Channel[], when: Date | null = null, sigs?: string[]) => {
     const t = target(it.k, it.kind);
     const msg = messageFor(it.k, it.kind, it.stage);
-    const r = byKey[it.k];
     const mail = chs.includes("mail");
+    // sms: 실제 문자 글 = 알림 미리보기의 문자 (2026-12-11). 관공서는 받는 곳 이름 자리표를 서버가 이름으로 바꾼다
+    const sms = (x: Message) => (chs.includes("sms") ? smsText(x.kind === "gov" ? forRecipient(x, SMS_NAME_MARK) : x) : undefined);
     // 시·군·구(줄)마다 안내문 한 장. 서버는 수신처의 시·군·구로 골라 보낸다 (맞는 줄이 없으면 시·도 안내문)
     // sender: 관공서 문자 맨 끝 발신 서명용 (2026-12-10)
-    const pack = (x: Message) => ({ subject: x.subject, title: x.title, lines: [...x.lines, x.source], html: mail ? mailHTML(x, "") : undefined, sender: x.set.sender });
+    const pack = (x: Message) => ({ subject: x.subject, title: x.title, lines: [...x.lines, x.source], html: mail ? mailHTML(x, "") : undefined, sender: x.set.sender, sms: sms(x) });
     const bySig: Record<string, ReturnType<typeof pack>> = {};
     for (const row of unitRows(it.k, it.kind)) {
       if (!row.unit) continue;
@@ -433,9 +515,9 @@ function useWeatherState(data: WeatherData) {
       excludedIds: [...unitOffOf(it.k, it.kind)].filter((id) => t.all.some((x) => x.id === id)),
       channels: chs,
       scheduledAt: when ? when.toISOString() : null,
-      periodText: r.info.ev ? cal.periodText(r.info.ev) : null,
+      periodText: bev(it.k) ? cal.periodText(bev(it.k)!) : null,
       // html: 실제 메일 본문 (알림 미리보기의 메일과 같은 모양 · 로고 그림은 메일에서 깨지지 않게 뺌)
-      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [], html: msg && mail ? mailHTML(msg, "") : undefined, sender: msg?.set.sender, bySig },
+      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [], html: msg && mail ? mailHTML(msg, "") : undefined, sender: msg?.set.sender, sms: msg ? sms(msg) : undefined, bySig },
       alertId: alertFor(it.k)?.id ?? null,
       isSample: sample,
     });
@@ -445,7 +527,49 @@ function useWeatherState(data: WeatherData) {
   /** 승인 창에 담은 묶음 전체 (채널 하나를 이 묶음들에 한 번에 보낸다) */
   const flowItems = (m: ModalState): QueueItem[] => (queue.length ? queue : [{ k: m.k, kind: m.kind, stage: m.stage }]);
   /** 채널별로 받을 수 있는 수신처 (팩스=팩스번호 · 문자=휴대폰 · 메일=메일 주소) */
-  const chanRecipients = (it: QueueItem, ch: Channel) => target(it.k, it.kind).list.filter((r) => contactOf(r, ch));
+  // 이미 이 채널로 보냈거나 '안 보냄'으로 정한 곳은 뺀다 (2026-12-12)
+  const chanRecipients = (it: QueueItem, ch: Channel) => {
+    const x = coveredOf(it.k, it.kind, it.stage, ch);
+    return target(it.k, it.kind).list.filter((r) => contactOf(r, ch) && !coveredBy(r, x));
+  };
+  /**
+   * 승인 창 채널 칸의 상태: 받을 곳 전체(total)·남은 곳(left), 모두 끝났으면 보냄(sent)/안 보냄(skipped)과 마지막 시각.
+   * 저장된 발송 건으로 정하므로 창을 닫았다 다시 열어도 그대로 보인다
+   */
+  const chanState = (m: ModalState, ch: Channel) => {
+    let total = 0;
+    let left = 0;
+    const js: JobRow[] = [];
+    for (const it of flowItems(m)) {
+      total += target(it.k, it.kind).list.filter((r) => contactOf(r, ch)).length;
+      left += chanRecipients(it, ch).length;
+      js.push(...coveredOf(it.k, it.kind, it.stage, ch).js);
+    }
+    const sentJ = js.filter((j) => j.status !== "skipped");
+    const last = (a: JobRow[]) => a.map((j) => j.approvedAt).sort().at(-1) ?? null;
+    const st: "none" | "open" | "sent" | "skipped" = !total ? "none" : left ? "open" : sentJ.length ? "sent" : "skipped";
+    return { total, left, st, at: st === "sent" ? last(sentJ) : st === "skipped" ? last(js) : null };
+  };
+  /** '이 채널은 안 보냄' (2026-12-12): 담은 묶음마다 이 채널의 남은 시·군·구를 '안 보냄'으로 기록 */
+  const skipChannel = async (ch: Channel) => {
+    const m = modal;
+    if (!m || m.busy) return;
+    setModal({ ...m, busy: true });
+    let ok = 0;
+    const fails: string[] = [];
+    for (const it of flowItems(m)) {
+      if (!chanRecipients(it, ch).length) continue;
+      const x = coveredOf(it.k, it.kind, it.stage, ch);
+      const sigs = x.all ? [] : [...sigOnOf(it.k, it.kind)].filter((s) => !x.on.has(s));
+      if (!sigs.length) continue;
+      const res = await skipAction({ regionKey: it.k, kind: it.kind, stage: it.stage, issuedAt: F.issuedAt, sigungu: sigs, excludedIds: [...unitOffOf(it.k, it.kind)].filter((id) => target(it.k, it.kind).all.some((r) => r.id === id)), channel: ch, isSample: sample });
+      if (res.ok) ok++;
+      else fails.push(`${KIND_NAME[it.kind]} · ${byKey[it.k].n}: ${res.msg}`);
+    }
+    toast(fails.length ? `${CH_NAME[ch]} 안 보냄 ${ok}건 · 실패 ${fails.length}건 — ${fails[0]}` : `${CH_NAME[ch]}${ch === "mail" ? "은" : "는"} 이번 ${STAGE_NAMES[m.stage]}를 보내지 않습니다 (발송 이력에서 취소할 수 있음)`);
+    await refreshState();
+    setModal({ ...m, busy: false, step: "home", chan: undefined, auto: false, skipped: ok ? [...(m.skipped ?? []), ch] : (m.skipped ?? []) });
+  };
   const chanCount = (m: ModalState, ch: Channel) => flowItems(m).reduce((a, it) => a + chanRecipients(it, ch).length, 0);
   /** 알림톡은 아직 연동 전이라 고를 수 없다 */
   const chanUsable = (m: ModalState, ch: Channel) => ch !== "talk" && chanCount(m, ch) > 0;
@@ -495,21 +619,26 @@ function useWeatherState(data: WeatherData) {
     setModal({ ...m, busy: true });
     let ok = 0;
     const fails: string[] = [];
+    let note = ""; // 문자 테스트 번호 발송 결과 (서버가 '승인하고 발송 처리 · …' 뒤에 붙여 줌)
     const sentUnits = [...(m.sentUnits ?? [])];
     const list = unit ? flowItems(m).filter((it) => it.k === unit.k && it.kind === unit.kind) : flowItems(m);
     for (const it of list) {
       if (!chanRecipients(it, ch).length) continue;
       const pre = `${ch}|${it.k}|${it.kind}|`;
-      const done = new Set(sentUnits.filter((x) => x.startsWith(pre)).flatMap((x) => unitSigs(it, x.slice(pre.length))));
+      // 이 창에서 개별로 보낸 곳 + 전에 이 채널로 보냈거나 '안 보냄'으로 정한 시·군·구 (2026-12-12)
+      const cov = coveredOf(it.k, it.kind, it.stage, ch);
+      if (cov.all) continue;
+      const done = new Set([...sentUnits.filter((x) => x.startsWith(pre)).flatMap((x) => unitSigs(it, x.slice(pre.length))), ...cov.on]);
       const sigs = unit ? unitSigs(it, unit.name) : [...sigOnOf(it.k, it.kind)].filter((s) => !done.has(s));
       if (!sigs.length) continue;
       const res = await approveBundle(it, [ch], null, unit || done.size ? sigs : undefined);
       if (res.ok) {
         ok++;
+        note = res.msg.split(" · ").slice(1).join(" · ") || note;
         if (unit) sentUnits.push(unitKey(ch, it.k, it.kind, unit.name));
       } else fails.push(`${unit ? unit.name : `${KIND_NAME[it.kind]} · ${byKey[it.k].n}`}: ${res.msg}`);
     }
-    const mode = data.realSend && !sample ? "실제 발송" : "모의 발송";
+    const mode = note || (data.realSend && !sample ? "실제 발송" : "모의 발송");
     toast(
       fails.length
         ? `${CH_NAME[ch]} ${ok}건 발송 · 실패 ${fails.length}건 — ${fails[0]}`
@@ -573,6 +702,12 @@ function useWeatherState(data: WeatherData) {
   const cancelJobs = async (ids: number[]) => {
     const r = await cancelAction(ids);
     toast(r.ok ? `${r.msg} — 다시 승인 대기로 돌아갑니다` : r.msg);
+    await refreshState();
+  };
+  /** 발송 이력의 '안 보냄' 취소: 그 채널이 다시 '다음 차례'가 된다 */
+  const undoSkips = async (ids: number[]) => {
+    const r = await undoSkipAction(ids);
+    toast(r.msg);
     await refreshState();
   };
   const resendJobs = async (ids: number[]) => {
@@ -671,12 +806,26 @@ function useWeatherState(data: WeatherData) {
     isDone,
     active,
     sendable,
+    pickable,
+    manualOf,
+    wideOf,
+    viaSlot,
+    defSigOf,
+    fromSlot,
+    ready,
+    rulesOf,
     remainOf,
     doneOf,
     pendingToday,
     messageFor,
     unitRows,
     chanRecipients,
+    chanState,
+    skipChannel,
+    chanDoneOf,
+    remainList,
+    stageJobs,
+    undoSkips,
     chanCount,
     chanUsable,
     nextChan,

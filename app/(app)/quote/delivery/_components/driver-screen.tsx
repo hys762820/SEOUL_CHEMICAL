@@ -18,10 +18,10 @@ const t = (ms: number | null) => (ms == null ? "-" : hhmm(ms));
 /** 순번 → ①②… */
 const circled = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
 /**
- * 사진을 휴대폰에서 줄인다 (긴 변 1280px · JPEG, 서버로 보내는 크기를 1MB 안으로).
- * 아래에 어디서 · 언제 찍었는지 글자 띠를 넣는다 (아파트 · 주소 · 날짜 시각 · 기사님). GPS 위치는 받지 않는다
+ * 사진을 휴대폰에서 줄인다 (긴 변 1280px · JPEG, 서버로 보내는 크기를 1MB 안으로). GPS 위치는 받지 않는다.
+ * 어디서 · 언제 찍었는지 글자는 사진에 넣지 않고 사무실 사진 보기에서 위에 띄운다 (내려받으면 사진만, 2026-12-11)
  */
-async function shrinkPhoto(file: File, stamp: string[]): Promise<Blob> {
+async function shrinkPhoto(file: File): Promise<Blob> {
   try {
     const img = await createImageBitmap(file);
     const k = Math.min(1, 1280 / Math.max(img.width, img.height));
@@ -30,23 +30,6 @@ async function shrinkPhoto(file: File, stamp: string[]): Promise<Blob> {
     c.height = Math.round(img.height * k);
     const g = c.getContext("2d")!;
     g.drawImage(img, 0, 0, c.width, c.height);
-    // 글자 띠 (반투명 검정 · 흰 글자). 첫 줄은 굵게
-    const lines = stamp.filter(Boolean);
-    if (lines.length) {
-      const size = Math.max(16, Math.round(c.width * 0.034));
-      const pad = Math.round(size * 0.6);
-      const band = pad * 2 + lines.length * size * 1.35;
-      g.fillStyle = "rgba(0,0,0,0.55)";
-      g.fillRect(0, c.height - band, c.width, band);
-      g.fillStyle = "#fff";
-      g.textBaseline = "top";
-      lines.forEach((t, i) => {
-        g.font = `${i === 0 ? "bold " : ""}${size}px sans-serif`;
-        let s = t;
-        while (s.length > 4 && g.measureText(s).width > c.width - pad * 2) s = s.slice(0, -2);
-        g.fillText(s === t ? t : `${s}…`, pad, c.height - band + pad + i * size * 1.35);
-      });
-    }
     const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.72));
     return blob ?? file;
   } catch {
@@ -309,10 +292,7 @@ export function DriverScreen({
     setBusy(true);
     say("사진 올리는 중…", 10000);
     try {
-      const st = view.stops.find((s) => s.seq === f.seq);
-      const now = new Date();
-      const when = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-      const small = await shrinkPhoto(file, f.seq === 0 ? ["계근표", view.depotName ?? "", `${when} · ${view.driver} 기사님`] : [st?.apt ?? "", st?.addr ?? "", `${when} · ${view.driver} 기사님`]);
+      const small = await shrinkPhoto(file);
       const form = new FormData();
       form.set("file", new File([small], "photo.jpg", { type: "image/jpeg" }));
       const r = f.seq === 0 ? await driverWeighPhoto(token, form, pin) : await driverPhoto(token, f.seq, form, pin, f.arrive, f.arrive ? await hereNow() : null);

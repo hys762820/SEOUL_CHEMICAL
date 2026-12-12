@@ -2,13 +2,13 @@
 
 import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { regionInfo, warnName } from "@/lib/weather/engine";
-import { fmt } from "@/lib/weather/forecast";
+import { fmt, STAGE_NAMES } from "@/lib/weather/forecast";
 import { sigunguChoices } from "@/lib/weather/recipient-import";
-import { cityOfSig, defaultSigOn, hasContact, inBundle, issues, sigMatch } from "@/lib/weather/recipients";
-import { KIND_NAME, TYPE_LABEL, type Recipient, type RecipientKind, type RecipientType } from "@/lib/weather/types";
+import { cityOfSig, hasContact, inBundle, issues, sigMatch } from "@/lib/weather/recipients";
+import { KIND_NAME, TYPE_LABEL, type Channel, type Recipient, type RecipientKind, type RecipientType } from "@/lib/weather/types";
 import { useWeather, type DrawerFilter } from "./store";
 import { Pager } from "./pager";
-import { formatDate } from "@/lib/shared/date-format";
+import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 
 const FILTERS: [DrawerFilter, string][] = [
   ["all", "전체"],
@@ -17,6 +17,8 @@ const FILTERS: [DrawerFilter, string][] = [
 const TABS: RecipientType[] = ["apt", "gov", "etc"];
 
 /** 발송 대상 상세 = 지역 필터: 묶음(유형·시·도) 안에서 시·군·구와 수신처를 켜고 끈다. 수신처 번호·분류·지역도 여기서 고친다 */
+const CH_NAME: Record<Channel, string> = { fax: "팩스", sms: "문자", talk: "알림톡", mail: "메일" };
+
 export function TargetDrawer() {
   const W = useWeather();
   const dw = W.drawer;
@@ -27,9 +29,17 @@ export function TargetDrawer() {
   const bundle: RecipientKind = tab;
   const isEtc = false as boolean;
   const on = W.sigOnOf(r.k, bundle),
-    def = defaultSigOn(r.agg, W.rules, W.win),
+    // 직접 선택 지역(발송 준비가 아님)은 60% 이상인 시·군·구를 켤 수 있다 (2026-12-12 A안)
+    def = W.defSigOf(r.k, bundle), // 직접 선택으로 시·도 전체로 넓힌 묶음은 모든 시·군·구를 켤 수 있다
     unitOff = W.unitOffOf(r.k, bundle),
     t = W.target(r.k, bundle);
+  // 이 묶음이 지금 단계를 이미 승인했으면(2일 안) 묶음 발송에 다시 담기지 않는다. 스위치(포함할 시·군·구)만 보고 '아직 보낼 곳'으로 읽지 않게 알린다 (2026-12-12)
+  const doneJob = W.stagesFor(r.k, bundle).find((s) => s.id === W.bstage && s.st === "done")?.job ?? null;
+  // 채널별 승인 완료 (2026-12-12): 채널마다 따로 승인하므로 이 단계의 발송 건을 모아 '팩스·문자 보냄 · 메일 안 보냄'으로
+  const doneJobs = doneJob ? W.stageJobs(r.k, bundle, W.bstage) : [];
+  const doneAt = doneJobs.map((j) => j.approvedAt).sort().at(-1) ?? null;
+  const chOf = (skip: boolean) => [...new Set(doneJobs.filter((j) => (j.status === "skipped") === skip).flatMap((j) => j.channels))].map((c) => CH_NAME[c]).join("·");
+  const doneCh = [chOf(false) && `${chOf(false)} 보냄`, chOf(true) && `${chOf(true)} 안 보냄`].filter(Boolean).join(" · ");
   const [edit, setEdit] = useState<string | null>(null);
   // 줄 오른쪽 '⋯' 메뉴 (3안 · 2026-12-06): 정보 보기·고치기 / 수신거부 / 수신처 삭제. 삭제는 한 번 더 눌러야 실행
   const [menu, setMenu] = useState<string | null>(null);
@@ -266,7 +276,7 @@ export function TargetDrawer() {
     const us = inRegion.filter((x) => x.sigungu === c || cityOf(x.sigungu) === c);
     if (GG && !us.length) return null; // 수신처 0곳 줄 숨김은 경기만. 다른 곳은 보이되 스위치를 끈 채 잠근다
     const empty = !us.length;
-    const infs = gus.map((x) => regionInfo(x.cells, W.win, W.rules, x.warn));
+    const infs = gus.map((x) => regionInfo(x.cells, W.win, W.rules, x.warn, W.fromSlot));
     // 보이는 눈 강수확률은 지도 시점 값(지역 창과 같음). 보일지·보낼지는 지금처럼 기간 전체로 정한다
     const pCity = Math.max(0, ...gus.map((x) => W.pNow(x.cells)));
     const lv = Math.max(0, ...infs.map((i) => i.max));
@@ -315,7 +325,7 @@ export function TargetDrawer() {
     if (!names.some((n) => def.has(n))) return false;
     return inRegion.some((u) => canSend(u) && (c ? u.sigungu === c || cityOf(u.sigungu) === c : u.sigungu === x.name));
   };
-  const rankOf = (x: (typeof r.agg.sigs)[number]) => (sendFirst(x) ? 100000 : 0) + (x.warn?.status === "on" ? 1000 : 0) + regionInfo(x.cells, W.win, W.rules, x.warn).maxP;
+  const rankOf = (x: (typeof r.agg.sigs)[number]) => (sendFirst(x) ? 100000 : 0) + (x.warn?.status === "on" ? 1000 : 0) + regionInfo(x.cells, W.win, W.rules, x.warn, W.fromSlot).maxP;
   const sortedSigs = r.agg.sigs
     .map((x, i) => ({ x, i, v: rankOf(x) }))
     .sort((a, b) => b.v - a.v || a.i - b.i)
@@ -331,7 +341,7 @@ export function TargetDrawer() {
     const us = inRegion.filter((x) => x.sigungu === s.name);
     if (isEtc && !us.length) return null;
     if (GG && !us.length) return null;
-    const inf = regionInfo(s.cells, W.win, W.rules, s.warn);
+    const inf = regionInfo(s.cells, W.win, W.rules, s.warn, W.fromSlot);
     // 눈 강수확률 60% 미만(대설 특보도 아님)인 시·군·구는 보이지 않는다. 60~69%는 보이되 발송 스위치 잠금
     if (inf.max < 1) return null;
     const sendable = def.has(s.name);
@@ -584,6 +594,13 @@ export function TargetDrawer() {
             </div>
           ) : (
             <>
+              {doneJob && (
+                <div className="dw-done" role="status">
+                  <b>{KIND_NAME[bundle]} · {r.n}</b>은 {formatDateTime(doneAt ?? doneJob.approvedAt)}에 ‘{STAGE_NAMES[W.bstage]}’ 승인을 마쳤습니다
+                  ({doneCh}
+                  {doneJob.isSample ? " · 샘플" : ""}). 그래서 묶음 발송에 다시 담기지 않습니다. 아래 ‘발송’ 스위치는 포함할 시·군·구 설정입니다.
+                </div>
+              )}
               <div className="dsum">
                 <div>
                   <small>발송 대상</small>
