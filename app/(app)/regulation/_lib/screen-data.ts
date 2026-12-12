@@ -186,7 +186,7 @@ const BROAD_FIELDS_IN = `(${BROAD_FIELDS_ALL.map(quoteIn).join(",")})`;
 const HS_OR = `and(source.eq.law,name_ko.eq."${HS_TABLE_RULE}"),field.eq."${HS_CODE_FIELD}"`;
 
 /** 위험물·유해화학물질 지정 줄(PostgREST or): 위험물 여부 두 칸 + 지정 고시 줄(이력 앞머리 포함) */
-const HAZMAT_OR = [
+export const HAZMAT_OR = [
   `field.in.(${Object.values(HAZMAT_FIELD).map((f) => `"${f}"`).join(",")})`,
   `field.like."*${DESIGNATION_FIELD.add}*"`,
   `field.like."*${DESIGNATION_FIELD.basis}*"`, // 73단계: 기준(농도) 변경 줄

@@ -40,6 +40,9 @@ import { RecipientsTab } from "./_components/recipients-tab";
 import { CheckLine, SummaryCards } from "./_components/summary-cards";
 import type { CardChecks } from "./_components/summary-cards";
 import { Tabs } from "./_components/tabs";
+import { DeadlinePanel } from "./_components/deadline-panel";
+import { domesticDates, schedule } from "./_lib/deadlines";
+import { extraDates } from "./_lib/deadline-data";
 import { APPLIES_CODES, parseView, shortDateTime } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
@@ -140,8 +143,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const lawData =
     view.tab === "changes"
       ? await (async () => {
-          const [lawView, lawNotices, lawBills] = await Promise.all([loadLawView(db), loadNotices(db), loadBills(db)]);
+          const [lawView, lawNotices, lawBills, extra] = await Promise.all([
+            loadLawView(db), loadNotices(db), loadBills(db), extraDates(db, today),
+          ]);
           return {
+            deadlines: schedule([...domesticDates(lawView.rows, lawNotices, lawItems, antidumping?.rules), ...extra.rows], today),
+            missing: extra.missing,
             rows: lawView.rows,
             lastCheckedAt: lawView.lastCheckedAt,
             notices: lawNotices,
@@ -238,6 +245,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         checks={checks}
       />
       <Tabs view={view} />
+      {lawData && (
+        <DeadlinePanel rows={lawData.deadlines} missing={lawData.missing} today={today}
+          items={items.map(({ no, nameKo }) => ({ no, nameKo }))} />
+      )}
       {view.tab === "changes" && (
         <ChangesTab
           data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: view.size }}
