@@ -39,7 +39,7 @@ export function SnowDashboard() {
       <div className="km-kpi" title={optout ? `수신거부 제외 ${fmt(optout)}` : undefined}>
         <b className="n">{fmt(sum("apt") + sum("gov") + sum("etc"))}</b>
         <div className="t">
-          <b>곳에 오늘 알림을 보내야 해요</b>
+          <b>곳에 알림을 보내야 해요</b>
           <span>
             아파트 {fmt(sum("apt"))} · 관공서 {fmt(sum("gov"))} · 기타 {fmt(sum("etc"))}
           </span>

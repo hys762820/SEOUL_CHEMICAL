@@ -3,7 +3,7 @@
 import { forwardRef } from "react";
 import { fmt, lvText, STAGE_NAMES } from "@/lib/weather/forecast";
 import { bundleKey, splitBundle, type BundleKey } from "@/lib/weather/recipients";
-import { CH, KIND_NAME, KINDS, type StageId } from "@/lib/weather/types";
+import { CH, KIND_NAME, KINDS, type RecipientKind, type StageId } from "@/lib/weather/types";
 import { useWeather, type RegionView } from "./store";
 
 // 지역별 강설 예보는 막대형 하나만 쓴다 (B 타일형 · 보기 버튼은 2026-12-10 삭제)
@@ -15,11 +15,11 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
   // 고른 시간대(위쪽 ‹ 날짜 ›) 값 (2026-12-12): 대설 특보는 지금 발표 상태라 늘 3, 아니면 그 시간대 강수확률로 단계
   const pOf = (r: RegionView) => W.pNow(r.cells);
   const lvOf = (r: RegionView) => (r.info.max === 3 ? 3 : pOf(r) >= rules.pop2 ? 2 : pOf(r) >= rules.pop1 ? 1 : 0);
-  // 나오는 지역은 그대로: 3일 안에 60% 이상 또는 특보. 순서는 고른 시간대 값 (특보 → 확률 높은 순, 같으면 원래 지역 순)
-  const shown = regions
-    .filter((r) => r.info.max >= 1)
-    // 특보끼리는 시간대를 옮겨도 순서가 그대로 (특보 줄은 시간대 값을 보여 주지 않으므로 3일 값으로)
-    .sort((a, b) => lvOf(b) - lvOf(a) || (lvOf(a) === 3 ? b.info.maxP - a.info.maxP : pOf(b) - pOf(a)) || W.order[a.k] - W.order[b.k]);
+  // 나오는 지역은 그대로: 3일 안에 60% 이상 또는 특보.
+  // 순서 (2026-12-12 담당자 요청): 고른 시간대 눈 강수확률이 높은 순. 같으면 대설경보 → 대설주의보 → 특보 없음, 그다음 원래 지역 순.
+  //   (예전에는 특보를 늘 위에 두어, 시간대를 옮겨도 1번부터 순서가 거의 그대로였다)
+  const warnRank = (r: RegionView) => (r.warn?.status === "on" ? (r.warn.level === "warning" ? 2 : 1) : 0);
+  const shown = regions.filter((r) => r.info.max >= 1).sort((a, b) => pOf(b) - pOf(a) || warnRank(b) - warnRank(a) || W.order[a.k] - W.order[b.k]);
   // 담을 수 있는 묶음 = 보낼 곳이 있고 아직 승인 안 한 묶음 (모두 승인된 지역은 ○가 없다)
   // 2026-12-12: 발송 준비가 아닌 지역도 담을 수 있다 (직접 선택 · 60% 이상인 시간대를 강설 기간으로)
   const bundlesOf = (k: string) => KINDS.filter((kd) => W.pickable(k, kd) && !W.isDone(k, kd, W.bstage)).map((kd) => bundleKey(kd, k));
@@ -55,16 +55,19 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
           <div
             className={`rk-list ${shown.some((r) => W.remainOf(r.k) > 0) ? "has-n" : ""}`}
             id="tiles"
-            style={{ gridAutoFlow: "column", gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, auto)` }}
+            style={{
+              gridAutoFlow: "column",
+              gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, auto)`,
+            }}
           >
             {shown.map((r, i) => {
               const l = lvOf(r),
                 bs = bundlesOf(r.k),
                 pk = bs.length > 0 && pickedIn(r.k);
-              const w = l === 3 ? 100 : pOf(r);
               const warnName = r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules);
-              // 특보는 종류 그대로 (대설경보 / 대설주의보, 2026-12-08)
-              const val = l === 3 ? (r.warn ? warnName : "특보") : `${pOf(r)}%`;
+              // 2026-12-12 담당자 요청: 막대(특보는 다 꽉 차서 차이가 안 보임)를 빼고, 특보 지역도 눈 강수확률(%)을 같이 보인다.
+              //   가운데 칸 = 특보 종류(점 + 대설경보 / 대설주의보), 오른쪽 칸 = 고른 시간대 눈 강수확률
+              const p = pOf(r);
               return (
                 <div
                   key={r.k}
@@ -78,15 +81,9 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && W.select(r.k)}
                 >
                   <span className="rb-rk">{i + 1}</span>
-                  <b className="rb-n">
-                    {r.n}
-                  </b>
-                  <span className="rb-tr">
-                    <i style={{ width: `${w}%` }} />
-                  </span>
-                  <span className="rb-v">
-                    {val}
-                  </span>
+                  <b className="rb-n">{r.n}</b>
+                  <span className="rb-w">{l === 3 && (r.warn ? warnName : "대설 특보")}</span>
+                  <span className={`rb-p ${p >= rules.pop2 ? "hi" : p >= rules.pop1 ? "mid" : ""}`}>{p}%</span>
                   {/* 최고 시각('토 오전')은 없앴다 (2026-12-12): 값이 고른 시간대 값이라 */}
                   <span className="rb-s" />
                   {bs.length > 0 ? (
@@ -125,18 +122,7 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
           </div>
           {/* 범례: 강설 예보 지도와 같은 모양·문구 (60~69% / 70% 이상 / 대설 특보) */}
           <div className="km-legend tiles-legend">
-            <span title={`내부 알림: 눈 강수확률 ${rules.pop1}~${rules.pop2 - 1}%`}>
-              <i style={{ background: "var(--lv1)" }} />
-              {rules.pop1}~{rules.pop2 - 1}%
-            </span>
-            <span title={`발송 준비: 눈 강수확률 ${rules.pop2}% 이상`}>
-              <i style={{ background: "var(--lv2)" }} />
-              {rules.pop2}% 이상
-            </span>
-            <span title="대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)">
-              <i style={{ background: "var(--lv3)" }} />
-              대설 특보
-            </span>
+            {/* 2026-12-12: 막대를 뺐으므로 색 칸(60~69% · 70% 이상 · 대설 특보)은 빼고 특보 점만 */}
             {/* 경보·주의보 점 (2026-12-09): 막대형 줄·타일·지도 이름표의 점과 같은 뜻 */}
             <span title="대설경보 지역">
               <b className="wdot w" />
@@ -169,11 +155,13 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
   // 범위 밖으로 나간 묶음은 고른 목록에서 뺀 것으로 본다. 순서: 시·도 순 → 아파트 → 관공서
   // 직접 선택한 묶음(발송 준비가 아닌 지역 · 2026-12-12)도 담긴다. 빠른 선택(all)에는 넣지 않는다
   const canPick: BundleKey[] = W.regions.flatMap((r) => KINDS.filter((kd) => W.pickable(r.k, kd) && !W.isDone(r.k, kd, W.bstage)).map((kd) => bundleKey(kd, r.k)));
-  const picks = canPick.filter((b) => W.pick.has(b)).sort((a, b) => {
-    const A = splitBundle(a),
-      B = splitBundle(b);
-    return W.order[A.k] - W.order[B.k] || KINDS.indexOf(A.kind) - KINDS.indexOf(B.kind);
-  });
+  const picks = canPick
+    .filter((b) => W.pick.has(b))
+    .sort((a, b) => {
+      const A = splitBundle(a),
+        B = splitBundle(b);
+      return W.order[A.k] - W.order[B.k] || KINDS.indexOf(A.kind) - KINDS.indexOf(B.kind);
+    });
   const stageOf = (b: BundleKey): StageId => {
     if (W.todayMode) {
       const t = today.find((p) => bundleKey(p.kind, p.k) === b);
@@ -201,7 +189,9 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
           <span className="wx-no">3</span>묶음 발송
         </b>
       </div>
+      {/* 2026-12-12: 빠른 선택은 '빠른 선택' 이름표 + 네모난 회색 단추로, 담은 지역 칩(흰 카드)과 모양을 다르게 */}
       <div className="bd-quick" id="bdQuick">
+        <span className="bd-lbl">빠른 선택</span>
         {(
           [
             ["all", "발송 준비 전체"],
@@ -240,24 +230,58 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
         }
         {picks.length > 0 && (
           <div className="bd-fill">
+            {/* 2026-12-12 담당자 요청: '아파트 · 서울' 칩이 종류마다 따로 늘어서 지저분 → 지역 하나에 칩 하나(지역 이름 + 담은 종류).
+                × 는 그 지역 묶음을 모두 뺀다(지역별 강설 예보의 ○와 같은 단위). 종류 글자를 누르면 그 종류만 빠지고, 뺀 종류는 흐린 '+ 종류'로 남아 다시 누르면 담긴다 */}
             <div className="bd-chips">
-              {items.map((it) => {
-                const r = W.byKey[it.k];
-                const doneN = W.isDone(it.k, it.kind, it.stage);
-                // 일부 채널만 끝났으면 '문자 완료'처럼 끝난 채널을 붙인다 (2026-12-12)
-                const part = doneN ? [] : W.chanDoneOf(it.k, it.kind, it.stage);
+              {[...new Set(items.map((it) => it.k))].map((k) => {
+                const r = W.byKey[k];
+                const its = items.filter((it) => it.k === k);
+                const allDone = its.every((it) => W.isDone(it.k, it.kind, it.stage));
+                const man = its.some((it) => W.manualOf(it.k, it.kind));
+                // 담을 수 있는데 뺀 종류: 흐린 '+ 기타'로 남겨 다시 누르면 담긴다 (2026-12-12 담당자 요청)
+                const left = KINDS.filter((kd) => W.pickable(k, kd) && !W.isDone(k, kd, W.bstage) && !its.some((it) => it.kind === kd));
+                const setKinds = (add: RecipientKind[], del: RecipientKind[]) => {
+                  const p = new Set(W.pick);
+                  add.forEach((kd) => p.add(bundleKey(kd, k)));
+                  del.forEach((kd) => p.delete(bundleKey(kd, k)));
+                  W.setPick(p);
+                };
                 return (
-                  <span key={it.kind + it.k} className={`bchip l${Math.max(2, r.info.max)} ${doneN ? "done" : ""} ${W.manualOf(it.k, it.kind) ? "man" : ""}`}>
-                    {KIND_NAME[it.kind]} · {r.n}
-                    {W.manualOf(it.k, it.kind) && <em className="bc-man">직접 선택</em>}
-                    {part.length > 0 && <em className="bc-part">{part.map((c) => CH[c]).join("·")} 완료</em>}
+                  <span key={k} className={`bchip rg ${allDone ? "done" : ""} ${man ? "man" : ""}`}>
+                    <b>{r.n}</b>
+                    <span className="bc-kinds">
+                      {its.map((it) => {
+                        const part = W.isDone(it.k, it.kind, it.stage) ? [] : W.chanDoneOf(it.k, it.kind, it.stage);
+                        return (
+                          <button
+                            key={it.kind}
+                            type="button"
+                            className="bc-kind"
+                            title={`${KIND_NAME[it.kind]} 빼기${W.manualOf(it.k, it.kind) ? " · 직접 선택" : ""}${part.length ? ` · ${part.map((c) => CH[c]).join("·")} 완료` : ""}`}
+                            onClick={() => setKinds([], [it.kind])}
+                          >
+                            {KIND_NAME[it.kind]}
+                            {part.length > 0 && <em className="bc-part">✓</em>}
+                          </button>
+                        );
+                      })}
+                      {left.map((kd) => (
+                        <button key={kd} type="button" className="bc-kind add" title={`${KIND_NAME[kd]} 다시 담기`} onClick={() => setKinds([kd], [])}>
+                          + {KIND_NAME[kd]}
+                        </button>
+                      ))}
+                    </span>
+                    {man && <em className="bc-man">직접</em>}
                     <button
-                      aria-label={`${KIND_NAME[it.kind]} ${r.n} 빼기`}
-                      onClick={() => {
-                        const p = new Set(W.pick);
-                        p.delete(bundleKey(it.kind, it.k));
-                        W.setPick(p);
-                      }}
+                      className="bc-x"
+                      aria-label={`${r.n} 묶음 모두 빼기`}
+                      title={`${r.n} 모두 빼기`}
+                      onClick={() =>
+                        setKinds(
+                          [],
+                          its.map((it) => it.kind),
+                        )
+                      }
                     >
                       ×
                     </button>
@@ -265,35 +289,29 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
                 );
               })}
             </div>
-            <div className="bd-sum">
-              <div>
-                <small>보낼 묶음</small>
-                <b>
-                  {todo.length}
-                  <em>개</em>
-                </b>
-              </div>
-              <div>
-                <small>알림 대상</small>
-                <b>
-                  {fmt(tot)}
-                  <em>곳</em>
-                </b>
-              </div>
-              <div>
-                <small>대설 특보</small>
-                <b>
-                  {wn}
-                  <em>개 시·도</em>
-                </b>
-              </div>
+            {/* 2026-12-12: 요약 세 칸 + 긴 버튼 → 한 줄(왼쪽 요약 글자 · 오른쪽 크기에 맞는 발송 버튼) */}
+            <div className="bd-foot">
+              <p className="bd-meta">
+                <b>{todo.length}</b>개 묶음 · <b>{fmt(tot)}</b>곳
+                {wn > 0 && (
+                  <>
+                    {" "}
+                    · 대설 특보 <b>{wn}</b>개 시·도
+                  </>
+                )}
+              </p>
+              <button
+                className="btn btn-primary bd-go"
+                disabled={!todo.length || W.readOnly}
+                onClick={go}
+                title={todo.length ? `${todo.length}개 묶음 차례로 승인 후 발송` : "보낼 묶음 없음"}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" />
+                </svg>
+                {todo.length ? "승인 후 발송" : "보낼 묶음 없음"}
+              </button>
             </div>
-            <button className="btn btn-primary bd-go" disabled={!todo.length || W.readOnly} onClick={go}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" />
-              </svg>
-              {todo.length ? `${todo.length}개 묶음 차례로 승인 후 발송` : "보낼 묶음 없음"}
-            </button>
           </div>
         )}
       </div>
