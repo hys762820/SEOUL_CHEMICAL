@@ -11,7 +11,7 @@ function Bar({ className }: { className: string }) {
 /** 기사 표 한 줄 모양 (제목·언론사 | 나라 | 구분 | 날짜, 실제 표 ROW_GRID 와 같은 칸) */
 function Row({ wide = false }: { wide?: boolean }) {
   return (
-    <span className="grid h-11 grid-cols-[minmax(0,1fr)_72px_148px_100px_88px] items-center gap-x-6 border-b border-line-soft px-2">
+    <span className="grid h-11 grid-cols-[minmax(0,1fr)_72px_148px_100px_88px] items-center gap-x-6 border-b border-line-soft px-4">
       <Bar className={`h-3.5 ${wide ? "w-11/12" : "w-3/4"}`} />
       <Bar className="h-3 w-8" />
       <Bar className="h-3 w-20" />
@@ -40,15 +40,7 @@ function BriefList() {
 function Card() {
   return (
     <span className="block">
-      <span className="block pb-2">
-        <Bar className="h-4 w-32" />
-      </span>
-      <span className="flex gap-1.5 pb-2">
-        {["w-14", "w-16", "w-12", "w-16"].map((w, i) => (
-          <Bar key={i} className={`h-7 rounded-full ${w}`} />
-        ))}
-      </span>
-      <span className="block h-10 rounded-t-md border-b border-line bg-[#f3f5f9]" />
+      <span className="block h-10 rounded-t-card border-b border-line bg-[#f3f5f9]" />
       {[0, 1, 2, 3, 4, 5].map((i) => (
         <Row key={i} wide={i % 2 === 0} />
       ))}
@@ -63,7 +55,7 @@ export function NewsSkeleton() {
       <span className="sr-only">뉴스를 불러오는 중입니다…</span>
       {/* 주요 소식 상자 */}
       {/* 실제 주요 소식과 같은 모양: 흰 바탕 + 빨간 윗줄, 한 칸 목록 (2026-12-11) */}
-      <div aria-hidden="true" className="mb-3 rounded-card shadow-card border border-line border-t-4 border-t-red-700 bg-white px-4 pt-[11px] pb-3 sm:px-5">
+      <div aria-hidden="true" className="mb-4 rounded-card shadow-card border border-line border-t-4 border-t-red-700 bg-white px-4 pt-[11px] pb-3 sm:px-5">
         <span className="mb-1.5 flex items-center gap-2">
           <span className="text-card font-bold text-red-700">주요 소식</span>
           <Bar className="ml-auto h-3 w-8" />
@@ -72,9 +64,9 @@ export function NewsSkeleton() {
         <BriefList />
       </div>
       {/* 탭·검색·목록 */}
-      <div aria-hidden="true" className="rounded-card shadow-card border border-line bg-white px-3 py-3 sm:px-5">
-        {/* 한 줄: 왼쪽 탭, 오른쪽 검색·품목·기간 (실제 화면과 같게, 2026-12-12 뉴스 6) */}
-        <span className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div aria-hidden="true">
+        {/* 한 줄: 왼쪽 탭, 오른쪽 품목·검색·기간. 카드 밖(실제 화면과 같게, 2026-12-12 뉴스 6·8) */}
+        <span className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line">
           <span className="flex flex-wrap gap-1.5">
             {/* 고른 탭 하나만 진하게, 나머지는 글자 탭처럼 옅게 (실제 탭과 같은 모양) */}
             {["w-24", "w-24", "w-16", "w-36", "w-20"].map((w, i) => (
@@ -87,8 +79,11 @@ export function NewsSkeleton() {
             <Bar className="h-8 w-72 rounded-md" />
           </span>
         </span>
-        <p className="mb-2 text-body text-muted">기사를 불러오는 중입니다…</p>
-        <Card />
+        {/* 표 자체가 카드 (2026-12-12) */}
+        <div className="rounded-card shadow-card border border-line bg-white">
+          <Card />
+          <p className="py-3 text-center text-body text-muted">기사를 불러오는 중입니다…</p>
+        </div>
       </div>
     </div>
   );

@@ -340,10 +340,12 @@ export function NewsBoard({
     </div>
     <CollectionStatusBar status={status} now={now} />
     <Briefing domestic={domestic} overseas={overseas} productWords={productWords} ranking={homeRanking} since={now - BRIEF_DAYS * DAY_MS} />
-    <section className="rounded-card shadow-card border border-line bg-white px-3 py-3 sm:px-5">
-      {/* 탭, 검색칸 (수집 시각·수집 버튼은 2026-12-11 화면 제목 줄로 옮김) */}
-      {/* 한 줄: 왼쪽 탭, 오른쪽 끝에 검색·품목·기간 (2026-12-12 뉴스 6). 화면이 좁아 안 들어가면 검색 묶음이 다음 줄로 내려간다 */}
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+      {/* 한 줄: 왼쪽 탭, 오른쪽 끝에 품목·검색·기간 (2026-12-12 뉴스 6). 화면이 좁아 안 들어가면 검색 묶음이 다음 줄로 내려간다.
+          2026-12-12 뉴스 8: 규제 탭처럼 카드 밖(회색 바탕 위)에 둔다. 밑줄 선은 탭 바로 아래에서 줄 전체 너비(100cqw)만큼 이어진다
+          (검색 묶음이 다음 줄로 내려가도 선은 탭 아래). z-20: 기간 설정 상자가 아래 표 머리줄 위에 보이게 */}
+      <div className="@container relative z-20 mb-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="relative isolate max-w-full min-w-0 after:absolute after:bottom-0 after:left-0 after:-z-10 after:h-px after:w-[100cqw] after:bg-line">
         <div role="tablist" aria-label="뉴스 종류" className={`min-w-0 ${TAB_LIST}`}>
           {(Object.keys(SECTIONS) as SectionKey[]).map((key) => (
             <TabButton key={key} active={tab === key} onClick={() => setTab(key)} count={sectionCount(key)}>
@@ -368,6 +370,7 @@ export function NewsBoard({
             </TabButton>
           )}
         </div>
+        </div>
         {/* 검색칸·기간은 기사 목록 탭에서만 쓴다 */}
         {tab !== "chat" && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -381,7 +384,7 @@ export function NewsBoard({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="제목·HS 검색"
-                className="w-full rounded-md border border-line bg-canvas py-1 pr-3 pl-9 text-body outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
+                className="w-full rounded-md border border-line bg-white py-1 pr-3 pl-9 text-body outline-none placeholder:text-faint focus:border-brand-sky"
               />
             </label>
             {/* 스크랩은 기간과 상관없이 모아 두는 곳이라 기간 버튼을 두지 않는다 (제목 검색만) */}
@@ -404,16 +407,17 @@ export function NewsBoard({
           </div>
         )}
       </div>
+      </div>
       {/* HS 코드로 찾을 때 어느 품목으로 거르는지 보인다 (2026-12-07 직원 입장 점검) */}
       {tab !== "chat" && hsHits.length > 0 && (
-        <p className="-mt-1 mb-3 text-body font-semibold text-brand-sky">
+        <p className="-mt-1.5 mb-3 text-body font-semibold text-brand-sky">
           HS {search.trim()} = {hsHits.map((p) => p.name).join(", ")} 기사
         </p>
       )}
 
       {/* 품목을 고른 동안만 짧게 알린다 (2026-12-11: 늘 보이던 긴 안내 문구를 뺌) */}
       {(isSection || tab === "kotra") && product !== ALL && (
-        <p className="-mt-1 mb-3 flex flex-wrap items-center gap-2 text-body text-muted">
+        <p className="-mt-1.5 mb-3 flex flex-wrap items-center gap-2 text-body text-muted">
           <span>
             <b className="text-ink">{product}</b> 기사만 보는 중이에요. 탭 옆 숫자로 어느 탭에 몇 건 있는지 보세요.
           </span>
@@ -422,6 +426,8 @@ export function NewsBoard({
           </button>
         </p>
       )}
+    {/* 흰 카드는 표(ArticleTable)가 스스로 그린다 — 카드 안에 표를 또 넣어 상자가 두 겹으로 보이지 않게 (2026-12-12 담당자 요청, 규제·입찰 표처럼) */}
+    <section aria-label="기사 목록">
       {isSection && (
         <SectionView
           key={tab}
@@ -440,7 +446,7 @@ export function NewsBoard({
       {scrapReady && tab === "scrap" && <ScrapView scraps={scraps} text={q.text} tabOf={scrapTabOf} />}
       {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
       {NEWS_CHAT_ENABLED && (
-        <div hidden={tab !== "chat"}>
+        <div hidden={tab !== "chat"} className={`${CARD} p-4`}>
           <NewsChat />
         </div>
       )}
@@ -783,15 +789,9 @@ function PlacedItem({ a, p, mark, noKind }: { a: NewsArticle; p?: Placed; showBu
   );
 }
 
-/** 구분 칸 글자: "정부 발표"는 남색 굵게, 나머지 분류는 작은 회색. 넘치면 …(전체는 칸에 마우스를 올리면) */
+/** 구분 칸 글자: 모두 같은 보통 굵기 검은 글씨(2026-12-12 담당자 요청: "정부 발표" 굵게 뺌). 넘치면 …(전체는 칸에 마우스를 올리면) */
 function KindText({ gov, cats }: { gov: boolean; cats: string[] }) {
-  return (
-    <span className="min-w-0 truncate text-body text-ink">
-      {gov && <b className="font-bold text-brand-navy">{BTN_GOV}</b>}
-      {gov && cats.length > 0 && " · "}
-      {cats.join(" · ")}
-    </span>
-  );
+  return <span className="min-w-0 truncate text-body text-ink">{[...(gov ? [BTN_GOV] : []), ...cats].join(" · ")}</span>;
 }
 
 /** KOTRA 소식에서 "회사 관련"으로 위에 보여 줄 기사: 제목에 회사 품목·관련 말이 있거나 KOTRA 산업 분류가 화학. 탭 숫자도 이 기준 */
@@ -905,7 +905,7 @@ function KotraCard({
               {/* 기간 버튼(7일·3일 등)으로 좁힌 기간일 수 있어 날짜 수는 적지 않는다 */}
               {selected === ALL ? "이 기간에 회사 관련 KOTRA 기사가 없습니다." : `이 기간에 ${selected} 회사 관련 KOTRA 기사가 없습니다.`}
             </li>
-            <li className="mt-2">
+            <li className="mx-4 mt-3">
             <button
               type="button"
               aria-expanded={showUnrelated}
@@ -949,7 +949,7 @@ function KotraCard({
         )}
           after={
             canFold && (
-              <li className="mt-2">
+              <li className="mx-4 mt-3">
             <button
               type="button"
               aria-expanded={showUnrelated}
@@ -1030,7 +1030,7 @@ function MoreList({
       {after}
       {pages === 1 && <TotalLine count={items.length} />}
       {pages > 1 && (
-        <li className="mt-auto py-2">
+        <li className="mt-auto py-3">
           <nav aria-label="쪽 넘기기" className={`flex-wrap justify-center ${PAGER_ROW}`}>
             {arrow(0, "첫 쪽", "«", current === 0)}
             {arrow(current - 1, "이전 쪽", "‹", current === 0)}
@@ -1087,14 +1087,15 @@ function NewsCard(props: {
   // 2026-12-11 UI 세부(뉴스 1): 카드 안 카드(둥근 테두리 상자)를 없애고, 바깥 카드 안에 바로 표(머리줄 + 한 줄짜리 기사)를 둔다. 오른쪽 상세 칸은 없다.
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 pb-2">
-        <h2 className="text-card font-bold tracking-[-0.02em] text-ink">{props.title}</h2>
-        {props.mode === "sample" && (
+      {/* 칸 이름은 바로 위 탭과 같은 말이라 화면에서는 뺐다(2026-12-12 뉴스 8: 카드가 표 머리줄부터 시작). 화면 읽기 프로그램에는 남긴다 */}
+      <h2 className="sr-only">{props.title}</h2>
+      {props.mode === "sample" && (
+        <div className="pb-2">
           <span className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-1.5 py-0.5 text-body font-semibold text-[#7a5200]">
             샘플 데이터 (저장된 기사 없음)
           </span>
-        )}
-      </div>
+        </div>
+      )}
       {props.chips && <div className="min-w-0 pb-2">{props.chips}</div>}
       <ArticleTable head={props.head}>
         <ul className="flex flex-col">{props.children}</ul>
@@ -1108,9 +1109,9 @@ function NewsCard(props: {
  * 기사 표의 칸: 제목(언론사) | 나라 | 구분 | 날짜 | 스크랩 (2026-12-11 UI 세부, 규제·입찰 표처럼; 뉴스 2 칸 순서, 뉴스 3 언론사를 제목 옆으로·날짜만).
  * 머리줄과 기사 줄이 같이 쓴다. 제목 칸이 남는 폭을 모두 쓴다.
  */
-const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_72px_148px_100px_88px] items-center gap-x-6 px-2"; // 2026-12-12 뉴스 6: 칸 사이 24px(32px 은 나라·구분·날짜가 너무 왼쪽이라 조금 오른쪽으로)
+const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_72px_148px_100px_88px] items-center gap-x-6 px-4"; // 2026-12-12 뉴스 6: 칸 사이 24px(32px 은 나라·구분·날짜가 너무 왼쪽이라 조금 오른쪽으로)
 /** 구분이 없는 탭(물류)의 칸: 구분 칸을 빼고 나라를 날짜 바로 왼쪽으로. 날짜·스크랩 위치는 다른 탭과 같다 (2026-12-12 담당자 요청) */
-const ROW_GRID_NO_KIND = "grid grid-cols-[minmax(0,1fr)_72px_100px_88px] items-center gap-x-6 px-2";
+const ROW_GRID_NO_KIND = "grid grid-cols-[minmax(0,1fr)_72px_100px_88px] items-center gap-x-6 px-4";
 
 /** 표 머리줄 칸에 둘 메뉴 (없으면 칸 이름 글자만) */
 type TableHead = {
@@ -1127,15 +1128,18 @@ type TableHead = {
 const LEAD_COL = "mr-2 w-[104px] shrink-0";
 
 /**
- * 기사 표: 머리줄 + 목록. 좁은 화면(768px 미만)에서는 표를 옆으로 밀어서 본다.
+ * 기사 표: 머리줄 + 목록. 표 자체가 흰 카드라 머리줄이 카드 테두리에 바로 붙는다(2026-12-12). 좁은 화면(768px 미만)에서는 표를 옆으로 밀어서 본다.
  * 넓은 화면에서는 머리줄 메뉴 상자가 잘리지 않게 옆으로 밀기(overflow)를 두지 않는다.
  */
+/** 흰 카드 모양 (공용 rounded-card·shadow-card) */
+const CARD = "rounded-card shadow-card border border-line bg-white";
+
 function ArticleTable({ head = {}, children }: { head?: TableHead; children: React.ReactNode }) {
   return (
-    <div className="max-md:overflow-x-auto">
+    <div className={`${CARD} max-md:overflow-x-auto`}>
       <div className="max-md:min-w-[900px]">
         {/* 언론사(제목 옆)·스크랩 칸은 머리줄 글자를 비운다(2026-12-11 뉴스 2·3) */}
-        <div className={`${head.noKind ? ROW_GRID_NO_KIND : ROW_GRID} h-10 rounded-t-md border-b border-line bg-[#f3f5f9] text-sub font-semibold text-muted`}>
+        <div className={`${head.noKind ? ROW_GRID_NO_KIND : ROW_GRID} h-10 rounded-t-card border-b border-line bg-[#f3f5f9] text-sub font-semibold text-muted`}>
           {/* 2026-12-12 담당자 요청: "제목" → "기사". 스크랩 탭은 앞에 "분야" 칸을 두고 "기사"를 제목 위에 맞춘다 */}
           {head.lead ? (
             <span className="flex min-w-0">
@@ -1342,7 +1346,7 @@ function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tab
       {/* 보관함 안내 문구("나만 보는 보관함입니다…")는 2026-12-12 담당자 요청으로 뺐다 */}
       {/* 묶음(국내·해외·중국·KOTRA) 단추 줄은 2026-12-11 뉴스 3 에서 표 머리줄 '나라 ▼'로 옮겼다 */}
       {scraps.length === 0 ? (
-        <div className="py-12 text-center">
+        <div className={`${CARD} py-12 text-center`}>
           <p className="text-body font-semibold text-ink">아직 스크랩한 기사가 없습니다</p>
           <p className="mt-1.5 text-body text-muted">
             뉴스 목록에서 기사 줄 오른쪽의 <b className="font-semibold text-brand-sky">☆ 스크랩</b>을 누르면 여기로 옮겨집니다.
@@ -1350,7 +1354,7 @@ function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tab
         </div>
       ) : (
         // 거른 결과가 0건이어도 머리줄(거르기 메뉴)은 남긴다(2026-12-12: 전에는 표가 통째로 사라져 '전체'로 되돌릴 수 없었다)
-        <div className="mt-2">
+        <div>
           <ArticleTable
             head={{
               lead: "분야",
@@ -1499,7 +1503,7 @@ function EmptyNote({ message, text, what, hint }: { message?: string; text?: str
 
 function ErrorNote({ message }: { message: string }) {
   return (
-    <li className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-body text-red-700">
+    <li className="m-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-body text-red-700">
       불러오지 못했습니다: {message}
     </li>
   );

@@ -208,7 +208,7 @@ export function Briefing({
     // 2026-12-05 디자인 정리(팀 의견 "너무 촌스럽다"): 분홍 바탕·두꺼운 빨간 테두리·칸마다 상자를 없애고, 흰 바탕 한 상자 안에서 칸은 세로줄로만 나눈다
     // "긴급 N건" 표시와 기사 앞 "긴급" 표시는 두지 않는다 (2026-12-04 사용자 결정). 긴급 기사는 칸 맨 앞에 오는 것으로만 드러난다.
     // 2026-12-04: 한 화면에 다 보이게 위아래 여백과 제목 크기를 줄였다
-    <section className="mb-3 rounded-card shadow-card border border-line border-t-4 border-t-red-700 bg-white px-4 pt-[11px] pb-3 sm:px-5">
+    <section className="mb-4 rounded-card shadow-card border border-line border-t-4 border-t-red-700 bg-white px-4 pt-[11px] pb-3 sm:px-5">
       <div className="mb-1.5 flex flex-wrap items-center gap-2">
         <h2 className="text-card font-bold text-red-700">주요 소식</h2>
         <span className="ml-auto text-sub font-normal text-faint tabular-nums">{list.length}건</span>
