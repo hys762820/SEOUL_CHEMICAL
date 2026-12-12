@@ -80,13 +80,15 @@ function SourcesFooter() {
     </footer>
   );
 }
-import { hasProductWord, productsByHs, type ProductFilter } from "../_lib/product-filter";
+import { hasProductWord, matchesProducts, productsByHs, productsLabel, type ProductFilter } from "../_lib/product-filter";
 import { BTN_GOV, BTN_PRODUCT, SECTIONS, placeDomestic, placeKotra, placeOverseas, type Placed, type SectionKey, isAntiDumping } from "../_lib/board-sections";
+import { isKotraCompanyRelated } from "../_lib/kotra-related";
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, similarGroupIds } from "../_lib/text";
 import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
 import { HeadMenu, type HeadOption } from "./head-menu";
 import { PeriodPicker } from "./period-picker";
+import { ProductPicker } from "./product-picker";
 import { CollectDialog, CollectToast } from "./collect-dialog";
 import { pageItems, PAGER_BOX, PAGER_CURRENT, PAGER_DISABLED, PAGER_IDLE, PAGER_ROW } from "@/lib/shared/pager";
 
@@ -154,28 +156,6 @@ function matchesSearch(a: NewsArticle, f: Filter): boolean {
   // HS 코드 검색은 위 '품목'에서 고른 것과 같은 기준: 저장된 품목 이름이 맞거나 제목에 품목 이름 (2026-12-11: 둘의 결과가 달랐다)
   if (f.words?.length && !(f.products?.includes(a.product ?? "") || f.products?.includes(a.category ?? "") || hasProductWord(a, f.words))) return false;
   return !f.text || a.title.toLowerCase().includes(f.text) || (a.titleKo?.toLowerCase().includes(f.text) ?? false);
-}
-
-/** 품목 고르기 (무역 이슈 탭). 품목 이름 옆에 HS 코드를 보인다 */
-function ProductSelect({ filters, value, onChange }: { filters: ProductFilter[]; value: string; onChange: (v: string) => void }) {
-  return (
-    // "품목" 글자는 2026-12-12 담당자 요청으로 뺌("전체 품목"으로 알 수 있음). 화면 읽기 프로그램에는 이름을 남긴다
-    <select
-      aria-label="품목"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      // 폭을 고정한다: 목록의 긴 이름(HS 코드 포함)에 맞춰 넓어지면 탭 줄에 안 들어간다 (2026-12-12 뉴스 6)
-      className="w-[116px] cursor-pointer rounded-md border border-line bg-white px-2 py-1 text-body font-semibold text-ink outline-none focus:border-brand-sky"
-    >
-      <option value={ALL}>전체 품목</option>
-      {filters.map((p) => (
-        <option key={p.name} value={p.name}>
-          {p.name}
-          {p.hs.length ? ` (HS ${p.hs.join("·")})` : ""}
-        </option>
-      ))}
-    </select>
-  );
 }
 
 /** 검색어나 기간으로 거르고 있는지 (빈 목록 안내 문구를 고를 때 쓴다) */
@@ -259,10 +239,16 @@ export function NewsBoard({
   const [search, setSearch] = useState("");
   // 모든 탭에 함께 적용되는 품목 거르기 (2026-12-10: 예전엔 무역 이슈 탭에만 있어 요소 소식을 보려면 네 탭을 돌아야 했다).
   // 탭을 옮겨도 고른 품목이 유지되고, 탭 옆 숫자에도 반영된다
-  const [product, setProduct] = useState(ALL);
-  const productWordsOf = productFilters.find((p) => p.name === product)?.words;
-  const byProduct = (a: NewsArticle) =>
-    product === ALL || a.product === product || a.category === product || (!!productWordsOf && hasProductWord(a, productWordsOf));
+  // 여러 개를 고를 수 있고 하나라도 맞으면 보인다. 빈 목록 = 전체 품목 (2026-12-12 뉴스 10)
+  const [products, setProducts] = useState<string[]>([]);
+  // "화학 관련만": '회사 품목'이나 '화학 분야' 배지가 붙는 KOTRA 기사만(isKotraCompanyRelated). 품목 고르기 상자 맨 아래 체크칸이고 처음부터 켜져 있다.
+  // 풀면 KOTRA 기사를 모두 날짜순으로 보인다. 화학 분류가 KOTRA 기사에만 있어 그 탭에서만 보이고 걸린다. 품목처럼 탭을 옮겨도 유지된다 (2026-12-12 뉴스 9)
+  const [chemicalOnly, setChemicalOnly] = useState(true);
+  /** KOTRA 표 머리줄 '나라 ▼'. 탭 옆 숫자도 이 나라로 거른 건수라 여기에 둔다 */
+  const [kotraCountry, setKotraCountry] = useState<string>(ALL);
+  const byProduct = (a: NewsArticle) => matchesProducts(a, products, productFilters);
+  /** 안내 글에 쓰는 고른 품목("요소 외 2"). 고르지 않았으면 빈 글자 */
+  const productLabel = products.length ? Object.values(productsLabel(products)).filter(Boolean).join(" ") : "";
   // 나라 거르기(2026-12-11 뉴스 3: 검색 줄 단추 → 표 머리줄 '나라 ▼'): 전체 / 한국 / 해외 / 중국 / 미국 / EU … (관세·규제·시장·수급·물류 탭)
   // 표 나라 칸에 보이는 값으로 거른다. 탭을 옮겨도 유지되고 탭 옆 숫자에도 반영된다
   const [country, setCountry] = useState<string>(ALL);
@@ -305,14 +291,10 @@ export function NewsBoard({
   const beforeCountry = placed.entries.filter(({ a }) => match(a) && byProduct(a));
   const visible = beforeCountry.filter(({ a, p }) => country === ALL || countryOf(a, placed.placeOf.get(a) ?? p) === country);
   const sectionCount = (key: SectionKey) => uniqueByUrl(visible.filter((e) => e.p.section === key).map((e) => e.a)).length;
-  // KOTRA 탭 숫자는 회사 관련 기사 수 (2026-12-08 사용자 결정: 30일 104건 중 업무에 도움 되는 기사는 5~8건뿐인데
-  // 탭 숫자가 104로 가장 커서, 실제로 읽을 양보다 부풀어 보였다). 접힌 기사는 탭 안 "더 보기"로 그대로 본다.
-  // 제목 검색 중에는 접지 않고 다 보여 주므로 검색 결과 전체 수를 센다 (KotraCard 의 canFold 와 같은 기준). 품목 거르기도 적용
+  // KOTRA 탭 숫자는 그 탭 표에 지금 보이는 건수와 늘 같다(품목·검색·기간·나라·화학 관련만, 2026-12-12 뉴스 9)
   const kotraForProduct: Outcome<ArticleListResult> = kotra.ok ? { ...kotra, data: { ...kotra.data, articles: kotra.data.articles.filter(byProduct) } } : kotra;
-  const kotraAll = kotraForProduct.ok ? uniqueByUrl(kotraForProduct.data.articles.filter(match)) : [];
-  const kotraRelated = kotraAll.filter((a) => isKotraCompanyRelated(a, productWords));
-  // 회사 관련 기사가 0건이어도 접어 두므로 0으로 센다 (2026-12-08: 3일로 좁히면 관련 0건이라 전부 펼쳐져 숫자가 오히려 7로 늘었다)
-  const kotraCount = q.text ? kotraAll.length : kotraRelated.length;
+  const kotraView = kotraList(kotraForProduct.ok ? kotraForProduct.data.articles.filter(match) : [], { chemicalOnly, country: kotraCountry, productWords });
+  const kotraCount = kotraView.shown.length;
   const sampleMode = (domestic.ok && domestic.data.mode === "sample") || (overseas.ok && overseas.data.mode === "sample") ? "sample" : undefined;
   const isSection = tab === "rules" || tab === "market" || tab === "logistics";
   // 스크랩한 기사가 원래 어느 탭 기사였는지 (2026-12-12 담당자 요청: 스크랩 탭 제목 왼쪽에 보이고 '구분 ▼'로 거른다).
@@ -375,7 +357,14 @@ export function NewsBoard({
         {tab !== "chat" && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {/* 품목은 모든 기사 탭에. 나라 거르기는 표 머리줄 '나라 ▼' (2026-12-11 뉴스 3) */}
-            {(isSection || tab === "kotra") && <ProductSelect filters={productFilters} value={product} onChange={setProduct} />}
+            {(isSection || tab === "kotra") && (
+              <ProductPicker
+                filters={productFilters}
+                value={products}
+                onChange={setProducts}
+                chemical={tab === "kotra" ? { checked: chemicalOnly, onChange: setChemicalOnly } : undefined}
+              />
+            )}
             <label className="relative w-[150px] max-w-full" title="제목에서 찾기 (예: 요소, 관세, HS 2815)">
               <span className="sr-only">기사 검색</span>
               <SearchIcon />
@@ -416,12 +405,14 @@ export function NewsBoard({
       )}
 
       {/* 품목을 고른 동안만 짧게 알린다 (2026-12-11: 늘 보이던 긴 안내 문구를 뺌) */}
-      {(isSection || tab === "kotra") && product !== ALL && (
+      {(isSection || tab === "kotra") && products.length > 0 && (
         <p className="-mt-1.5 mb-3 flex flex-wrap items-center gap-2 text-body text-muted">
           <span>
-            <b className="text-ink">{product}</b> 기사만 보는 중이에요. 탭 옆 숫자로 어느 탭에 몇 건 있는지 보세요.
+            <b className="text-ink" title={products.join(", ")}>
+              {productLabel}
+            </b> 기사만 보는 중이에요. 탭 옆 숫자로 어느 탭에 몇 건 있는지 보세요.
           </span>
-          <button type="button" onClick={() => setProduct(ALL)} className="cursor-pointer font-semibold text-brand-sky hover:underline">
+          <button type="button" onClick={() => setProducts([])} className="cursor-pointer font-semibold text-brand-sky hover:underline">
             전체 품목으로
           </button>
         </p>
@@ -436,13 +427,23 @@ export function NewsBoard({
           placeOf={placed.placeOf}
           mode={sampleMode}
           text={q.text}
-          product={product}
+          product={productLabel}
           country={country}
           onCountry={setCountry}
           productWords={productWords}
         />
       )}
-      {KOTRA_ENABLED && tab === "kotra" && <KotraCard result={kotraForProduct} q={q} days={kotraDays} productWords={productWords} />}
+      {KOTRA_ENABLED && tab === "kotra" && (
+        <KotraCard
+          result={kotraForProduct}
+          view={kotraView}
+          filtering={isFiltering(q) || products.length > 0}
+          days={kotraDays}
+          productWords={productWords}
+          chemicalOnly={chemicalOnly}
+          onCountry={setKotraCountry}
+        />
+      )}
       {scrapReady && tab === "scrap" && <ScrapView scraps={scraps} text={q.text} tabOf={scrapTabOf} />}
       {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
       {NEWS_CHAT_ENABLED && (
@@ -639,6 +640,7 @@ function SectionView({
   placeOf: WeakMap<NewsArticle, Placed>;
   mode?: SourceMode;
   text: string;
+  /** 고른 품목("요소 외 2"). 전체면 빈 글자 */
   product: string;
   country: string;
   onCountry: (v: string) => void;
@@ -670,7 +672,7 @@ function SectionView({
   const shown = uniqueByUrl((button === ALL ? byCountry : byCountry.filter((e) => inButton(e, button))).map((e) => e.a)).sort(
     (x, y) => byDate(sort, x.publishedAt, y.publishedAt) || rank(x) - rank(y),
   );
-  const what = [product === ALL ? "" : product, country === ALL ? "" : country, button === ALL ? def.label : button].filter(Boolean).join(" ");
+  const what = [product, country === ALL ? "" : country, button === ALL ? def.label : button].filter(Boolean).join(" ");
   return (
     <NewsCard
       tag=""
@@ -691,7 +693,7 @@ function SectionView({
         <EmptyNote
           text={text}
           what={`${what} 기사가`}
-          hint={product === ALL && country === ALL ? undefined : "'품목'이나 표 머리줄 '나라'를 '전체'로 바꾸면 다른 소식도 볼 수 있습니다."}
+          hint={!product && country === ALL ? undefined : "'품목'이나 표 머리줄 '나라'를 '전체'로 바꾸면 다른 소식도 볼 수 있습니다."}
         />
       ) : (
         <MoreList
@@ -745,14 +747,14 @@ function countryOf(a: NewsArticle, p?: Placed): string {
   return COUNTRY_LABEL[p?.region ?? ""] ?? "";
 }
 
-/** 회사 품목 기사 표시 (모든 기사 탭 공통). 2026-12-12: 양옆이 둥근 긴 타원, 색은 홈 배차의 '배송중'과 같은 초록(연한 바탕 · 진한 글자) */
+/** 회사 품목 기사 표시 (모든 기사 탭 공통). 2026-12-12: 양옆이 둥근 긴 타원, 바탕은 홈 배차의 '배송중'과 같은 연한 초록, 글씨는 검은색(뉴스 9) */
 function CompanyBadge({ label = "회사 품목" }: { label?: string }) {
-  return <span className="shrink-0 rounded-full bg-[#eef8e4] px-2 py-px text-tag font-bold text-[#4c8a1c]">{label}</span>;
+  return <span className="shrink-0 rounded-full bg-[#eef8e4] px-2 py-px text-tag font-bold text-ink">{label}</span>;
 }
 
-/** 화학·원료 일반 말이 있는 기사 표시 (회사 품목보다 한 단계 약함). 색은 홈 배차의 '미전달'과 같은 노랑 (2026-12-12) */
+/** 화학·원료 일반 말이 있는 기사 표시 (회사 품목보다 한 단계 약함). 바탕은 홈 배차의 '미전달'과 같은 연한 노랑, 글씨는 검은색 (2026-12-12 뉴스 9) */
 function ChemBadge({ label }: { label: string }) {
-  return <span className="shrink-0 rounded-full bg-[#fff4e2] px-2 py-px text-tag font-bold text-[#a86200]">{label}</span>;
+  return <span className="shrink-0 rounded-full bg-[#fff4e2] px-2 py-px text-tag font-bold text-ink">{label}</span>;
 }
 
 /**
@@ -794,132 +796,96 @@ function KindText({ gov, cats }: { gov: boolean; cats: string[] }) {
   return <span className="min-w-0 truncate text-body text-ink">{[...(gov ? [BTN_GOV] : []), ...cats].join(" · ")}</span>;
 }
 
-/** KOTRA 소식에서 "회사 관련"으로 위에 보여 줄 기사: 제목에 회사 품목·관련 말이 있거나 KOTRA 산업 분류가 화학. 탭 숫자도 이 기준 */
-function isKotraCompanyRelated(a: NewsArticle, productWords: string[]): boolean {
-  return isRelated(a, productWords) || (a.industry?.includes("화학") ?? false);
-}
-
 /** KOTRA 소식의 4개 나라 밖 기사 묶음 이름 */
 const OTHER_COUNTRIES = "그 밖의 나라";
 
-function KotraCard({
-  result,
-  q,
-  days,
-  productWords,
-}: {
-  result: Outcome<ArticleListResult>;
-  q: Filter;
-  days: number;
-  productWords: string[];
-}) {
-  const [country, setCountry] = useState(ALL);
-  const [chemicalOnly, setChemicalOnly] = useState(false);
-  const [showUnrelated, setShowUnrelated] = useState(false);
-  const [sort, setSort] = useState<DateSort>(SORT_NEW);
+/** KOTRA 탭 표에 보일 기사(날짜 정렬 전)와 나라 메뉴. 탭 옆 숫자와 표가 같은 목록을 쓴다 */
+type KotraView = { country: string; countries: [string, number][]; total: number; shown: NewsArticle[]; /** "화학 관련만"을 풀면 더 보이는 건수 */ hidden: number };
 
-  const searched = result.ok
-    ? result.data.articles.filter((a) => matchesSearch(a, q) && (!chemicalOnly || (a.industry?.includes("화학") ?? false)))
-    : [];
+function kotraList(articles: NewsArticle[], o: { chemicalOnly: boolean; country: string; productWords: string[] }): KotraView {
+  const pool = o.chemicalOnly ? articles.filter((a) => isKotraCompanyRelated(a, o.productWords)) : articles;
   // 나라 버튼은 늘 중국 → 인도 → 베트남 → 미국 순서로 보인다.
   // 품목 이름 검색으로 들어온 다른 나라 기사(예: 알제리 요소비료)는 "그 밖의 나라"로 묶는다.
   const isOther = (a: NewsArticle) => !KOTRA_COUNTRIES.includes(a.country ?? "");
-  const inCountry = (a: NewsArticle) => (country === OTHER_COUNTRIES ? isOther(a) : a.country === country);
-  // 회사 품목·화학 관련 기사를 위로 올린다. 같은 무리 안에서는 원래 순서(최신순)를 지킨다.
+  const others = uniqueByUrl(pool.filter(isOther)).length;
+  // "그 밖의 나라"를 고른 뒤 그 기사가 없어지면 메뉴에서도 사라지므로 전체로 돌린다
+  const country = o.country === OTHER_COUNTRIES && others === 0 ? ALL : o.country;
+  const pick = (list: NewsArticle[]) =>
+    uniqueByUrl(country === ALL ? list : list.filter((a) => (country === OTHER_COUNTRIES ? isOther(a) : a.country === country)));
+  const shown = pick(pool);
+  return {
+    country,
+    countries: [
+      ...KOTRA_COUNTRIES.map((c): [string, number] => [c, uniqueByUrl(pool.filter((a) => a.country === c)).length]),
+      ...(others > 0 ? [[OTHER_COUNTRIES, others] as [string, number]] : []),
+    ],
+    total: uniqueByUrl(pool).length,
+    shown,
+    hidden: o.chemicalOnly ? pick(articles).length - shown.length : 0,
+  };
+}
+
+function KotraCard({
+  result,
+  view,
+  filtering,
+  days,
+  productWords,
+  chemicalOnly,
+  onCountry,
+}: {
+  result: Outcome<ArticleListResult>;
+  view: KotraView;
+  /** 품목·검색·기간으로 거르는 중인지 (빈 목록 안내 문구를 고를 때 쓴다) */
+  filtering: boolean;
+  days: number;
+  productWords: string[];
+  /** 품목 고르기의 "화학 관련만" */
+  chemicalOnly: boolean;
+  onCountry: (country: string) => void;
+}) {
+  const [sort, setSort] = useState<DateSort>(SORT_NEW);
   const related = (a: NewsArticle) => isKotraCompanyRelated(a, productWords);
-  // 버튼 숫자는 지금 보이는 기사 기준 (2026-12-08 사용자 의견: 탭은 "5"인데 버튼은 "전체 104·중국 45"라 이상했다).
-  // 관련이 적은 기사가 접혀 있으면 회사 관련 기사만 세고, "더 보기"로 펼치면 전체를 센다. 접는 조건은 아래 canFold 와 같다
-  const folded = !showUnrelated && !q.text && !chemicalOnly && searched.some((a) => !related(a));
-  const pool = folded ? searched.filter(related) : searched;
-  // 버튼 숫자는 목록과 같게 같은 기사를 하나로 센다
-  const otherCount = uniqueByUrl(searched.filter(isOther)).length;
-  const otherShown = uniqueByUrl(pool.filter(isOther)).length;
-  const chips: [string, number][] = [
-    ...KOTRA_COUNTRIES.map((c): [string, number] => [c, uniqueByUrl(pool.filter((a) => a.country === c)).length]),
-    ...(otherShown > 0 ? [[OTHER_COUNTRIES, otherShown] as [string, number]] : []),
-  ];
-  // "그 밖의 나라"를 고른 뒤 새 수집으로 그 기사가 없어지면 버튼이 사라지므로 전체로 돌린다
-  const selected = country === OTHER_COUNTRIES && otherCount === 0 ? ALL : country;
-  // 순서: 초록 "회사 관련"(제목에 회사 품목) → 산업 분류만 화학 → 나머지 (2026-12-05: 회사 관련 기사가 화학 일반 기사 아래 묻히지 않게)
+  // 날짜 순. 같은 시각이면 회사 품목 → 화학 분야 → 나머지 (2026-12-11 뉴스 3)
   const rank = (a: NewsArticle) => (isRelated(a, productWords) ? 0 : related(a) ? 1 : 2);
-  // 2026-12-11 뉴스 3: 날짜 순이 먼저, 같은 시각이면 회사 품목 → 화학 분야 → 나머지
-  const shown = uniqueByUrl(selected === ALL ? searched : searched.filter(inCountry)).sort(
-    (a, b) => byDate(sort, a.publishedAt, b.publishedAt) || rank(a) - rank(b),
-  );
-  // 회사와 관련이 적은 기사(K-뷰티, 치약 표시 기준 등)는 접어 두고 버튼으로 펼친다.
-  // 관련 기사가 하나도 없거나, 검색·화학 관련만으로 이미 좁혔으면 접지 않는다.
-  const relatedCount = shown.filter(related).length;
-  const unrelatedCount = shown.length - relatedCount;
-  // 제목 검색 중일 때만 접지 않는다. (2026-12-04 고침: 예전엔 기간 버튼(최근 30일 등)도 "거르는 중"으로 쳐서,
-  // 기간이 늘 정해져 있는 화면에서는 한 번도 접히지 않고 관련 없는 기사까지 91건이 다 보였다)
-  // 회사 관련 기사가 하나도 없어도 접는다. 그때는 "회사 관련 기사가 없습니다" 안내와 "더 보기"만 보인다 (2026-12-08)
-  const canFold = unrelatedCount > 0 && !q.text && !chemicalOnly;
-  const visible = canFold && !showUnrelated ? shown.filter(related) : shown;
+  const shown = [...view.shown].sort((a, b) => byDate(sort, a.publishedAt, b.publishedAt) || rank(a) - rank(b));
 
   return (
     <NewsCard
       tag="KOTRA"
       tagClass="bg-[#eaf5ee] text-[#1f7a43]"
       title="KOTRA 소식"
-      sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} (다른 나라는 회사 품목 기사만) · 해외시장뉴스와 단신속보 · 위에는 '회사 품목'(제목에 회사 품목)과 '화학 분야'(KOTRA가 화학으로 분류) 기사, 나머지는 접어 둠${savedNote(result)}`}
+      sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} (다른 나라는 회사 품목 기사만) · 해외시장뉴스와 단신속보 · 위에는 '회사 품목'(제목에 회사 품목)과 '화학 분야'(KOTRA가 화학으로 분류) 기사${savedNote(result)}`}
       mode={result.ok ? result.data.mode : undefined}
-      // 나라 단추 줄은 2026-12-11 뉴스 3 에서 표 머리줄 '나라 ▼'로 옮기고, '화학 관련만'만 표 위에 남김
+      // 나라 단추 줄은 2026-12-11 뉴스 3 에서 표 머리줄 '나라 ▼'로, '화학 관련만'은 2026-12-12 뉴스 9 에서 품목 고르기 상자 안으로 옮김
       head={{
         country: (
           <HeadMenu
             label="나라"
-            value={selected}
+            value={view.country}
             defaultValue={ALL}
-            options={[{ value: ALL, label: ALL, count: uniqueByUrl(pool).length }, ...chips.map(([c, n]) => ({ value: c, label: c, count: n }))]}
-            onChange={setCountry}
+            options={[{ value: ALL, label: ALL, count: view.total }, ...view.countries.map(([c, n]) => ({ value: c, label: c, count: n }))]}
+            onChange={onCountry}
           />
         ),
         date: <DateSortMenu value={sort} onChange={setSort} />,
       }}
-      chips={
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            aria-pressed={chemicalOnly}
-            onClick={() => setChemicalOnly((v) => !v)}
-            className={`cursor-pointer rounded-full border px-3 py-1 text-body font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
-              chemicalOnly ? "border-[#a86200] bg-[#fff4e2] text-[#a86200]" : "border-dashed border-[#a86200] bg-white text-[#a86200]"
-            }`}
-          >
-            {chemicalOnly ? "✓ 화학 관련만" : "화학 관련만"}
-          </button>
-        </div>
-      }
       footer="출처: KOTRA 해외시장뉴스 · KOTRA 단신속보뉴스"
     >
       {!result.ok ? (
         <ErrorNote message={result.error} />
       ) : shown.length === 0 ? (
-        <EmptyNote message={isFiltering(q) || chemicalOnly ? undefined : `최근 ${days}일 동안 수집된 ${KOTRA_COUNTRIES.join("·")} 소식이 없습니다.`} />
+        <EmptyNote
+          message={
+            view.hidden > 0
+              ? `회사 품목·화학 분야 기사가 없습니다. 위 품목 고르기에서 "화학 관련만"을 풀면 ${view.hidden}건이 보입니다.`
+              : filtering
+                ? undefined
+                : `최근 ${days}일 동안 수집된 ${KOTRA_COUNTRIES.join("·")} 소식이 없습니다.`
+          }
+        />
       ) : (
-        <>
-        {visible.length === 0 ? (
-          // 회사 관련 기사가 없는 기간(예: 최근 3일): 안내와 "더 보기"만 보인다
-          <ul>
-            <li className="py-6 text-center text-body text-muted">
-              {/* 기간 버튼(7일·3일 등)으로 좁힌 기간일 수 있어 날짜 수는 적지 않는다 */}
-              {selected === ALL ? "이 기간에 회사 관련 KOTRA 기사가 없습니다." : `이 기간에 ${selected} 회사 관련 KOTRA 기사가 없습니다.`}
-            </li>
-            <li className="mx-4 mt-3">
-            <button
-              type="button"
-              aria-expanded={showUnrelated}
-              onClick={() => setShowUnrelated((v) => !v)}
-              className="w-full cursor-pointer rounded-lg border border-line bg-canvas py-2.5 text-body font-semibold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
-            >
-              {showUnrelated
-                ? `회사 품목·화학 분야가 아닌 기사 ${unrelatedCount}건 접기 ▲`
-                : `회사 품목·화학 분야가 아닌 기사 ${unrelatedCount}건 더 보기 ▼`}
-            </button>
-          </li>
-          </ul>
-        ) : (
-        <MoreList key={`${selected}|${sort}|${chemicalOnly}|${showUnrelated}`} items={visible} pageSize={WIDE_PAGE_SIZE} render={(a) => (
+        <MoreList key={`${view.country}|${sort}|${chemicalOnly}`} items={shown} pageSize={WIDE_PAGE_SIZE} render={(a) => (
           <ArticleItem
             key={a.url}
             article={a}
@@ -938,34 +904,14 @@ function KotraCard({
                   <CompanyBadge label="회사 품목" />
                 ) : related(a) ? (
                   <ChemBadge label="화학 분야" />
-                ) : (
-                  showUnrelated && <span className="shrink-0 rounded bg-canvas px-1 py-px text-tag font-semibold text-faint">관련 적음</span>
-                )}
+                ) : null}
               </>
             }
             press={pressText(a)}
             when={formatDate(a.publishedAt)}
           />
         )}
-          after={
-            canFold && (
-              <li className="mx-4 mt-3">
-            <button
-              type="button"
-              aria-expanded={showUnrelated}
-              onClick={() => setShowUnrelated((v) => !v)}
-              className="w-full cursor-pointer rounded-lg border border-line bg-canvas py-2.5 text-body font-semibold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
-            >
-              {showUnrelated
-                ? `회사 품목·화학 분야가 아닌 기사 ${unrelatedCount}건 접기 ▲`
-                : `회사 품목·화학 분야가 아닌 기사 ${unrelatedCount}건 더 보기 ▼`}
-            </button>
-          </li>
-            )
-          }
         />
-        )}
-        </>
       )}
     </NewsCard>
   );
@@ -989,13 +935,10 @@ function MoreList({
   items: given,
   render,
   pageSize = PAGE_SIZE,
-  after,
 }: {
   items: NewsArticle[];
   render: (a: NewsArticle) => React.ReactNode;
   pageSize?: number;
-  /** 기사 목록 바로 아래, 쪽 번호 위에 둘 것 (예: KOTRA "관련이 적은 기사 더 보기") */
-  after?: React.ReactNode;
 }) {
   // AI 가 "업무 관련 적음"으로 본 기사는 목록 맨 뒤로 보낸다 (2026-12-05: 1쪽에 꼭 볼 기사가 먼저 오게).
   // 나머지 기사끼리의 순서는 그대로 둔다 (네이버 기사는 AI 판단을 하지 않아 순서가 바뀌지 않는다)
@@ -1027,7 +970,6 @@ function MoreList({
           {items.slice(current * pageSize, (current + 1) * pageSize).map(render)}
         </ul>
       </li>
-      {after}
       {pages === 1 && <TotalLine count={items.length} />}
       {pages > 1 && (
         <li className="mt-auto py-3">
@@ -1074,7 +1016,6 @@ function NewsCard(props: {
   title: string;
   sub: string;
   mode?: SourceMode;
-  chips?: React.ReactNode;
   footer: React.ReactNode;
   /** 칸 맨 아래에 붙는 안내 (기사 목록 밖) */
   bottomNote?: React.ReactNode;
@@ -1096,7 +1037,6 @@ function NewsCard(props: {
           </span>
         </div>
       )}
-      {props.chips && <div className="min-w-0 pb-2">{props.chips}</div>}
       <ArticleTable head={props.head}>
         <ul className="flex flex-col">{props.children}</ul>
       </ArticleTable>
