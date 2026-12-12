@@ -1129,9 +1129,10 @@ const TILE_TONE = {
 function Tile({ label, sub, value, tone }: { label: string; sub?: string; value: string; tone: keyof typeof TILE_TONE }) {
   return (
     <div className={`flex min-w-0 flex-col rounded-card px-6 py-4 ${TILE_TONE[tone]}`} title={sub}>
-      <div className="lbl flex items-baseline gap-1.5 text-body font-semibold">
-        {label}
-        {sub && <span className="truncate text-body font-normal opacity-80">{sub}</span>}
+      <div className="lbl flex min-w-0 items-baseline gap-1.5 text-body font-semibold">
+        {/* 이름(라벨)은 줄바꿈 없이 그대로, 길면 옆 글(아파트 이름 등)만 … 으로 줄인다 */}
+        <span className="shrink-0 whitespace-nowrap">{label}</span>
+        {sub && <span className="min-w-0 truncate text-body font-normal opacity-80">{sub}</span>}
       </div>
       <div className="mt-1 text-num font-bold leading-none tracking-tight tabular-nums">{value}</div>
     </div>

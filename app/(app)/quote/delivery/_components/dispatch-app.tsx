@@ -2684,7 +2684,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     {
       id: "send",
       label: "확정 목록",
-      count: progress && progress.locked ? `복사 ${routed!.filter((v) => v.locked && sendStateOf(v, links, stopById).state === "sent").length}/${progress.locked}` : "-",
+      count: progress && progress.locked ? `보냄 ${routed!.filter((v) => v.locked && sendStateOf(v, links, stopById).state === "sent").length}/${progress.locked}` : "-",
       cls: progress && progress.locked ? badge.info : badge.neutral,
     },
   ];
