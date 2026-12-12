@@ -1255,19 +1255,16 @@ function ScrapButton({ article }: { article: NewsArticle }) {
         onClick={toggle}
         disabled={pending}
         aria-pressed={on}
-        title={on ? "스크랩 제외" : "내 스크랩 탭으로 옮기기 (내 뉴스 목록에서는 빠지고, 다른 직원에게는 그대로 보임)"}
+        // 마우스를 올려도 설명 풍선은 띄우지 않는다(2026-12-12 담당자 요청). 화면 읽기 프로그램용 이름만 둔다
+        aria-label={on ? "스크랩 제외" : "스크랩하기"}
         className={`shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-body font-semibold disabled:opacity-60 ${
           on
             ? "text-ink hover:bg-canvas"
             : "text-muted hover:bg-brand-sky-pale hover:text-brand-sky focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
         }`}
       >
-        {pending ? "…" : on ? "★ 스크랩" : (
-          <>
-            ☆{/* 2026-12-12 UI 세부 뉴스 8: 스크랩 안 한 줄은 ☆만, 줄에 마우스를 올리면 "스크랩" 글자 */}
-            <span className="sm:hidden sm:group-hover:inline sm:group-focus-within:inline"> 스크랩</span>
-          </>
-        )}
+        {/* 2026-12-12 담당자 요청: ☆만 보이던 것을 원래대로 "☆ 스크랩" 글자까지 늘 보이게 */}
+        {pending ? "…" : on ? "★ 스크랩" : "☆ 스크랩"}
       </button>
     </>
   );
