@@ -3,7 +3,7 @@ import { getG2bClient, type G2bCatalogItem } from "../_adapters/g2b";
 import { currentSource } from "./queries";
 import { assertG2bRoom, recordUsage } from "./usage";
 
-/** 품목 관리 화면에서 읽는 자료. 부르기 전에 requireAllowedUser() 로 권한을 확인한다. */
+/** 품목 자료. 환경설정 › 나라장터 입찰이 public.ts 를 거쳐 쓴다(2026-12-12, 입찰 탭의 품목 관리 화면은 없앰). 부르기 전에 requireAllowedUser() 로 권한을 확인한다. */
 
 export type ItemRow = {
   id: number;
@@ -133,7 +133,7 @@ export type ItemChange = { ok: boolean; message: string };
 /**
  * 품목을 추가한다. 세부품명번호(숫자 10자리)로 등록하고, 이름은 조달청 물품 목록의 세부품명을 쓴다(API 1회).
  * name 은 찾기 목록에서 고를 때만 함께 온다. 조달청에 번호를 묻지 못했을 때 이 이름으로 등록한다.
- * 꺼 둔 품목과 번호가 같으면 새로 만들지 않고 다시 켠다. 품목 관리 화면과 환경설정이 같이 쓴다.
+ * 꺼 둔 품목과 번호가 같으면 새로 만들지 않고 다시 켠다. 환경설정이 public.ts 의 addBidItem 으로 부른다.
  */
 export async function addItem(rawNo: string, rawName: string, by: string): Promise<ItemChange> {
   const name = rawName.trim();
@@ -170,7 +170,7 @@ export async function addItem(rawNo: string, rawName: string, by: string): Promi
   return { ok: true, message: [`'${saveName}'(${no})을 추가했습니다. 다음 수집부터 이 품목의 공고를 받습니다.`, ...notes].join(" ") };
 }
 
-/** 품목을 켜거나 끈다. 지우지 않는다(과거 공고와의 연결을 지키기 위해). 품목 관리 화면은 id 로, 환경설정은 세부품명번호로 부른다. */
+/** 품목을 켜거나 끈다. 지우지 않는다(과거 공고와의 연결을 지키기 위해). 환경설정은 public.ts 의 setBidItemActive 로 세부품명번호를 넘긴다. */
 export async function setItemActive(target: { id: number } | { no: string }, active: boolean, by: string): Promise<ItemChange> {
   const db = createSupabaseAdminClient();
   const query = db.from("bid_items").update({ is_active: active, updated_by: by, updated_at: new Date().toISOString() });

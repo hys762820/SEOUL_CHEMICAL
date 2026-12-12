@@ -52,6 +52,8 @@ export type ItemRow = {
   /** 마지막 변경(서울 시각 "YYYY-MM-DD HH:mm")과 바꾼 사람. 환경설정에서 바꾼 것이 있으면 그것, 없으면 각 탭의 값 */
   changedAt?: string;
   changedBy?: string;
+  /** 품목 줄 오른쪽에 보이는 짧은 말(입찰: 받은 공고 수) */
+  note?: string;
   keywords: KeywordRow[];
 };
 
@@ -65,6 +67,9 @@ export type NewItem = { topic: Topic; name: string; code?: string; en?: string; 
 
 /** 입찰 품목 이름 찾기 결과(지금까지 받은 공고에 나온 품목) */
 export type BidCandidate = { no: string; name: string; noticeCount: number };
+
+/** 입찰 품목 찾기 결과 한 줄(받은 공고 또는 조달청 물품 목록). description·inUse 는 조달청 목록에서 찾았을 때만 */
+export type BidFound = { no: string; name: string; noticeCount: number; description?: string | null; inUse?: boolean };
 
 export const isTopic = (value: unknown): value is Topic => value === "bid" || value === "news" || value === "regulation";
 export const isKind = (value: unknown): value is KeywordKind | "" =>

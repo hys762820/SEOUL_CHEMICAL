@@ -6,13 +6,16 @@
 // 각 탭의 지금 값과 다르면 '탭과 다름', 환경설정에서 추가한 것은 '더함'으로 보인다.
 // 규제는 2026-12-11(규제 110단계, minji 허락)부터 연동: 품목 켜기 = 알림 받기, 품목 추가는 규제 탭과 같은 조회·미리보기(regulation-add-panel.tsx),
 // 추가 품목은 '품목 빼기', HS코드는 보기 전용(규제 탭이 지금 조회하는 10자리).
+// 입찰은 2026-12-12(sanghyeop, 병합 담당 승인)부터 연동: 품목 켜기 = 수집(bid_items), 품목 추가는 입찰 탭에 있던 것과 같은 찾기·번호 확인(bid-add-panel.tsx),
+// 입찰 품목은 지우지 않고 끄기만 한다. 입찰 탭 위에 수집 반영 안내 한 줄을 둔다. 입찰 탭의 '품목 관리' 화면은 없앴다.
 
 import { useMemo, useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import { GearIcon, Modal } from "../../quote/_components/modal";
-import { addItemAction, addKeywordAction, loadSettingsAction, removeAddedAction, searchBidAction, setToggleAction } from "../_lib/actions";
+import { addItemAction, addKeywordAction, loadSettingsAction, removeAddedAction, setToggleAction } from "../_lib/actions";
+import { BidAddPanel } from "./bid-add-panel";
 import { RegulationAddPanel } from "./regulation-add-panel";
-import { KEYWORD_LABEL, READONLY_KINDS, TOPICS, TOPIC_KINDS, type BidCandidate, type ItemRow, type KeywordKind, type NewItem, type Topic, type TopicData } from "../_lib/types";
+import { KEYWORD_LABEL, READONLY_KINDS, TOPICS, TOPIC_KINDS, type ItemRow, type KeywordKind, type NewItem, type Topic, type TopicData } from "../_lib/types";
 
 const smallInputClass =
   "h-8 min-w-0 rounded-lg border border-line bg-white px-2.5 text-body text-ink outline-none placeholder:text-faint focus:border-brand-sky";
@@ -199,9 +202,18 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
           {adding &&
             (topic === "regulation" ? (
               <RegulationAddPanel key={topic} onSaved={reload} />
+            ) : topic === "bid" ? (
+              <BidAddPanel key={topic} have={current?.items ?? []} onSaved={reload} />
             ) : (
-              <AddPanel key={topic} topic={topic} have={current?.items ?? []} onAdd={(input) => change(() => addItemAction(input))} />
+              <AddPanel key={topic} topic={topic} onAdd={(input) => change(() => addItemAction(input))} />
             ))}
+
+          {topic === "bid" && (
+            // 입찰(2026-12-12 연동): 켜고 끄거나 추가하면 다음 정각 수집부터 반영. 업체 분석 횟수도 매시 자동 집계가 맞춘다(손으로 누를 것 없음)
+            <p className="mt-2.5 rounded-lg bg-brand-sky-pale px-3 py-2 text-body text-ink">
+              켠 품목의 공고를 매시 정각에 수집합니다. 켜고 끄거나 추가하면 다음 정각부터 반영되고, 새 품목은 지난 5년 치 공고도 자동으로 받습니다.
+            </p>
+          )}
 
           {message && (
             <p role="alert" className="mt-2 text-body font-semibold text-red-700">
@@ -303,7 +315,7 @@ function ItemBlock({
   onRemove: (kind: KeywordKind | "", keyword: string) => Promise<string>;
 }) {
   const hasKeywords = TOPIC_KINDS[topic].length > 0;
-  const changed = !item.added && (item.enabled !== item.tabEnabled || item.keywords.some((k) => k.enabled !== k.tabEnabled));
+  const changed = topic !== "bid" && !item.added && (item.enabled !== item.tabEnabled || item.keywords.some((k) => k.enabled !== k.tabEnabled));
   return (
     <div className={`min-w-0 border-b transition-colors ${nextOpen ? "border-[#d6dde9]" : "border-line-soft"} ${open ? "bg-[#f6f8fc]" : ""}`}>
       <div className="flex items-center gap-3 px-4 py-1.5">
@@ -321,6 +333,7 @@ function ItemBlock({
           {changed && <Badge title="각 탭의 지금 설정과 다릅니다. 연동하면 이 값으로 바뀝니다.">탭과 다름</Badge>}
           <span className={`ml-auto flex flex-none items-center gap-1 text-body font-semibold whitespace-nowrap ${open ? "text-brand-navy" : "text-muted"}`}>
             {hasKeywords && `키워드 ${item.keywords.filter((k) => k.enabled).length}/${item.keywords.length}`}
+            {item.note && <span className="text-sub font-normal text-muted">{item.note}</span>}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`transition-transform ${open ? "rotate-180" : ""}`}>
               <path d="m6 9 6 6 6-6" />
             </svg>
@@ -637,27 +650,13 @@ const DIRECT_FIELDS: Record<Topic, { field: "code" | "en" | "cas" | "hs"; placeh
   ],
 };
 
-/** 품목 추가: 입찰은 '품목 찾기'(받은 공고에 나온 품목) + '직접 입력', 뉴스·규제는 '직접 입력' */
-function AddPanel({ topic, have, onAdd }: { topic: Topic; have: ItemRow[]; onAdd: (input: NewItem) => Promise<string> }) {
-  const haveNames = new Set(have.map((i) => i.name));
-  const haveNos = new Set(have.map((i) => i.sub?.replace(/\D/g, "") ?? ""));
-  const [word, setWord] = useState("");
-  const [found, setFound] = useState<BidCandidate[] | null>(null);
+/** 품목 추가(뉴스): '직접 입력'. 규제는 RegulationAddPanel, 입찰은 BidAddPanel */
+function AddPanel({ topic, onAdd }: { topic: Topic; onAdd: (input: NewItem) => Promise<string> }) {
   const [form, setForm] = useState<Omit<NewItem, "topic">>({ name: "" });
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, startBusy] = useTransition();
   const fields = DIRECT_FIELDS[topic];
-
-  function search() {
-    setError("");
-    setDone("");
-    startBusy(async () => {
-      const result = await searchBidAction(word);
-      if (result.ok) setFound(result.candidates);
-      else setError(result.message);
-    });
-  }
 
   function add(input: Omit<NewItem, "topic">) {
     setError("");
@@ -674,42 +673,6 @@ function AddPanel({ topic, have, onAdd }: { topic: Topic; have: ItemRow[]; onAdd
 
   return (
     <div className="mt-2.5 grid gap-2 rounded-lg border border-line bg-white px-3 py-2.5">
-      {topic === "bid" && (
-        <>
-          <form
-            className="flex flex-wrap items-center gap-1.5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              search();
-            }}
-          >
-            <span className="w-[64px] text-body font-bold text-ink">품목 찾기</span>
-            <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="품목 이름" aria-label="품목 이름으로 찾기" className={`${smallInputClass} w-[220px] max-w-full`} />
-            <button type="submit" disabled={busy || word.trim().length < 2} className={smallButtonClass}>
-              찾기
-            </button>
-          </form>
-          {found && (
-            <ul className="max-h-[160px] overflow-y-auto rounded-md border border-line bg-white">
-              {found.length === 0 && <li className="px-3 py-2 text-sub text-faint">찾는 품목이 없습니다. 직접 입력하세요.</li>}
-              {found.map((c) => (
-                <li key={c.no} className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5 text-body last:border-b-0">
-                  <span className="min-w-0 truncate font-semibold text-ink">{c.name}</span>
-                  <span className="text-sub text-faint tabular-nums">{c.no}</span>
-                  <span className="text-sub text-faint">공고 {c.noticeCount}건</span>
-                  {haveNames.has(c.name) || haveNos.has(c.no) ? (
-                    <span className="ml-auto text-sub font-semibold whitespace-nowrap text-faint">이미 있음</span>
-                  ) : (
-                    <button type="button" disabled={busy} onClick={() => add({ name: c.name, code: c.no })} className={`${smallButtonClass} ml-auto h-7`}>
-                      추가
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
       <form
         className="flex flex-wrap items-center gap-1.5"
         onSubmit={(e) => {

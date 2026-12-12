@@ -32,7 +32,6 @@ const MENU: MenuItem[] = [
       { href: "/bid/result", label: "개찰 결과", icon: "award" },
       { href: "/bid/trend", label: "단가 추세", icon: "chart" },
       { href: "/bid/company", label: "업체 분석", icon: "award" },
-      { href: "/bid/items", label: "품목 관리", icon: "sliders" },
     ],
   },
   {
