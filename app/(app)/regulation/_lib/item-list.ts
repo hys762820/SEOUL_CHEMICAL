@@ -132,15 +132,28 @@ export function toListItem(r: CustomItemRow): ListItem {
   };
 }
 
-/** 기본 28종만(DB 없이 돌 때). */
+// 자동 증가 추가 품목(29부터)과 분리된 고정 번호. HSK가 없으므로 세관장확인에 MKP 코드를 대입하지 않는다.
+export const DKP: ListItem = {
+  no: 9001, nameKo: "DKP", cas: "7758-11-4", hs6: "283524", hsk10: [],
+  custom: false, sharedCode: "예", use: "미확인",
+  note: "CAS·이름 감시 중. MKP와 HS 6자리 공유, HSK 10자리 미확정으로 세관장확인 제외",
+};
+
+export function mergeWatchItems(custom: ListItem[]): ListItem[] {
+  const items = [...baseItemList(), ...custom];
+  if (!custom.some(it => it.cas === DKP.cas)) {
+    if (custom.some(it => it.no === DKP.no)) throw new Error("DKP 감시 번호가 추가 품목과 겹칩니다.");
+    items.push(DKP);
+  }
+  return items.sort((a, b) => a.no - b.no);
+}
+
+/** 회사 원본의 기본 28종. */
 export function baseItemList(): ListItem[] {
   return REGULATION_ITEMS.map((it) => ({ ...it, custom: false }));
 }
 
-/** 지금 품목 목록: 기본 28종 + 추가 품목(켜진 것), 번호 순. db가 없으면 28종만. */
+/** 회사 기본 품목, DKP, 활성 추가 품목을 번호 순으로 반환한다. */
 export async function loadItemList(db: SupabaseClient | null): Promise<ListItem[]> {
-  const base = baseItemList();
-  if (!db) return base;
-  const custom = (await loadCustomItems(db)).map(toListItem);
-  return [...base, ...custom].sort((a, b) => a.no - b.no);
+  return mergeWatchItems(db ? (await loadCustomItems(db)).map(toListItem) : []);
 }

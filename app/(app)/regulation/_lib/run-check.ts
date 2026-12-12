@@ -23,6 +23,7 @@ import { getKecoGhsAdapter } from "../_adapters/keco-ghs";
 import { getKoshaMsdsAdapter } from "../_adapters/kosha-msds";
 import { getMofImdgAdapter } from "../_adapters/mof-imdg";
 import { getNfaHazmatAdapter } from "../_adapters/nfa-hazmat";
+import { recoverGazetteNotices } from "./gazette";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { alertSiteUrl, buildRegulationAlert, getAlertRecipients, lawCauseKey, seoulDate } from "./alert";
@@ -386,9 +387,9 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       markLawDone();
     }
   });
-  // ---- 국회 법률안(열린국회정보, 30단계). 키가 없으면 샘플(기록 안 함)이라 시간 부족으로 건너뛸 때도 기록하지 않는다 ----
+  // ---- 국회 법률안(열린국회정보, 30단계). 인증 누락과 시간 초과도 운영 기록에 남긴다 ----
   const laneC = runLane("C 국회", async (lg) => {
-    const bills = await step("국회 법률안", () => runBillsStep({ db, dryRun, startedAt, log: lg, progress: opts.progress }), () => skipped<BillsStepResult>(false), (r) => r.success, lg);
+    const bills = await step("국회 법률안", () => runBillsStep({ db, dryRun, startedAt, log: lg, progress: opts.progress }), () => skipped<BillsStepResult>(writing), (r) => r.success, lg);
     await recordStep(BILL_RUN_SOURCE, bills, bills.found, db && bills.mode === "real", lg);
     return bills;
   });
@@ -795,8 +796,8 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   } finally {
     markGazetteDone();
   }
-  // ---- 입법예고·행정예고 (국민참여입법센터). 관보 뒤(관보가 넣은 예고 줄을 채움). 운영에서는 IP 때문에 못 받는 날이 많아 시간 부족으로 건너뛸 때 기록하지 않는다 ----
-  const noticeStep = await step("입법예고", () => runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress }), () => skipped<NoticeStepResult>(false), (r) => r.success);
+  // ---- 입법예고·행정예고 (국민참여입법센터). 관보 뒤(관보가 넣은 예고 줄을 채움). 관보 성공과 별도로 기록한다 ----
+  const noticeStep = await step("입법예고", () => runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress }), () => skipped<NoticeStepResult>(writing), (r) => r.success);
   await recordStep(NOTICE_RUN_SOURCE, noticeStep, noticeStep.found, db && noticeStep.mode === "real");
   rec.lanes.push({ name: "A 공공데이터포털", seconds: secSince(tLaneA) });
   // 다른 묶음 기다리기(각 단계는 오류를 밖으로 던지지 않는다)
@@ -1355,10 +1356,12 @@ async function runGazetteStep(ctx: {
   const out: GazetteStepResult = { mailChanges: [], newNotices: [], found: 0, record: false, success: true, note: "" };
   const adapter = getGazetteAdapter();
   log("");
-  log(`== 전자관보 (관보 목록 정보${adapter.source === "real" ? "" : ", 샘플 — REGULATION_DATA_GO_KR_KEY 없음"})`);
+  log("== 전자관보 (관보 목록 정보)");
   if (!db || adapter.source !== "real") {
-    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음).");
-    out.note = "건너뜀(키 없음)";
+    out.record = Boolean(db) && !dryRun;
+    out.success = false;
+    out.errorText = out.note = "건너뜀: 관보 수집 인증 또는 DB 연결 없음";
+    log(out.note);
     return out;
   }
   const canWrite = !dryRun;
@@ -1373,7 +1376,16 @@ async function runGazetteStep(ctx: {
     const got = await fetchGazetteDaily(adapter, today, from);
     const plan = await planGazette(db, got, ctx.items);
     // 83단계: 같은 목록의 입법·행정예고(감시 법령·고시, 덤핑방지관세 품목). 법제처 API 가 막혀도 이쪽은 저장한다
-    const np = await planGazetteNotices(db, got, adNoticeMatcher(await loadAdItemIndex(db)));
+    let notices = got;
+    try {
+      notices = await recoverGazetteNotices(adapter, today, from, got);
+    } catch {
+      // 소급 조회 장애로 오늘 받은 관보까지 버리지 않는다.
+      out.success = false;
+      out.errorText = "과거 관보 예고 조회 실패. 오늘 자료는 처리하고 다음 실행에서 재시도";
+      log(out.errorText);
+    }
+    const np = await planGazetteNotices(db, notices, adNoticeMatcher(await loadAdItemIndex(db)));
     const nn = (a: string) => np.lines.filter((l) => l.action === a).length;
     out.found = plan.lines.length;
     out.note =
@@ -1423,8 +1435,10 @@ async function runDesignationStep(ctx: {
   log("");
   log("== 유해화학물질 지정 고시 (국가법령정보)");
   if (!db || adapter.source !== "real") {
-    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음).");
-    out.note = "건너뜀(키 없음)";
+    out.record = Boolean(db) && !dryRun;
+    out.success = false;
+    out.errorText = out.note = "건너뜀: 지정 고시 인증 또는 DB 연결 없음";
+    log(out.note);
     return out;
   }
   try {
@@ -1646,7 +1660,7 @@ type BillsStepResult = { mode: "real" | "sample"; changes: Change[]; found: numb
  * 감시 법률 11개 이름마다 TVBPMBILL11 1번 + 가결 안 중 공포일을 모르는 것 ALLBILL 많아야 3번(law-bills.ts).
  * 표가 비어 있으면 기준만(변경 내역 없음). 본회의 가결로 바뀐 안만 변경 내역. 오류는 밖으로 던지지 않는다.
  */
-async function runBillsStep(ctx: {
+export async function runBillsStep(ctx: {
   db: ReturnType<typeof createSupabaseAdminClient> | null;
   dryRun: boolean;
   startedAt: Date;
@@ -1659,8 +1673,10 @@ async function runBillsStep(ctx: {
   log("");
   log(`== 국회 법률안 (열린국회정보${adapter.source === "real" ? "" : ", 샘플 — REGULATION_ASSEMBLY_KEY 없음"})`);
   if (!db || adapter.source !== "real") {
-    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음, 실패로 세지 않음).");
-    out.note = "건너뜀(키 없음)";
+    out.record = Boolean(db) && !dryRun;
+    out.success = false;
+    out.errorText = out.note = db ? "건너뜀: 수집 인증 정보 없음" : "건너뜀: DB 연결 없음";
+    log(out.note);
     return out;
   }
   const canWrite = !dryRun;
@@ -1787,7 +1803,7 @@ type NoticeStepResult = {
  * 하루 목록 4번 + 바뀐 것만 상세(law-notices.ts). 쓰는 실행(dry-run 아님, DB 있음, 실제 키)만 표에 쓴다.
  * 401·403(승인 전, 신청한 IP 가 아닌 곳)이면 이 단계만 건너뛰고 기록에 쉬운 말로 남긴다. 오류는 밖으로 던지지 않는다.
  */
-async function runNoticeStep(ctx: {
+export async function runNoticeStep(ctx: {
   db: ReturnType<typeof createSupabaseAdminClient> | null;
   dryRun: boolean;
   startedAt: Date;
@@ -1800,8 +1816,10 @@ async function runNoticeStep(ctx: {
   log("");
   log(`== 입법예고·행정예고 (국민참여입법센터${adapter.source === "real" ? "" : ", 샘플 — REGULATION_LAWMAKING_OC 없음"})`);
   if (!db || adapter.source !== "real") {
-    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음).");
-    out.note = "건너뜀(키 없음)";
+    out.record = Boolean(db) && !dryRun;
+    out.success = false;
+    out.errorText = out.note = db ? "건너뜀: 수집 인증 정보 없음" : "건너뜀: DB 연결 없음";
+    log(out.note);
     return out;
   }
   const canWrite = !dryRun;

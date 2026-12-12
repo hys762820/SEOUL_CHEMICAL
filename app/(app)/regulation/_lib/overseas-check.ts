@@ -412,7 +412,7 @@ function itemQueries(site: SiteInfo, items: ListItem[]): { queries: ItemQuery[];
       skipped.push(it.no);
       continue;
     }
-    queries.push({ no: it.no, terms, cas: byCode ? it.cas : "", hs6: site.source === "us-fr" ? it.hs6 : "" });
+    queries.push({ no: it.no, terms, cas: byCode ? it.cas : "", hs6: site.source === "us-fr" && it.hs6 !== "283524" ? it.hs6 : "" });
   }
   return { queries, skipped };
 }

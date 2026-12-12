@@ -34,7 +34,13 @@ function norm(s: string): string {
 const LAW_NAMES = LAW_WATCH.filter((w) => w.kind === "law")
   .map((w) => ({ w, n: norm(w.name) }))
   .sort((a, b) => b.n.length - a.n.length);
-const RULE_NAMES = LAW_WATCH.filter((w) => w.kind === "admrul").map((w) => ({ w, ns: [...new Set([norm(w.name), norm(w.query)])] }));
+// 지정 고시 확정본은 별도 수집한다. 예고 단계에서도 정식명과 축약명을 인식한다.
+const designationNotices: LawWatch[] = [
+  ["인체급성유해성물질, 인체만성유해성물질 및 생태유해성물질의 지정고시", "인체등유해성물질의 지정고시"],
+  ["제한물질·금지물질의 지정", "제한물질·금지물질의 지정"],
+  ["사고대비물질의 지정", "사고대비물질의 지정"],
+].map(([name, query]) => ({ kind: "admrul", name, query, applies: "확인 필요", appliesNote: null, why: "화학물질 지정 변경 예고" }));
+const RULE_NAMES = [...LAW_WATCH, ...designationNotices].filter((w) => w.kind === "admrul").map((w) => ({ w, ns: [...new Set([norm(w.name), norm(w.query)])] }));
 /** 법령 이름 바로 뒤에 와야 하는 말(이름이 더 이어지는 다른 규정을 거르려고) */
 const AFTER_LAW_NAME = /^(일부|전부|제정|폐지|개정|안|령안|규칙안|및|등|\()/;
 
@@ -48,7 +54,7 @@ export function matchNoticeLaw(n: Pick<LawNotice, "kind" | "title">): LawWatch |
     }
     return null;
   }
-  return RULE_NAMES.find(({ ns }) => ns.some((x) => t.includes(x)))?.w ?? null;
+  return RULE_NAMES.find(({ ns }) => ns.some((x) => t.replaceAll(",", "").includes(x.replaceAll(",", ""))))?.w ?? null;
 }
 
 // ---- 줄 ----

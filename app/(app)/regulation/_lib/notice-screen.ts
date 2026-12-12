@@ -6,7 +6,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NOTICES_TABLE } from "./law-notices";
-import { GAZETTE_RUN_SOURCE } from "./gazette-view";
+import type { RunRecord } from "./failure-streak";
 import { isGazetteNoticeSeq } from "./gazette-notices";
 import { noticeMentionNote } from "./item-mention";
 import { loadItemList } from "./item-list";
@@ -131,19 +131,18 @@ export async function loadNoticesPage(
   };
 }
 
-/**
- * 화면 마지막 확인 줄의 예고 부분: 가장 최근 예고 단계 기록이 성공이면 그 시각, 아니면(등록된 IP 가 아님 등) 또는 기록이 없으면 "준비 중".
- */
-export async function loadNoticeCheck(db: SupabaseClient): Promise<{ at: string | null }> {
-  // 83단계: 예고는 전자관보(regulation-gazette, IP 제한 없음)로도 받는다. 둘 중 하나라도 그날 성공했으면 받은 것으로 본다
-  // (법제처만 실패한 날은 안내를 띄우지 않고, 관보로만 받은 예고의 마감일이 "원문 확인"으로 보인다)
-  const last = async (source: string) => {
-    const { data, error } = await db.from("collection_runs").select("finished_at, success").eq("source", source).order("started_at", { ascending: false }).limit(1);
-    if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
-    const r = data?.[0];
-    return r?.success && r.finished_at ? String(r.finished_at) : null;
-  };
-  const [lawmaking, gazette] = await Promise.all([last(NOTICE_RUN_SOURCE), last(GAZETTE_RUN_SOURCE)]);
-  const at = [lawmaking, gazette].filter((x): x is string => Boolean(x)).sort().at(-1) ?? null;
-  return { at };
+/** 최신순 실행 기록에서 출처별로 확인한다. 관보가 입법센터의 마감일을 대신하지 않는다. */
+export function noticeGaps(runs: RunRecord[], domestic: string | null, now = Date.now()) {
+  return [
+    [NOTICE_RUN_SOURCE, "국민참여입법센터"],
+    ["regulation-assembly", "국회 법률안"],
+    ["regulation-gazette", "전자관보"],
+  ].flatMap(([source, label]) => {
+    const history = runs.filter((r) => r.source === source);
+    const latest = history[0];
+    const last = history.find((r) => r.success)?.startedAt;
+    const day = (iso: string) => Math.floor((Date.parse(iso) + 9 * 3600000) / 86400000);
+    if (latest?.success && last && (!domestic || day(last) >= day(domestic)) && now - Date.parse(last) <= 26 * 3600000) return [];
+    return [{ source, label, last, reason: !latest ? "최근 기록 없음" : latest.success ? "수집 지연" : "수집 실패 또는 건너뜀" }];
+  });
 }

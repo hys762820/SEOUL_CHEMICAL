@@ -86,7 +86,7 @@ export function itemStatuses(d: ItemDetail, today: string, failures: readonly Fa
   const failed = failedSourcesOf(d, failures);
   const codes = d.slots.filter((s) => s.enabled).map((s) => s.code);
   const customsFailed = failures.some((f) => f.label === SOURCE_INFO.customs.label && (f.key === "" || codes.includes(f.key)));
-  const collected = customsCollected(d);
+  const collected = codes.length > 0 && customsCollected(d);
   /** 예전 값이면 마지막으로 정상 확인한 시각을 붙인다 */
   const at = <T extends Judged>(j: T, s: ChemSource | "customs"): T => (j.stale ? { ...j, checkedAt: d.seenBySource[s] ?? null } : j);
   return {

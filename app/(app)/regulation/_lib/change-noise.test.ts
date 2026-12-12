@@ -173,6 +173,13 @@ describe("법령 개정·시행일 정정·폐지", () => {
     expect(c).toMatchObject([{ field: LAW_EFFECTIVE_FIELD, effective_on: "2027-06-01" }]);
     expect(mail(c)?.text).toContain("시행일 바뀜");
   });
+  it("고시 시행일과 조항별 날짜 변경을 감지한다", () => {
+    expect(plan(ver({kind:"admrul", effectiveOn:"2027-02-02"}), row({kind:"admrul"}))).toMatchObject([{field: LAW_EFFECTIVE_FIELD}]);
+    const r = row({effectiveDates:["2027-01-01","2027-03-03"]});
+    expect(plan(ver({effectiveDates:["2027-01-01","2027-04-04"]}),r)[0].after_value).toContain("2027-04-04");
+    expect(plan(ver({effectiveDates:["2027-03-03","2027-01-01"]}),r)).toEqual([]);
+    expect(plan(ver({effectiveDates:[],baseMissing:true}),r)).toEqual([]);
+  });
   it("시행일이 여러 개인 판은 고르는 날이 달라져도 알리지 않는다(거짓 알림 막기)", () => {
     const dates = ["2027-01-01", "2027-06-01"];
     expect(plan(ver({ effectiveOn: "2027-06-01", effectiveDates: dates }), row({ effectiveDates: dates }))).toEqual([]);

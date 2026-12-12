@@ -195,7 +195,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
                 </p>
               )}
               {/* 입법·행정예고 단계만 실패했거나 기록이 없을 때만(국내 확인과 같은 작업이라 보통은 쓰지 않음) */}
-              {c.key === "domestic" && checks.noticesMissing && <p className="text-sub text-muted">입법·행정예고는 아직 받지 못했습니다</p>}
+              {c.key === "domestic" && checks.noticesMissing && <p className="text-sub text-muted">입법센터 수집이 불완전해 의견 마감일이 빠질 수 있습니다</p>}
               {(c.tags.length > 0 || c.extra) && (
                 // 한 줄: "시행 예정 N건"(지정 카드) · 이름표 · 태그(넘치면 "+N")
                 <div className="flex min-w-0 items-start gap-2">

@@ -20,7 +20,7 @@ export const FAILURE_STREAK_ALERT = 3;
 
 /** 실행 기록 출처(collection_runs.source) 중 규제 매일 확인이 남기는 것 */
 // regulation-hs(매일 HS 점검 UNI-PASS)는 2026-12-05(40단계)부터 남기지 않아 뺀다(지난 실패 기록으로 알림이 남지 않게).
-export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-assembly", "regulation-agency-notices", "regulation-gazette", "regulation-designation", "regulation-food-additive", "regulation-mfds", "regulation-impfood", "regulation-supply"] as const;
+export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-assembly", "regulation-lawmaking", "regulation-agency-notices", "regulation-gazette", "regulation-designation", "regulation-food-additive", "regulation-mfds", "regulation-impfood", "regulation-supply"] as const;
 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
@@ -97,8 +97,10 @@ export function failureKeys(r: RunRecord): FailureKey[] {
   } else if (r.source === "regulation-gazette") {
     // 전자관보(2026-12-05, 37단계): 출처 하나(품목 열쇠 없음). 키가 없어 샘플로 돈 날은 기록하지 않는다(run-check.ts)
     add("관보(행정안전부 전자관보)");
+  } else if (r.source === "regulation-lawmaking") {
+    add("입법·행정예고(국민참여입법센터)");
   } else if (r.source === "regulation-assembly") {
-    // 국회 법률안(2026-12-04, 30단계): 출처 하나(품목 열쇠 없음). 키가 없어 샘플로 돈 날은 기록하지 않는다(run-check.ts)
+    // 국회 법률안은 품목 구분 없이 출처별로 집계한다.
     add("국회 법률안(열린국회정보)");
   } else if (r.source === "regulation-law") {
     // 법령 기록의 오류는 "법령 이름: 오류" 줄들, 통째로 실패하면 그 밖의 글. 이름을 못 읽으면 출처만.

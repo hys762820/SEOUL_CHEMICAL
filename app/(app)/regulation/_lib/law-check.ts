@@ -236,6 +236,18 @@ function versionChanged(old: DbLawRow, v: LawVersion): boolean {
   return old.versionKey !== v.versionKey || old.promulgatedOn !== v.promulgatedOn || old.promulgationNo !== v.promulgationNo;
 }
 
+function effectiveChange(old: DbLawRow, version: LawVersion): boolean {
+  if (!old.effectiveOn || !version.effectiveOn || version.baseMissing) return false;
+  if (version.kind === "admrul" || (onlyDate(old) && onlyDate(version))) return old.effectiveOn !== version.effectiveOn;
+  if (!old.effectiveDates?.length || !version.effectiveDates?.length) return false;
+  const key = (xs: string[]) => [...new Set(xs)].sort().join("|");
+  return key(old.effectiveDates) !== key(version.effectiveDates);
+}
+
+function dateSummary(v: Parameters<typeof versionText>[0] & { effectiveDates?: string[] | null }, today: string) {
+  return versionText(v, today) + ((v.effectiveDates?.length ?? 0) > 1 ? " / 조항별 시행 " + v.effectiveDates?.join(", ") : "");
+}
+
 /** 시행일이 하나뿐인 판인지(시행일 목록을 받았고 그 하나가 법 전체 시행일) */
 const onlyDate = (v: { effectiveOn: string | null; effectiveDates?: string[] | null }): boolean =>
   v.effectiveOn != null && v.effectiveDates?.length === 1 && v.effectiveDates[0] === v.effectiveOn;
@@ -293,8 +305,8 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
         revised_on: version.promulgatedOn, // 새 판의 공포(발령)일
         effective_on: version.effectiveOn, // 새 판의 시행일
       });
-    } else if (!firstRun && old.isActive && version.kind === "law" && onlyDate(old) && onlyDate(version) && old.effectiveOn !== version.effectiveOn) {
-      // 2026-12-12: 같은 판인데 시행일이 정정됨. 시행일이 하나뿐인 법령만(여러 개인 판은 날마다 고르는 날이 달라질 수 있어 거짓 알림이 된다)
+    } else if (!firstRun && old.isActive && effectiveChange(old, version)) {
+      // 복수 시행일은 대표 날짜 대신 비교 가능한 날짜 집합이 바뀐 경우만 알린다.
       plan.changes.push({
         source: "law",
         change_type: "값 변경",
@@ -302,8 +314,8 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
         name_ko: version.name,
         key: version.lawKey,
         field: LAW_EFFECTIVE_FIELD,
-        before_value: versionText(old, today),
-        after_value: versionText(version, today),
+        before_value: dateSummary(old, today),
+        after_value: dateSummary(version, today),
         applies: watch.applies,
         revised_on: version.promulgatedOn,
         effective_on: version.effectiveOn,

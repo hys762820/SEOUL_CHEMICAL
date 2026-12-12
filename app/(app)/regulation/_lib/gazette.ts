@@ -169,7 +169,9 @@ export async function gazetteDailyRange(db: SupabaseClient, today: string): Prom
 /** 매일: from ~ 오늘(서울) 발행분(1000건씩 쪽을 나눠, 보통 요청 1번) */
 export async function fetchGazetteDaily(adapter: GazetteAdapter, today: string, from?: string): Promise<GazetteItem[]> {
   const y = from ?? new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  return (await adapter.list({ from: y, to: today }, GAZETTE_DAILY_MAX_PAGES)).items;
+  const { items, total } = await adapter.list({ from: y, to: today }, GAZETTE_DAILY_MAX_PAGES);
+  if (items.length < total) throw new Error("관보 페이지 누락. 다음 조회에서 재시도");
+  return items;
 }
 
 /**
@@ -214,4 +216,14 @@ export async function loadGazetteAdNotices(db: SupabaseClient): Promise<GazetteN
     url: String(r.pdf_path),
     itemNos: ((r.item_nos ?? []) as number[]).map(Number),
   }));
+}
+
+/** 최근 14일 중 일일 조회에서 빠진 예고만 재확인. 관보 번호로 중복 제거한다. */
+export async function recoverGazetteNotices(adapter: GazetteAdapter, today: string, from: string, daily: GazetteItem[]) {
+  const shift = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86400000).toISOString().slice(0, 10);
+  const start = shift(today, -13);
+  if (from <= start) return daily;
+  const { items, total } = await adapter.list({ from: start, to: shift(from, -1), search: "예고" }, GAZETTE_DAILY_MAX_PAGES);
+  if (items.length < total) throw new Error("관보 예고 소급 조회 일부 누락");
+  return [...new Map([...items, ...daily].map(x => [x.seqNo, x])).values()];
 }

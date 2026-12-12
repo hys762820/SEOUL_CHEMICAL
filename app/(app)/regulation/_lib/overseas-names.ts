@@ -184,6 +184,13 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     enCheck: "다름: 한국환경공단 \"Diammonium hydrogenorthophosphate\"",
     enAlt: ["Diammonium hydrogenorthophosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
   },
+  9001: {
+    en: "dipotassium phosphate", zh: "磷酸氢二钾", ja: "リン酸水素二カリウム",
+    vi: "Dikali hydro phosphat", de: "Dikaliumhydrogenphosphat", sv: "Dikaliumvätefosfat",
+    source: "PubChem CID 24450 (CAS 7758-11-4), 현지어는 검색 후보",
+    enAlt: ["dipotassium hydrogen phosphate", "potassium phosphate, dibasic"],
+    enAltSource: "PubChem CID 24450", enCheck: "CAS 기반 검색 후보",
+  },
   25: { // MKP
     en: "monobasic potassium phosphate", zh: "磷酸二氢钾", ja: "リン酸二水素カリウム", vi: "Kali đihiđrophotphat", de: "Kaliumdihydrogenphosphat", sv: "Kaliumdivätefosfat",
     source: "Wikidata Q415049 (CAS 7778-77-0, 2026-12-02)",

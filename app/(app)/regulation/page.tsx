@@ -40,10 +40,13 @@ import { RecipientsTab } from "./_components/recipients-tab";
 import { CheckLine, SummaryCards } from "./_components/summary-cards";
 import type { CardChecks } from "./_components/summary-cards";
 import { Tabs } from "./_components/tabs";
-import { APPLIES_CODES, parseView, seoulDay, shortDateTime } from "./_components/view";
+import { APPLIES_CODES, parseView, shortDateTime } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
-import { loadNoticeCheck, loadNotices, loadNoticesPage } from "./_lib/notice-screen";
+import { getAlertRecipients } from "./_lib/alert";
+import { missingCoreItems } from "./_lib/core-watch";
+import { isRealSendOn } from "./_adapters/email";
+import { noticeGaps, loadNotices, loadNoticesPage } from "./_lib/notice-screen";
 import { adGazetteLines, adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
 import { loadBillCheckedOn, loadBills } from "./_lib/bill-screen";
 import { AD_GROUP_NAME } from "./_lib/antidumping-view";
@@ -91,7 +94,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const today = seoulDate(new Date());
   // 지금 품목 목록(기본 28종 + 추가 품목)은 item-list.ts 하나로 읽는다.
-  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt, lastSuccess, noticeCheck] = await Promise.all([
+  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt, lastSuccess, recipients] = await Promise.all([
     loadLastRun(db),
     loadItemSettings(db),
     loadItemList(db),
@@ -100,7 +103,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     loadLawItems(db), // 목록의 관련 품목과 카드의 해당 품목 태그가 같이 쓴다
     loadLastFinishedAt(db),
     loadLastSuccessAt(db), // 카드 위 한 줄(국내·해외 마지막 성공 확인)
-    loadNoticeCheck(db), // 카드 위 한 줄의 입법·행정예고 부분(2026-12-04)
+    loadRecipients(db),
   ]);
   const checkedText = lastFinishedAt ? shortDateTime(lastFinishedAt) : null;
   // ?item=: 지금 품목 목록에 없는 번호는 무시한다(item = 남은 것 중 첫 번호, 품목 탭은 이것 하나를 고른 것으로 본다).
@@ -188,12 +191,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     unwatchedLaws,
   });
 
+  const missingCore = missingCoreItems(items);
+  const gaps = noticeGaps(runs, lastSuccess.domestic);
   const failedNow = [...new Set(failureStreaks(withDemoFailures(runs, sp.demo === "failures", today)).map((f) => f.label))];
   const checks: CardChecks = {
     domestic: lastSuccess.domestic,
     overseas: lastSuccess.overseas,
     domesticCut: lastSuccess.domesticCut,
-    noticesMissing: !noticeCheck.at || (lastSuccess.domestic != null && seoulDay(noticeCheck.at) < seoulDay(lastSuccess.domestic)),
+    noticesMissing: gaps.some((g) => g.source === "regulation-lawmaking"),
     failed: {
       domestic: failedNow.filter((l) => !l.startsWith(OVERSEAS_LABEL)),
       overseas: failedNow.filter((l) => l.startsWith(OVERSEAS_LABEL)).map((l) => l.slice(OVERSEAS_LABEL.length)),
@@ -208,6 +213,22 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         <h1 className="text-title leading-tight font-extrabold tracking-[-0.035em] text-ink">규제</h1>
         <CheckLine checks={checks} />
       </div>
+      {items.some(it => it.cas === "7758-11-4" && !it.hsk10.length) && (
+        <p className="mb-1 text-sub text-ink">DKP는 CAS·물질명으로 감시합니다. HSK 10자리 미확정으로 세관장확인은 제외됩니다.</p>
+      )}
+      {missingCore.length > 0 && (
+        <p className="mb-1 text-sub text-ink">핵심 6종 중 감시 목록에 없는 품목 · {missingCore.join(", ")}</p>
+      )}
+      {!recipients.some((r) => r.enabled) && !getAlertRecipients().length ? (
+        <p role="status" className="mb-2 text-body font-semibold text-brand-navy">규제 메일을 받을 사람이 없습니다. ‘알림 받는 사람’에서 수신자를 추가하거나 받기를 켜세요.</p>
+      ) : !isRealSendOn() && (
+        <p className="mb-1 text-sub text-ink">규제 메일은 모의 발송 상태입니다. 수신자에게 전달되지 않습니다.</p>
+      )}
+      {gaps.map((g) => (
+        <p key={g.source} className="mb-1 text-sub text-ink">
+          {g.label} · {g.reason}{g.last ? ` · 마지막 성공 실행 ${shortDateTime(g.last)}` : " · 최근 성공 기록 없음"}
+        </p>
+      ))}
       <NoticeBanners banners={banners} />
       {/* 예고 단계만 못 받았으면 국내 변경 카드 안에 한 줄 */}
       <SummaryCards
@@ -281,7 +302,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           auAccessedOn={overseasSummary.auAccessedOn ?? today}
         />
       )}
-      {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} view={view} />}
+      {view.tab === "recipients" && <RecipientsTab recipients={recipients} view={view} />}
       <FailurePopup failures={popupFailures(streaks, items)} today={today} />
       {/* 맨 아래 출처(모든 탭 같은 한 줄 + 참고용 안내 + 펼치면 국내·해외 출처·라이선스, site-sources.tsx) */}
       <SiteSources auAccessedOn={overseasSummary.auAccessedOn ?? today} billCheckedOn={await loadBillCheckedOn(db)} />

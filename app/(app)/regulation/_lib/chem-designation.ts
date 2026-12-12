@@ -10,6 +10,7 @@
 //   revised_on = 그 판 발령일, effective_on = 시행일(시행 전이면 화면 "시행 예정"·홈 다가오는 기한), applies "항상".
 // 2026-12-07 시험(50단계 3): 인체등유해성물질 지정고시 제2026-5호 → 제2026-16호(2026-12-19 시행)에서 4. 인산 지정(인체급성 25%).
 
+import { compareAttachment, fingerprint, QUANTITY_RULE, readQuantity } from "./attachment-watch";
 import { DESIGNATION_BROAD_FIELD } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LawAdapter, LawVersion } from "../_adapters/law-go-kr";
@@ -223,7 +224,9 @@ export async function loadDesignationState(db: SupabaseClient): Promise<Map<stri
   const out = new Map<string, string>();
   for (const r of data ?? []) {
     for (const m of String(r.note ?? "").matchAll(/판 ([^=,]+)=(\d+)/g)) if (!out.has(m[1].trim())) out.set(m[1].trim(), m[2]);
-    if (out.size >= DESIGNATION_NOTICES.length) break;
+    for (const m of String(r.note ?? "").matchAll(/지문 ([^=,]+)=(\d+:[\d?-]+:[a-f0-9]{64})/g)) {
+      if (!out.has(m[1])) out.set(m[1], m[2]);
+    }
   }
   return out;
 }
@@ -238,7 +241,7 @@ export async function newDesignationChanges(db: SupabaseClient, changes: Change[
     .select("key, name_ko, change_type, revised_on, field")
     .eq("source", "law")
     // 73단계: 화학 전반 field 에 괄호가 있어 큰따옴표로 감싼다(감싸지 않으면 PostgREST 가 거르기를 못 읽어 오류였다)
-    .or(`${DESIGNATION_OR},${fieldLike(DESIGNATION_BROAD_FIELD)}`);
+    .or(`${DESIGNATION_OR},${fieldLike(DESIGNATION_BROAD_FIELD)},field.eq.별표·첨부 재확인`);
   if (error) throw new Error(`지정 고시 변경 내역 읽기 실패: ${error.message}`);
   // 73단계: 열쇠에 줄 종류(지정·해제·기준 변경·화학 전반, 이력 앞머리 뺀 field)도 넣는다(기준 변경 줄이 다른 줄과 겹쳐 빠지지 않게)
   const kindOf = (f: string) => f.replace(HISTORY_PREFIX, "");
@@ -247,7 +250,7 @@ export async function newDesignationChanges(db: SupabaseClient, changes: Change[
 }
 
 export function designationNote(keys: Map<string, string>, extra: string[]): string {
-  return [...[...keys].map(([k, v]) => `판 ${k}=${v}`), ...extra].join(", ");
+  return [...[...keys].map(([k, v]) => `${v.includes(":") ? "지문" : "판"} ${k}=${v}`), ...extra].join(", ");
 }
 
 export type DesignationRun = { changes: Change[]; keys: Map<string, string>; lines: string[]; errors: string[]; calls: number };
@@ -268,8 +271,14 @@ export async function checkDesignations(
         continue;
       }
       const prevKey = state.get(n.short);
+      const next = await loadListing(adapter, n, v.versionKey);
+      out.calls += 2;
+      if (!next.complete) throw new Error("지정 목록 불완전. 이전 기준 유지");
+      const hash = fingerprint(JSON.stringify([...next.basis].sort(([a], [b]) => a.localeCompare(b))));
+      const attachmentChanges = compareAttachment(out.keys, n.short + "파일", v, hash, "지정 목록 원문 검토");
       if (prevKey === v.versionKey) {
-        out.lines.push(`${n.short}: 그대로(${versionText(v)})`);
+        out.changes.push(...attachmentChanges);
+        out.lines.push(`${n.short}: ${attachmentChanges.length ? "첨부 재확인" : "그대로"}(${versionText(v)})`);
         continue;
       }
       if (!prevKey) {
@@ -277,8 +286,9 @@ export async function checkDesignations(
         out.lines.push(`${n.short}: 처음 → 기준(${versionText(v)})`);
         continue;
       }
-      const [prev, next] = [await loadListing(adapter, n, prevKey), await loadListing(adapter, n, v.versionKey)];
-      out.calls += 4;
+      const prev = await loadListing(adapter, n, prevKey);
+      out.calls += 2;
+      if (!prev.complete) throw new Error("이전 지정 목록 불완전. 이전 기준 유지");
       const diffs = diffListings(prev, next, items);
       // 54단계: 두 목록을 다 읽고 비교한 뒤에만 판을 새로 적는다(목록 받기가 실패하면 다음 실행이 같은 판끼리 다시 비교)
       out.keys.set(n.short, v.versionKey);
@@ -289,8 +299,31 @@ export async function checkDesignations(
       const broad = designationBroadChange(n, v, broadDesignationCounts(prev, next, items), false);
       if (broad) out.changes.push(broad);
     } catch (e) {
+      const id = n.short + "파일";
+      if (state.has(id)) out.keys.set(id, state.get(id)!);
+      else out.keys.delete(id);
       out.errors.push(`${n.short}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
     }
+  }
+  try {
+    const versions = (await adapter.searchCurrent("admrul", "유해화학물질의 규정수량"))
+      .filter(v => v.name === QUANTITY_RULE)
+      .sort((a, b) => (b.promulgatedOn ?? "").localeCompare(a.promulgatedOn ?? "") || b.versionKey.localeCompare(a.versionKey));
+    const v = versions[0];
+    if (!v) throw new Error("규정수량 고시 조회 실패");
+    const latest = await readQuantity(adapter, v);
+    out.calls += 3;
+    const names = items.filter(it => latest.codes.has(it.cas)).map(it => it.nameKo);
+    const review = "별표 2 CAS 일치 " + (names.join(", ") || "없음") + " · 수량 기준 원문 검토";
+    if (!state.has("수량2") && versions[1]) {
+      const old = await readQuantity(adapter, versions[1]);
+      out.calls += 2;
+      compareAttachment(out.keys, "수량2", versions[1], old.hash, review);
+    }
+    out.changes.push(...compareAttachment(out.keys, "수량2", v, latest.hash, review));
+    out.lines.push(review);
+  } catch (e) {
+    out.errors.push("규정수량: " + (e instanceof Error ? e.message : "별표 조회 실패"));
   }
   return out;
 }
