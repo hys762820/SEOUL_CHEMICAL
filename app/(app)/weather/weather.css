@@ -1473,3 +1473,32 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .modal .sigs-list .sl-names{margin-top:5px;font-size:var(--text-body);font-weight:600;line-height:1.65;color:#34445A;word-break:keep-all}
 /* 지역별 강설 예보 막대형 (2026-12-10): 특보 줄은 점이 한 줄로 서게 왼쪽 정렬 ('대설경보'·'대설주의보' 길이가 달라도) */
 .wx .rk-row[data-w] .rb-v{justify-content:flex-start}
+.drawer .dw-done{margin-bottom:12px;padding:10px 14px;border:1px solid #BFD3F2;background:#EAF1FC;border-radius:10px;font-size:13px;line-height:1.6;color:#1F2A5C;word-break:keep-all}
+/* 채널별 승인 완료 (2026-12-12): 채널 칸 아래 '이 채널은 안 보냄' · 확인 상자 · 안 보냄 상태 · 묶음 칩 '문자 완료' */
+.modal.af .af-chw{display:flex;flex-direction:column;gap:6px;min-width:0}
+.modal.af .af-chw .af-ch{width:100%;flex:1}
+.modal.af .af-ch .st.skip{background:#FFF4E0;color:#9A5B00}
+.modal.af .af-ch.skip{background:#FFFBF3;cursor:default}
+.modal.af .af-skip{align-self:flex-start;border:1px dashed #C9D3E3;border-radius:8px;padding:2px 8px;background:#fff;font:inherit;font-size:var(--text-sub);font-weight:600;color:#6B7A8D;cursor:pointer}
+.modal.af .af-skip:hover:not(:disabled){border-color:#C0392B;color:#C0392B}
+.modal.af .af-ask{margin-top:10px;padding:12px 14px;border:1px solid #E3C9C5;border-radius:12px;background:#FFF8F7}
+.modal.af .af-ask b{font-size:var(--text-body);color:#0E1A2B}
+.modal.af .af-ask p{margin:6px 0 10px;font-size:var(--text-sub);line-height:1.6;color:#34445A;word-break:keep-all}
+.modal.af .af-ask .btns{margin-top:0}
+.bchip .bc-part{font-size:var(--text-sub);font-weight:700;color:#1E8A4C;margin-left:2px}
+.badge.st-skip{background:#FFF4E0;color:#9A5B00}
+/* 지역별 강설 예보 = 고른 시간대 값 (2026-12-12): 60% 미만은 회색 막대·글자 · 직접 선택 묶음 칩·승인 창 안내 */
+.rk-row.l0 .rb-tr i{background:#D5DBE3}
+.wx .rk-row.l0 .rb-v{color:#8A97A8}
+.bchip.man,.wx .bchip.man{border-style:dashed}
+.bchip .bc-man{font-size:var(--text-sub);font-weight:700;color:#9A5B00;margin-left:2px}
+.modal.af .af-man{margin:0 0 12px;padding:9px 12px;border-radius:10px;background:#FFF4E0;color:#7A4A00;font-size:var(--text-sub);font-weight:600;line-height:1.6;word-break:keep-all}
+.rb-pk.off{border-color:#D5DBE3;background:#F6F7F9;cursor:not-allowed}.rb-pk.off:hover{transform:none}
+/* '안 보냄' 확인 상자: 설명 글은 질문 끝에 붙은 ? 말풍선 (2026-12-12) */
+.modal.af .af-ask .af-ask-q{flex:1;line-height:1.5;word-break:keep-all}
+.modal.af .af-qm{position:relative;display:inline-block;margin-left:2px;vertical-align:top}
+.modal.af .af-qm>button{width:15px;height:15px;border-radius:50%;border:0;background:#E6EAF0;color:#6B7A8D;font:800 10px/1 inherit;display:inline-grid;place-items:center;cursor:help;padding:0;transition:background .12s,color .12s}
+.modal.af .af-qm:hover>button,.modal.af .af-qm.open>button{background:#2463C8;color:#fff}
+.modal.af .af-tip{display:none;position:absolute;left:50%;top:22px;transform:translateX(-50%);width:290px;z-index:30;background:#1F2A5C;color:#fff;border-radius:10px;padding:10px 12px;font-size:var(--text-sub);font-weight:500;line-height:1.6;box-shadow:0 8px 24px rgba(15,26,43,.25);text-align:left}
+.modal.af .af-tip::before{content:"";position:absolute;left:50%;top:-6px;margin-left:-6px;border:6px solid transparent;border-top:0;border-bottom-color:#1F2A5C}
+.modal.af .af-qm:hover .af-tip,.modal.af .af-qm.open .af-tip{display:block}

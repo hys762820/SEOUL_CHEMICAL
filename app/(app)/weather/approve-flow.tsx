@@ -31,6 +31,9 @@ export function ApproveFlow({ M }: { M: ModalState }) {
   const mock = !W.data.realSend || W.sample;
   const close = W.cancelModal;
   const ch = M.chan;
+  // '이 채널은 안 보냄' 확인 (2026-12-12)
+  const [askSkip, setAskSkip] = useState<Channel | null>(null);
+  const [skipTip, setSkipTip] = useState(false); // 확인 상자 질문 끝 ? 말풍선 (누르면 열고 닫음 · 마우스를 올려도 보임)
 
   // 묶음 이름: 시·도별로 유형을 모아 '충남 · 아파트, 기타'
   const byRegion = new Map<string, string[]>();
@@ -65,6 +68,7 @@ export function ApproveFlow({ M }: { M: ModalState }) {
   const sigGroups = (c: Channel) =>
     items.flatMap((it) => {
       const rows = W.unitRows(it.k, it.kind);
+      const left = new Set(W.chanRecipients(it, c).map((r) => r.id));
       const m = new Map<string, Recipient[]>();
       for (const r of W.target(it.k, it.kind).list) {
         const n = unitNameOf(it.k, r.sigungu) ?? "시·군·구 미정";
@@ -77,7 +81,8 @@ export function ApproveFlow({ M }: { M: ModalState }) {
       };
       return [...m]
         .sort((a, b) => at(a[0]) - at(b[0]))
-        .map(([name, list]) => ({ it, name, list, row: rows.find((u) => u.name === name), has: list.filter((r) => contactOf(r, c)) }));
+        // has: 이 채널로 아직 받지 않은 곳만 (이미 보냈거나 '안 보냄'으로 정한 곳은 빼고 · 2026-12-12)
+        .map(([name, list]) => ({ it, name, list, row: rows.find((u) => u.name === name), has: list.filter((r) => contactOf(r, c) && left.has(r.id)) }));
     });
 
   let body: React.ReactNode;
@@ -152,30 +157,82 @@ export function ApproveFlow({ M }: { M: ModalState }) {
           </label>
           <div className="af-chs">
             {ORDER.map((c) => {
-              const n = W.chanCount(M, c);
-              const sent = M.sent?.includes(c);
-              const skipped = M.skipped?.includes(c);
+              // 채널별 승인 완료 (2026-12-12): 저장된 발송 건으로 '승인 완료 HH:MM'·'안 보냄'을 정한다 (창을 다시 열어도 그대로)
+              const cs = W.chanState(M, c);
+              const n = cs.left;
+              const sent = cs.st === "sent";
+              const skipped = cs.st === "skipped";
               const usable = W.chanUsable(M, c);
+              const at = cs.at ? hm(new Date(cs.at)) : "";
               const [cls, st] = sent
-                ? ["done", `✓ 발송 완료${mock ? " (모의)" : ""}`]
-                : c === "talk"
-                  ? ["none", "보낼 수 없음"]
-                  : !usable
-                    ? ["none", c === "mail" ? "메일 주소 없음" : "보낼 곳 없음"]
-                    : skipped
-                      ? ["wait", "건너뜀"]
+                ? ["done", `승인 완료 ${at}${mock ? " (모의)" : ""}`]
+                : skipped
+                  ? ["skip", `안 보냄 ${at}`]
+                  : c === "talk"
+                    ? ["none", "보낼 수 없음"]
+                    : !usable
+                      ? ["none", c === "mail" ? "메일 주소 없음" : "보낼 곳 없음"]
                       : c === next
                         ? ["next", "다음 차례"]
                         : ["wait", "대기"];
+              const canSkip = c !== "talk" && usable && !W.readOnly;
               return (
-                <button key={c} type="button" className={`af-ch ${cls}`} disabled={!usable || sent || !!M.busy} onClick={() => W.startChan(c)}>
-                  <b>{CH[c]}</b>
-                  <small>{c === "talk" ? "연동 전" : sent ? `${fmt(n)}곳 · 보냄` : `${fmt(n)}곳`}</small>
-                  <span className={`st ${cls}`}>{st}</span>
-                </button>
+                <div key={c} className="af-chw">
+                  <button type="button" className={`af-ch ${cls}`} disabled={!usable || !!M.busy} onClick={() => W.startChan(c)}>
+                    <b>{CH[c]}</b>
+                    <small>{c === "talk" ? "연동 전" : sent || skipped ? `${fmt(cs.total)}곳` : n < cs.total ? `${fmt(n)}곳 남음 (전체 ${fmt(cs.total)})` : `${fmt(n)}곳`}</small>
+                    <span className={`st ${cls}`}>{st}</span>
+                  </button>
+                  {canSkip && (
+                    <button type="button" className="af-skip" disabled={!!M.busy} onClick={() => setAskSkip(c)}>
+                      이 채널은 안 보냄
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
+          {askSkip && (
+            <div className="af-ask" role="alertdialog" aria-label="채널 안 보냄 확인">
+              {/* 설명 글은 질문 끝 ? 말풍선으로 (2026-12-12) */}
+              <b className="af-ask-q">
+                {CH[askSkip]} {fmt(W.chanCount(M, askSkip))}곳에는 이번 {STAGE_NAMES[M.stage]}를 보내지 않을까요?
+                <span className={`af-qm ${skipTip ? "open" : ""}`}>
+                  <button type="button" aria-label="안 보냄 설명" aria-expanded={skipTip} onClick={() => setSkipTip(!skipTip)}>
+                    ?
+                  </button>
+                  <span className="af-tip" role="tooltip">
+                    이 채널은 &apos;안 보냄&apos;으로 끝나고, 발송 이력에 &apos;안 보냄&apos;으로 남습니다 (보낸 것으로 세지 않음). 발송 이력에서 취소하면 다시 보낼 수 있습니다.
+                  </span>
+                </span>
+              </b>
+              <div className="btns">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setAskSkip(null);
+                    setSkipTip(false);
+                  }}
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!!M.busy}
+                  onClick={() => {
+                    const c = askSkip;
+                    setAskSkip(null);
+                    setSkipTip(false);
+                    void W.skipChannel(c);
+                  }}
+                >
+                  안 보냄
+                </button>
+              </div>
+            </div>
+          )}
         </div>
         <div className="btns">
           <button className="btn btn-ghost" id="mCancel" onClick={close}>
