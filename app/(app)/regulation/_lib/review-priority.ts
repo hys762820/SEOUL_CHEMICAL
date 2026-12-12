@@ -1,7 +1,6 @@
 import { isDesignationField } from "./designation-view";
 import { isHazmatField } from "./hazmat-view";
 
-export const reviewStatuses = ["검토 중", "조치 필요", "조치 완료", "해당 없음", "재검토"];
 export type ReviewTarget = "change" | "notice" | "overseas";
 export type ReviewSignal = {
   target: ReviewTarget;

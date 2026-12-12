@@ -6,7 +6,6 @@ import { ConditionChips, type Chip } from "./condition-chips";
 import { HeaderMenu, type MenuOption } from "./header-menu";
 import { ItemMultiSelect } from "./item-multi-select";
 import { MasterDetail, MasterHead, type MasterRow } from "./master-detail";
-import { ReviewLog } from "./review-log";
 import { COUNTRY_LANG, OverseasDetail, WithdrawnBadge, kindShort, overseasDate } from "./overseas-detail";
 import { ListToolbar, PeriodButtons } from "./list-toolbar";
 import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
@@ -159,13 +158,7 @@ export function OverseasTab({
         rows={masterRows}
         selectedKey={sel ? String(sel.id) : null}
         mobileOpenKey={view.sel}
-        detail={sel ? <>
-          <OverseasDetail r={sel} today={today} view={view} nameOf={nameOf} auAccessedOn={auAccessedOn} />
-          <ReviewLog key={sel.id} id={sel.id} today={today} signal={{
-            target: "overseas", excluded: sel.isReference, canceled: Boolean(sel.withdrawnOn),
-            comment: Boolean(sel.draft), due: sel.draft ? (sel.draft.status === "closed" ? null : sel.draft.commentTo) : sel.effectiveOn,
-          }} />
-        </> : null}
+        detail={sel ? <OverseasDetail r={sel} today={today} view={view} nameOf={nameOf} auAccessedOn={auAccessedOn} /> : null}
         empty={
           view.q.trim() ? (
             <SearchEmpty view={view} outside={data.outside} />
