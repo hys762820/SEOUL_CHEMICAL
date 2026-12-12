@@ -95,7 +95,7 @@ export const SITES: readonly SiteInfo[] = [
   { source: "kr-kotra-jp", country: "JP", countryKo: "일본", siteKo: "KOTRA 일본 동향", lang: "ko", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 10, home: "https://www.data.go.kr/data/15178608/openapi.do" },
   // EU 수입 조치(2026-12-05, 44단계): 집행위 Access2Markets 화면이 부르는 JSON(공식 문서 API 아님, robots 허용 /access-to-markets/api/). 화면·/search? 는 부르지 않는다.
   // 매일 lastupdate 1번 → 지난번과 같으면 끝. 바뀌었으면 28 HS6 × 원산지 3(CN·IN·VN) = 84번 + CELEX 확인(EU 출판국 CELLAR) 1번. 1.1초 간격
-  { source: "eu-a2m", country: "EU", countryKo: "EU", siteKo: "EU 수입 조치(Access2Markets)", lang: "en", kind: "list", gapMs: 1100, concurrency: 1, maxRequests: 100, home: "https://trade.ec.europa.eu/access-to-markets/en/home" },
+  { source: "eu-a2m", country: "EU", countryKo: "EU", siteKo: "EU 수입 조치(Access2Markets)", lang: "en", kind: "list", gapMs: 1100, concurrency: 1, maxRequests: 100, home: "https://trade.ec.europa.eu/access-to-markets/en/home", timeLimitMs: 140_000 }, // 111단계 140초(2026-12-12 고침: 값이 빠져 60초가 걸렸다)
   // 미국 무역위원회 조사 현황(2026-12-06, 46단계): IDS 파일 investigations.json(미국 공공 영역, data.gov "Investigations Database System", daily).
   // ids.usitc.gov 는 robots.txt 없음, www.usitc.gov robots Crawl-delay 10 → 10초 간격. 매일 HEAD 1번(Last-Modified) → 지난 성공 값과 같으면 끝, 다르면 파일 1번
   { source: "us-itc", country: "US", countryKo: "미국", siteKo: "미국 무역위원회 조사(USITC)", lang: "en", kind: "list", gapMs: 10000, concurrency: 1, maxRequests: 6, home: "https://ids.usitc.gov/", timeoutMs: 150_000 },
