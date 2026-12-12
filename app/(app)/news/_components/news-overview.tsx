@@ -320,7 +320,7 @@ function BriefItem({
         target="_blank"
         rel="noopener noreferrer"
         title={title}
-        className="min-w-0 truncate text-[15px] font-bold text-ink hover:text-brand-sky hover:underline"
+        className="min-w-0 truncate text-[16px] font-bold text-ink hover:text-brand-sky hover:underline"
       >
         {breaking && <BreakingBadge small />}
         {gov && <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-tag font-bold text-white">정부</span>}

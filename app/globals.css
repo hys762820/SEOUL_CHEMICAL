@@ -45,11 +45,11 @@
    static: 쓰이지 않아도 CSS 변수를 늘 내보낸다(기상알림 weather.css 가 var(--text-body) 처럼 쓴다). */
 @theme static {
   --text-title: 26px;
-  --text-section: 19px;
-  --text-card: 17px;
-  --text-body: 13px;
-  --text-sub: 12px;
-  --text-tag: 11px;
+  --text-section: 20px;
+  --text-card: 18px;
+  --text-body: 14px;
+  --text-sub: 13px;
+  --text-tag: 12px;
   --text-num: 28px;
   /* 빨간색(UI 통일 4단계, 팀 합의): 급함·마감·실패·오류·삭제는 red-700 하나. 옅은 바탕 red-50(마우스 red-100), 옅은 테두리 red-200, 채운 버튼 마우스 red-800 */
   --color-red-50: oklch(97.1% 0.013 17.38);
