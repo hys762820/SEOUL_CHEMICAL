@@ -55,10 +55,12 @@ describe("뉴스 탭 나누기 (궁금한 것 기준)", () => {
 });
 
 describe("2026-12-11 직원 입장 점검 반영", () => {
-  it("정부의 반덤핑·상계관세 판정은 '정부 발표'와 '반덤핑·관세' 둘 다에 보인다", () => {
+  // 2026-12-11 김민정·뉴스 담당 합의로 바뀜: 예전에는 '정부 발표'와 '반덤핑·관세' 둘 다에 보였다
+  it("정부의 반덤핑·상계관세 판정도 '정부 발표'에만 보인다", () => {
     const p = placeOverseas(art("Sodium Nitrite From India: Final Results of Countervailing Duty Review", { topic: FOREIGN_GOV_TOPIC }));
-    expect(p).toMatchObject({ button: BTN_GOV, also: [BTN_TARIFF] });
-    expect(placeDomestic(art("태국산 구연산 반덤핑 관세 재심"), GOV_CATEGORY, false)?.also).toEqual([BTN_TARIFF]);
+    expect(p).toMatchObject({ button: BTN_GOV });
+    expect(p?.also).toBeUndefined();
+    expect(placeDomestic(art("태국산 구연산 반덤핑 관세 재심"), GOV_CATEGORY, false)).toEqual({ section: "rules", button: BTN_GOV, region: "국내" });
     expect(placeDomestic(art("12월 1일~10일 수출입 현황"), GOV_CATEGORY, false)?.also).toBeUndefined();
   });
   it("공장 가동 중단·폐쇄·품귀 기사는 '공급 차질'로", () => {

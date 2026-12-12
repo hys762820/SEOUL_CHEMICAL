@@ -24,9 +24,17 @@ export default function NewsPage() {
   return (
     <>
       {/* 출처는 화면 맨 아래 "출처와 이용 조건"에 있어 위쪽에는 두지 않는다 (2026-12-03) */}
-      <PageHead title="뉴스" />
       {/* 불러오는 동안 실제 화면 모양의 뼈대를 보여 준다 (2026-12-04: 글자 한 줄만 있으면 빈 화면처럼 보였다) */}
-      <Suspense fallback={<NewsSkeleton />}>
+      {/* 화면 제목 줄: 다 불러오면 NewsBoard 가 제목 "뉴스" 오른쪽에 마지막 수집·수집 버튼을 함께 그린다(2026-12-11 UI 세부 뉴스 2, 입찰 공고처럼).
+          수집 시각은 DB 를 읽은 뒤에 알 수 있어서, 불러오는 동안에만 공용 PageHead 로 제목을 보인다(공용 파일은 그대로) */}
+      <Suspense
+        fallback={
+          <>
+            <PageHead title="뉴스" />
+            <NewsSkeleton />
+          </>
+        }
+      >
         <Screen />
       </Suspense>
     </>
@@ -36,7 +44,7 @@ export default function NewsPage() {
 async function Screen() {
   const user = await requireAllowedUser();
   // 스크랩은 직원마다 따로 (2026-12-10): 내 스크랩 목록을 읽고, 내가 스크랩한 기사만 내 뉴스 탭에서 뺀다
-  const [{ domestic, overseas, kotra, status, productWords, productFilters, homeRanking, now }, scrap] = await Promise.all([
+  const [{ domestic, overseas, kotra, status, productWords, productFilters, homeRanking, now, scrapPool }, scrap] = await Promise.all([
     loadNewsForScreen(user.email),
     listScraps(user.email).catch((e) => {
       console.warn("[news] 스크랩 읽기 실패:", e instanceof Error ? e.message : e);
@@ -56,6 +64,7 @@ async function Screen() {
       productFilters={productFilters}
       homeRanking={homeRanking}
       now={now}
+      scrapPool={scrapPool}
       scraps={scrap.scraps}
       scrapReady={scrap.ready}
     />
