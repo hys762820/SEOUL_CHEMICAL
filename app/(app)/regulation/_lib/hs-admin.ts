@@ -2,7 +2,7 @@
 // - REGULATION_ADMIN_EMAILS(쉼표로 여러 주소, 대소문자·앞뒤 공백 무시)에 로그인 이메일이 있을 때만.
 // - 배포에서 로그인이 꺼져 있으면(lib/auth isDeployBypassed, AUTH_BYPASS_DEPLOY) 누가 보는지 알 수 없어 아무도 못 올린다.
 // - 로컬 개발에서 로그인을 끈 경우(isDevBypassed, AUTH_BYPASS_DEV)는 시험용으로 허용한다.
-// 버튼을 보여 줄 때(page.tsx)와 서버 동작 때(hs-upload-actions.ts) 둘 다 이 함수로 확인한다.
+// 버튼을 보여 줄 때(public.ts getRegulationHsInfo)와 서버 동작 때(hs-upload-actions.ts) 둘 다 이 함수로 확인한다.
 
 import { isDeployBypassed, isDevBypassed } from "@/lib/auth/dev-bypass";
 

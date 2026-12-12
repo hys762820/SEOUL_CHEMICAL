@@ -29,6 +29,8 @@ import { SUMMARY_DAYS, loadLawView, loadSummary } from "./screen-data";
 import { DESIGNATION_OR, designationShort } from "./designation-view";
 import { addItemFor, listItemsView, previewItemFor, removeCustomItem, searchCandidates, searchHs6, setItemAlerts, type RegulationItemView, type RegulationNewItemInput } from "./item-manage";
 import { REAL_ITEM_DEPS } from "./item-manage-deps";
+import { hsUploadGate } from "./hs-admin";
+import { loadHsListStatus, type HsListStatus } from "./hs-upload";
 import type { HsCandidates, ItemCandidates, NewItemPreview, SaveNewItemResult } from "./custom-items";
 import type { SaveResult as RegulationSaveResult } from "./item-settings";
 
@@ -234,4 +236,27 @@ export async function addRegulationItem(input: RegulationNewItemInput, by: strin
 /** 추가 품목 빼기. 기본 28종·없는 품목은 { ok: false } */
 export async function removeRegulationItem(itemNo: number, by: string): Promise<RegulationSaveResult> {
   return removeCustomItem(REAL_ITEM_DEPS, createSupabaseAdminClient(), itemNo, by);
+}
+
+// ---------- 4. HS 목록 파일(2026-12-12, 현재 적용 규제 탭에서 환경설정으로 옮김) ----------
+// 화면은 환경설정 톱니 › 규제(settings/_components/regulation-hs-panel.tsx), 동작·규칙은 여기 그대로(hs-upload-actions.ts → hs-upload.ts).
+// 아래 동작은 스스로 로그인·허용 목록과 관리자(hs-admin.ts)를 확인한다. 부르는 쪽은 감싸기만 한다.
+
+export type { HsCheck as RegulationHsCheck, HsListStatus as RegulationHsStatus } from "./hs-upload";
+export {
+  abortHsSaveAction as abortRegulationHsSave,
+  checkHsUploadAction as checkRegulationHsUpload,
+  finishHsSaveAction as finishRegulationHsSave,
+  saveHsChunkAction as saveRegulationHsChunk,
+  startHsSaveAction as startRegulationHsSave,
+  startHsUploadAction as startRegulationHsUpload,
+} from "./hs-upload-actions";
+
+/** canUpload: 이 사람에게 [새 파일 올리기]를 보일지(관리자만). reason: 못 올릴 때 화면에 보일 말(관리자가 아니면 null) */
+export type RegulationHsInfo = { status: HsListStatus[]; canUpload: boolean; reason: string | null };
+
+/** HS부호·표준품명 지금 판과, 이 사람(email)이 새 파일을 올릴 수 있는지 */
+export async function getRegulationHsInfo(email: string): Promise<RegulationHsInfo> {
+  const gate = hsUploadGate(email);
+  return { status: await loadHsListStatus(createSupabaseAdminClient()), canUpload: gate.allowed, reason: gate.allowed ? null : gate.reason };
 }

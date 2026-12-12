@@ -7,11 +7,12 @@
 // 규제는 2026-12-11(규제 110단계, minji 허락)부터 연동: 품목 켜기 = 알림 받기, 품목 추가는 규제 탭과 같은 조회·미리보기(regulation-add-panel.tsx),
 // 추가 품목은 '품목 빼기', HS코드는 보기 전용(규제 탭이 지금 조회하는 10자리).
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import { GearIcon, Modal } from "../../quote/_components/modal";
 import { addItemAction, addKeywordAction, loadSettingsAction, removeAddedAction, searchBidAction, setToggleAction } from "../_lib/actions";
 import { RegulationAddPanel } from "./regulation-add-panel";
+import { RegulationHsPanel, type HsBusy } from "./regulation-hs-panel";
 import { KEYWORD_LABEL, READONLY_KINDS, TOPICS, TOPIC_KINDS, type BidCandidate, type ItemRow, type KeywordKind, type NewItem, type Topic, type TopicData } from "../_lib/types";
 
 const smallInputClass =
@@ -39,6 +40,40 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, startLoading] = useTransition();
+  /** 규제 HS 목록 파일을 올리거나 저장하는 중(regulation-hs-panel.tsx). 이때 닫기·탭 바꾸기는 한 번 묻는다 */
+  const [hsBusy, setHsBusy] = useState<HsBusy | null>(null);
+  /** 물은 뒤 할 일(닫기 또는 탭 바꾸기). null 이면 묻고 있지 않음 */
+  const [leaving, setLeaving] = useState<{ run: () => void } | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const onHsBusy = useCallback((busy: HsBusy | null) => {
+    setHsBusy(busy);
+    if (!busy) setLeaving(null); // 일이 끝나면 묻던 것도 거둔다
+  }, []);
+
+  /** 올리는 중이면 먼저 묻고, 아니면 바로 한다 */
+  function guarded(run: () => void) {
+    if (hsBusy) setLeaving({ run });
+    else run();
+  }
+  function leave() {
+    const next = leaving;
+    setHsBusy(null);
+    setLeaving(null);
+    next?.run();
+  }
+  // Esc 를 잇달아 누르면 브라우저가 묻지 않고 창을 닫을 수 있다. 올리는 중이면 다시 열고 묻는다(팝업 틀은 공용이라 여기서 처리)
+  useEffect(() => {
+    if (!open) return;
+    const dialog = body.current?.closest("dialog");
+    const onNativeClose = () => {
+      if (hsBusy) {
+        dialog?.showModal();
+        setLeaving({ run: () => setOpen(false) });
+      } else setOpen(false);
+    };
+    dialog?.addEventListener("close", onNativeClose);
+    return () => dialog?.removeEventListener("close", onNativeClose);
+  }, [open, hsBusy]);
 
   function reload() {
     startLoading(async () => {
@@ -133,7 +168,7 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => guarded(() => setOpen(false))}
         size="xl"
         title={
           // 다른 화면의 팝업과 달리 톱니바퀴 표시와 옅은 회청색 바탕으로 환경설정임을 드러낸다.
@@ -146,6 +181,8 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
         }
         bodyClassName="bg-[#f4f6fa] px-6 pt-2.5 pb-4 max-[480px]:px-4"
       >
+        {/* 올리는 중에 닫거나 탭을 바꾸려 할 때(일이 먼저 끝나면 저절로 사라진다) */}
+        {leaving && hsBusy && <LeaveQuestion busy={hsBusy} onStay={() => setLeaving(null)} onLeave={leave} />}
         {/* 주제 탭 줄: 왼쪽 밑줄 탭(고른 탭은 바탕을 조금 진하게), 오른쪽 품목 추가 버튼과 찾기 칸. 좁으면 찾기 칸이 아래로 내려간다. */}
         <div className="flex flex-wrap items-end gap-x-3 border-b border-line">
           <div role="tablist" aria-label="주제" className="flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-[480px]:gap-0">
@@ -160,7 +197,7 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
                   role="tab"
                   aria-selected={active}
                   aria-controls="settings-panel"
-                  onClick={() => chooseTopic(t.key)}
+                  onClick={() => t.key !== topic && guarded(() => chooseTopic(t.key))}
                   className={`cursor-pointer rounded-t-lg border-b-[3px] px-3.5 py-2 text-body whitespace-nowrap outline-none max-[480px]:px-2 max-[480px]:text-body ${
                     active
                       ? "border-brand-navy bg-[#dfe6f2] font-bold text-brand-navy"
@@ -195,7 +232,8 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
           </div>
         </div>
 
-        <div id="settings-panel" role="tabpanel" aria-label={`${meta.label} 품목과 키워드`}>
+        <div ref={body} id="settings-panel" role="tabpanel" aria-label={`${meta.label} 품목과 키워드`}>
+          {topic === "regulation" && <RegulationHsPanel onBusy={onHsBusy} />}
           {adding &&
             (topic === "regulation" ? (
               <RegulationAddPanel key={topic} onSaved={reload} />
@@ -209,7 +247,8 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
             </p>
           )}
 
-          <div className="mt-2.5 h-[min(70vh,700px)] overflow-x-hidden overflow-y-auto rounded-lg border border-line bg-white">
+          {/* 규제는 위에 HS 목록 파일 한 줄이 더 있어 그만큼 낮춘다 */}
+          <div className={`mt-2.5 ${topic === "regulation" ? "h-[min(calc(70vh-56px),644px)]" : "h-[min(70vh,700px)]"} overflow-x-hidden overflow-y-auto rounded-lg border border-line bg-white`}>
             {!topics ? (
               <p className="py-10 text-center text-body text-faint">{loading ? "불러오는 중" : ""}</p>
             ) : current?.error ? (
@@ -257,6 +296,29 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
         </div>
       </Modal>
     </>
+  );
+}
+
+/** HS 목록 파일을 올리는 중에 닫거나 탭을 바꾸려 할 때 묻는 줄. 저장 마무리는 멈출 수 없어 기다리게 한다 */
+function LeaveQuestion({ busy, onStay, onLeave }: { busy: HsBusy; onStay: () => void; onLeave: () => void }) {
+  return (
+    <div role="alertdialog" aria-label="올리는 중" className="sticky top-0 z-20 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-brand-navy bg-brand-sky-pale px-4 py-2.5 text-body text-ink">
+      <p className="min-w-0 flex-1 font-semibold">
+        {busy === "finish"
+          ? "저장을 마무리하는 중이에요. 잠시만 기다려 주세요."
+          : busy === "save"
+            ? "HS 목록을 저장하는 중이에요. 멈추고 나갈까요? 지금 목록은 그대로예요."
+            : "파일을 올리는 중이에요. 멈추고 나갈까요?"}
+      </p>
+      <button type="button" autoFocus onClick={onStay} className={smallPrimaryButtonClass}>
+        {busy === "finish" ? "알겠어요" : "계속하기"}
+      </button>
+      {busy !== "finish" && (
+        <button type="button" onClick={onLeave} className={smallButtonClass}>
+          멈추고 나가기
+        </button>
+      )}
+    </div>
   );
 }
 

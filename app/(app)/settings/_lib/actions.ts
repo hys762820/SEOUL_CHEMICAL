@@ -8,15 +8,23 @@
 import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
 import {
+  abortRegulationHsSave,
   addRegulationItem,
+  checkRegulationHsUpload,
+  finishRegulationHsSave,
+  getRegulationHsInfo,
   previewRegulationItem,
   removeRegulationItem,
+  saveRegulationHsChunk,
   searchRegulationHs6,
   searchRegulationItemCandidates,
   setRegulationItemAlerts,
+  startRegulationHsSave,
+  startRegulationHsUpload,
   type HsCandidates,
   type ItemCandidates,
   type NewItemPreview,
+  type RegulationHsInfo,
   type RegulationNewItemInput,
 } from "../../regulation/_lib/public";
 import { deleteAdded, loadSettings, loadTopicItems, saveAdded, saveToggle, searchBidCandidates } from "./settings-db";
@@ -246,4 +254,46 @@ export async function addRegulationItemAction(input: RegulationNewItemInput): Pr
   } catch (error) {
     return failedRegulation(error, SAVE_FAILED);
   }
+}
+
+// ---- 규제 HS 목록 파일(2026-12-12, 규제 탭에서 옮김): 규칙·저장·관리자 확인은 규제 쪽(public.ts)이 하고 여기서는 로그인 확인 뒤 부르기만 한다 ----
+
+/** 지금 목록 한 줄과 [새 파일 올리기]를 보일지(관리자만) */
+export async function loadRegulationHsAction(): Promise<{ ok: true; info: RegulationHsInfo } | { ok: false; message: string }> {
+  const user = await requireAllowedUser();
+  try {
+    return { ok: true, info: await getRegulationHsInfo(user.email) };
+  } catch (error) {
+    return failedRegulation(error, "HS 목록을 읽지 못했어요. 잠시 뒤 다시 열어 주세요.");
+  }
+}
+
+/** 올릴 자리 만들기(비공개 보관함) */
+export async function startHsUploadAction(fileName: string, size: number) {
+  await requireAllowedUser();
+  return startRegulationHsUpload(fileName, size);
+}
+
+/** [확인]: 읽고 비교만(DB 에 쓰지 않음) */
+export async function checkHsUploadAction(path: string) {
+  await requireAllowedUser();
+  return checkRegulationHsUpload(path);
+}
+
+/** [저장] 시작 → 1,000줄씩 → 마치기. 그만두면 abort(지금 목록은 그대로) */
+export async function startHsSaveAction(path: string, originalName: string, acknowledged: boolean) {
+  await requireAllowedUser();
+  return startRegulationHsSave(path, originalName, acknowledged);
+}
+export async function saveHsChunkAction(path: string, kind: "hs_codes" | "std_names", versionId: number, from: number) {
+  await requireAllowedUser();
+  return saveRegulationHsChunk(path, kind, versionId, from);
+}
+export async function finishHsSaveAction(path: string, kind: "hs_codes" | "std_names", versionId: number) {
+  await requireAllowedUser();
+  return finishRegulationHsSave(path, kind, versionId);
+}
+export async function abortHsSaveAction(kind: "hs_codes" | "std_names", versionId: number) {
+  await requireAllowedUser();
+  return abortRegulationHsSave(kind, versionId);
 }
