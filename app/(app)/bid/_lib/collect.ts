@@ -8,8 +8,9 @@ import { assertSampleCollectAllowed } from "./sample-guard";
 import { autoSummarize } from "./auto-summary";
 import { refreshAnalysis } from "./analysis";
 
-/** collection_runs 표에 남기는 출처 이름 */
-export const BID_SOURCE = "g2b-bids";
+import { BID_SOURCE } from "./source";
+
+export { BID_SOURCE };
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;

@@ -1,6 +1,6 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getG2bMode } from "../_adapters/g2b";
-import { BID_SOURCE } from "./collect";
+import { BID_SOURCE } from "./source";
 import type { ReviewStatus } from "./format";
 import { WITHDRAWN_REMARK } from "./lowest-bid";
 import { NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
