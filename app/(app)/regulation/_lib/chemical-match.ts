@@ -23,6 +23,7 @@ export function chemicalIn(value: string, term: string): boolean {
     if (name === "硫酸アンモニウム" && /過$/.test(left)) continue;
     if (name === "炭酸ナトリウム" && /^過酸化水素付加物/.test(right)) continue;
     if (name === "グリセリン" && (/(?:ニトロ|酸|エチレン)$/.test(left) || /^脂肪酸/.test(right))) continue;
+    if (/^(甘油|丙三醇)$/.test(name) && (/(?:硝化|聚|二|三)$/.test(left) || /^(?:酯|醚|三酯|二酯|单酯|脂肪酸酯)/.test(right))) continue;
     if (name === "尿素" && (/[ァ-ヺー]$/.test(left) || /^ホルムアルデヒド/.test(right))) continue;
     if (/^(glycerol|glycerin|glycerine)$/.test(name) && /(?:esters?|ethers?) (?:with|of) $/.test(left)) continue;
     if (/^(尿素|グリセリン)$/.test(name) && /^(?:樹脂|誘導体|エステル|树脂)/.test(right)) continue;

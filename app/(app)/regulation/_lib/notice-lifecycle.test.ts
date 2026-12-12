@@ -9,11 +9,20 @@ import type { LawNotice } from "../_adapters/lawmaking";
 const title = "공급망 안정화 업무 위탁기관 지정고시 제정안 행정예고";
 const row = { kind: "행정", title, seq: "1", open: true, status: "", endsOn: "2026-12-14" } as LawNotice;
 const db = (data: unknown[]) => {
-  const query = { select: () => query, eq: () => query, in: () => ({ data }), data };
+  const query = { select: () => query, eq: () => query, like: () => query, in: () => ({ data }), data };
   return { from: () => query } as never;
 };
 
 describe("예고 추적", () => {
+  it("같은 제목이라도 공고번호와 부처가 일치하는 관보에만 기한을 붙인다", async () => {
+    const old = { id: 7, notice_seq: "관보:a", kind: "행정", notice_no: "2026-712",
+      ministry: "기관 A", law_name: "공급망 안정화 업무 위탁기관 지정고시", title, ends_on: null };
+    const input = { ...row, noticeNo: "제2026-712호", ministry: "기관A" };
+    const plan = await planNotices(db([{ ...old, id: 3, notice_no: "2026-422" }, old]), [input]);
+    expect(plan.lines[0]).toMatchObject({ id: 7, fillGazette: true, notice: { endsOn: row.endsOn } });
+    const ambiguous = await planNotices(db([old, { ...old, id: 4, ministry: "기관B" }]), [{ ...input, ministry: "" }]);
+    expect(ambiguous.lines[0].id).toBeNull();
+  });
   it("위탁기관 지정고시와 재입법예고를 찾는다", () => {
     expect(matchNoticeLaw(row)?.name).toBe("공급망 안정화 업무 위탁기관 지정고시");
     expect(matchNoticeLaw({ kind: "입법", title: "재입법예고 「대외무역법 시행령」 일부개정령안" })?.name).toBe("대외무역법 시행령");

@@ -269,7 +269,7 @@ export class PoliteClient {
   }
 
   /** 111단계: 남은 시간(ms). 상한이 없으면 null */
-  private remaining(): number | null {
+  remaining(): number | null {
     return this.deadlineAt == null ? null : this.deadlineAt - Date.now();
   }
 

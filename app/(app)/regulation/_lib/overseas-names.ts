@@ -336,11 +336,16 @@ export const JA_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
   27: ["グルコース", "ブドウ糖"],
 };
 
+// 중국어 비료 유통명과 글리세린의 화학명. 단독 약자나 공통 HS는 추가하지 않는다.
+const ZH_ALT: Record<number, string[]> = {
+  19: ["丙三醇"], 23: ["磷酸一铵"], 24: ["磷酸二铵"],
+};
+
 export function overseasTerms(itemNo: number, lang: OverseasLang): string[] {
   const row = OVERSEAS_NAMES[itemNo];
   if (!row) return [];
   if (lang === "vi" && !row.vi.trim()) return []; // 베트남어 이름이 없는 품목은 다른 표기도 쓰지 않는다
-  const alt = lang === "en" ? (row.enAlt ?? []) : lang === "vi" ? (VI_ALT[itemNo] ?? []) : lang === "ja" ? (JA_ALT[itemNo] ?? []) : [];
+  const alt = lang === "en" ? (row.enAlt ?? []) : lang === "vi" ? (VI_ALT[itemNo] ?? []) : lang === "ja" ? (JA_ALT[itemNo] ?? []) : lang === "zh" ? (ZH_ALT[itemNo] ?? []) : [];
   const list = [row[lang], ...alt].map((t) => t.trim()).filter(Boolean);
   const key = (t: string) => (lang === "vi" ? foldVi(t) : t.toLowerCase());
   const seen = new Set<string>();

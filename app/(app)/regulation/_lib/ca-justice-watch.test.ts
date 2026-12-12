@@ -33,7 +33,7 @@ describe("캐나다 감시 법령 목록", () => {
     } as unknown as PoliteClient;
     const laws = await createCaJusticeReal().watchLaws!(client);
     expect(urls.length).toBe(7);
-    expect(urls[6]).toBe("https://laws-lois.justice.gc.ca/eng/XML/C.R.C.,_c._604.xml");
+    expect(urls[6]).toBe("https://raw.githubusercontent.com/justicecanada/laws-lois-xml/main/eng/regulations/C.R.C.,_c._604.xml");
     expect(laws.map((l) => [l.lawId, l.lastAmendedOn, l.titleKo ?? null])).toEqual([
       ["C-38.8", "2026-06-30", null],
       ["SOR-2002-359", "2026-06-30", null],

@@ -88,6 +88,11 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).rep
  */
 async function runCelexCheck(adapter: OverseasSiteAdapter, client: PoliteClient, list: string[], out: MeasureCollect): Promise<void> {
   if (!list.length || !adapter.checkCelex) return;
+  // 링크 검증 때문에 이미 수집한 조치 비교를 버리지 않는다.
+  if ((client.remaining() ?? Infinity) < 10_000 + list.length * 1100) {
+    out.celexError = "남은 시간 부족, 다음 실행에서 링크 확인";
+    return;
+  }
   try {
     const r = await adapter.checkCelex(client, list);
     out.celexOk = r.found;
@@ -119,6 +124,10 @@ export async function collectEuMeasures(
   }
   for (const hs6 of hs6s) {
     for (const origin of EU_A2M_ORIGINS) {
+      if ((client.remaining() ?? Infinity) < 10_000) {
+        out.failedCombos.push(`${hs6} ${origin}: 시간 부족으로 미조회`);
+        continue;
+      }
       out.asked += 1;
       try {
         out.measures.push(...(await adapter.fetchMeasures(client, hs6, origin)));
@@ -181,6 +190,8 @@ export async function compareEuMeasures(
   if (error && !opts.dryRun) throw new Error(`EU 수입 조치 표 읽기 실패: ${error.message}`);
   const existing = (error ? [] : (data ?? [])) as DbRow[];
   const firstRun = existing.length === 0;
+  // 첫 기준이 일부만 저장되면 다음 실행에서 나머지를 신설로 잘못 알린다.
+  if (firstRun && collect.failedCombos.length) throw new Error("EU 최초 기준 수집 미완료, 다음 실행에서 다시 확인");
   const byKey = new Map(existing.map((r) => [keyOf({ hs6: r.hs6, origin: r.origin, measureType: r.measure_type, regulationId: r.regulation_id, goodsDesc: r.goods_desc }), r]));
   const itemsOf = (hs6: string) => items.filter((i) => i.hs6 === hs6).map((i) => i.no).sort((a, b) => a - b);
   const failed = new Set(collect.failedCombos.map((f) => f.split(":")[0]));

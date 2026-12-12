@@ -1,5 +1,5 @@
 // 실제 구현: 캐나다 법무부 법령(Justice Laws Website) XML, 법령 묶음 감시(2026-12-04, 29단계).
-//   법령마다 https://laws-lois.justice.gc.ca/eng/XML/<ID>.xml 1번(0.4~1.3MB). 루트 요소의 lims:lastAmendedDate = 마지막 개정일.
+//   법령마다 법무부 공식 공개 저장소 justicecanada/laws-lois-xml 의 영문 XML 1번(0.4~1.3MB). 루트 요소의 lims:lastAmendedDate = 마지막 개정일.
 //   색인 Legis.xml(5.3MB)에는 개정일이 없어(현행 기준일만) 부르지 않는다. robots.txt 는 없다(404).
 // - 감시 법령(CA_WATCH): 2026-12-04 본문에서 우리 품목 이름이 확인된 3개. ID·제목은 색인 Legis.xml 의 값 그대로.
 //     C-38.8        Controlled Drugs and Substances Act (별표 VI 전구물질: Potassium permanganate)
@@ -45,7 +45,7 @@ export function createCaJusticeReal(): OverseasSiteAdapter {
       for (const w of CA_WATCH) {
         let res: Response;
         try {
-          res = await client.fetch(`${BASE}/eng/XML/${w.id}.xml`);
+          res = await client.fetch(`https://raw.githubusercontent.com/justicecanada/laws-lois-xml/main/eng/${w.kind}/${w.id}.xml`);
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           if (/HTTP (403|429|503)/.test(msg)) throw new SiteStopError(`캐나다 법령 사이트가 요청을 막음(${msg})`);

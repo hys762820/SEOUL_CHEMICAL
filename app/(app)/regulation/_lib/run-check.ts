@@ -1675,7 +1675,7 @@ export async function runBillsStep(ctx: {
   if (!db || adapter.source !== "real") {
     out.record = Boolean(db) && !dryRun;
     out.success = false;
-    out.errorText = out.note = db ? "건너뜀: 수집 인증 정보 없음" : "건너뜀: DB 연결 없음";
+    out.errorText = out.note = db ? "건너뜀: REGULATION_ASSEMBLY_KEY 미설정" : "건너뜀: DB 연결 없음";
     log(out.note);
     return out;
   }
@@ -1818,7 +1818,7 @@ export async function runNoticeStep(ctx: {
   if (!db || adapter.source !== "real") {
     out.record = Boolean(db) && !dryRun;
     out.success = false;
-    out.errorText = out.note = db ? "건너뜀: 수집 인증 정보 없음" : "건너뜀: DB 연결 없음";
+    out.errorText = out.note = db ? "건너뜀: REGULATION_LAWMAKING_OC 미설정" : "건너뜀: DB 연결 없음";
     log(out.note);
     return out;
   }
@@ -1838,7 +1838,9 @@ export async function runNoticeStep(ctx: {
       .filter((l) => (l.action === "새로" && l.notice.status !== "취소") || l.correction)
       // 2026-12-12: 이미 알린 예고의 취소·마감일 정정도 메일에(law-notices.ts noticeCorrection)
       .map((l) => ({ kind: l.notice.kind, title: l.notice.title, endsOn: l.notice.endsOn, url: noticePageUrl(l.notice.kind, l.notice.seq), lawName: l.law.name, ...(l.correction ? { note: l.correction } : {}) }));
-    out.note = `걸림 ${plan.lines.length}건 / 새로 ${n("새로")}건 / 고침 ${n("고침")}건`;
+    const filled = plan.lines.filter(l => l.fillGazette && l.notice.endsOn).length;
+    const missing = plan.lines.filter(l => l.notice.open && !l.notice.endsOn && l.notice.status !== "취소").length;
+    out.note = `걸림 ${plan.lines.length}건 / 새로 ${n("새로")}건 / 고침 ${n("고침")}건 / 관보 기한 보완 ${filled}건 / 진행 중 기한 미확인 ${missing}건`;
     if (canWrite) {
       out.record = true;
       const before = adapter.calls();

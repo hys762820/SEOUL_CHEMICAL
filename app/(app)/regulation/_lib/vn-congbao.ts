@@ -79,16 +79,16 @@ export async function loadVanbanNumbers(db: SupabaseClient): Promise<Set<string>
   return out;
 }
 
-export type VanbanRow = { id: number; item_nos: number[] | null; matched_terms: string[] | null };
+export type VanbanRow = { id: number; docType?: string; effectiveOn?: string | null; ambiguous?: boolean; item_nos: number[] | null; matched_terms: string[] | null };
 
 /** vn-vanban 켜진 줄을 문서 번호(비교용)로(70단계: 전자관보 부속표 결과로 같은 번호의 vn-vanban 줄을 판단할 때). DB 읽기만 */
 export async function loadVanbanRows(db: SupabaseClient): Promise<Map<string, VanbanRow>> {
   const out = new Map<string, VanbanRow>();
-  const { data, error } = await db.from(OVERSEAS_TABLE).select("id, doc_type, item_nos, matched_terms").eq("source", "vn-vanban").eq("is_active", true).limit(5000);
+  const { data, error } = await db.from(OVERSEAS_TABLE).select("id, doc_type, effective_on, item_nos, matched_terms").eq("source", "vn-vanban").eq("is_active", true).limit(5000);
   if (error) throw new Error(`베트남 법령문서 번호 읽기 실패: ${error.message}`);
   for (const r of data ?? []) {
     const n = normDocNo(String(r.doc_type ?? ""));
-    if (n) out.set(n, { id: Number(r.id), item_nos: (r.item_nos as number[] | null) ?? null, matched_terms: (r.matched_terms as string[] | null) ?? null });
+    if (n) out.set(n, { id: Number(r.id), docType: String(r.doc_type), effectiveOn: r.effective_on, ambiguous: out.has(n), item_nos: (r.item_nos as number[] | null) ?? null, matched_terms: (r.matched_terms as string[] | null) ?? null });
   }
   return out;
 }
@@ -274,4 +274,12 @@ export async function planCongbaoBackfill(
     else plan.fill.push({ row, date: h.date, page: h.page });
   }
   return plan;
+}
+
+// 번호의 연도·기관과 구분자까지 확인한다. 기존 시행일과 효력 상태는 변경하지 않는다.
+export function vanbanDateFromGazette(row: VanbanRow, docType: string, date?: string | null) {
+  const no = congbaoNumberOf(docType).toUpperCase();
+  if (row.ambiguous || row.effectiveOn || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  if (!/^\d+\/\d{4}\/[A-ZĐ-]+$/.test(no) || row.docType?.trim().toUpperCase() !== no) return null;
+  return date;
 }

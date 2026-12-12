@@ -195,8 +195,10 @@ export async function planNotices(
     }
   }
   // 83단계: 관보로 먼저 받은 같은 예고(부처 + 공고번호, 같은 법령, 부처 충돌 제외)
-  const gz = new Map<string, Existing & { ministry: string }>();
-  const newNos = [...new Set(hits.filter((h) => !existing.has(`${h.notice.kind}:${h.notice.seq}`) && h.notice.noticeNo).map((h) => h.notice.noticeNo))];
+  const gz: Existing[] = [];
+  const ministryKey = (name: string | null) => (name ?? "").replace(/\s+/g, "");
+  const numberKey = (no: string) => no.trim().replace(/^제\s*(\d{4})\s*-\s*(\d+)\s*호$/, "$1-$2");
+  const newNos = [...new Set(hits.filter((h) => !existing.has(`${h.notice.kind}:${h.notice.seq}`) && h.notice.noticeNo).map((h) => numberKey(h.notice.noticeNo)))];
   for (let i = 0; i < newNos.length; i += 200) {
     const { data, error } = await db
       .from(NOTICES_TABLE)
@@ -204,10 +206,17 @@ export async function planNotices(
       .like("notice_seq", "관보:%")
       .in("notice_no", newNos.slice(i, i + 200));
     if (error) throw new Error(`예고 표 읽기 실패: ${error.message}`);
-    for (const r of (data ?? []) as unknown as (Existing & { ministry: string })[]) gz.set(`${r.kind}:${r.notice_no}:${r.ministry.replace(/\s+/g, "")}:${r.law_name}`, r);
+    gz.push(...((data ?? []) as unknown as Existing[]));
   }
-  const gazetteRow = (n: LawNotice, law: LawWatch) =>
-    [...gz.values()].find((r) => r.kind === n.kind && r.notice_no === n.noticeNo && (r.law_name === law.name && (!r.ministry || !n.ministry || r.ministry.replace(/\s+/g, "") === n.ministry.replace(/\s+/g, "")))) ?? null;
+  // 같은 이름의 다른 회차나 타 부처의 공고에 마감일을 붙이지 않는다.
+  const gazetteRow = (n: LawNotice, law: LawWatch) => {
+    if (!n.noticeNo) return null;
+    const candidates = gz.filter(r => r.kind === n.kind && r.notice_no === numberKey(n.noticeNo)
+      && r.law_name === law.name && (!r.ministry || !n.ministry || ministryKey(r.ministry) === ministryKey(n.ministry)));
+    const exact = candidates.filter(r => n.ministry && ministryKey(r.ministry) === ministryKey(n.ministry));
+    const matches = exact.length ? exact : candidates;
+    return matches.length === 1 ? matches[0] : null;
+  };
 
   const lines = hits.map(({ notice: raw, law }): NoticePlanLine => {
     const notice = { ...raw };

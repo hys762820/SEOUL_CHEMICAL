@@ -116,11 +116,23 @@ export async function translateOverseasTitles(opts: {
 
   const translator = getTitleTranslator();
   let sent = 0;
+  let retried = false;
   for (let i = 0; i < targets.length; i += TRANSLATE_BATCH_SIZE) {
     const batch = targets.slice(i, i + TRANSLATE_BATCH_SIZE);
     sent += 1;
     try {
-      const ko = await translator.translateBatch(batch.map((r) => String(r.title)));
+      const titles = batch.map(r => String(r.title));
+      const ko = await translator.translateBatch(titles);
+      // 실행당 추가 요청은 한 번만 허용한다. 첫 응답에서 통과한 제목은 다시 보내지 않는다.
+      if (!retried && ko.includes(null)) {
+        retried = true;
+        sent++;
+        try {
+          await retryMissingTitles(titles, ko, subset => translator.translateBatch(subset, true));
+        } catch {
+          log("품질 재시도 실패. 먼저 통과한 번역은 저장합니다.");
+        }
+      }
       const at = new Date().toISOString();
       let skipped = 0;
       for (let k = 0; k < batch.length; k++) {
@@ -135,12 +147,18 @@ export async function translateOverseasTitles(opts: {
           continue;
         }
         const { error } = await db.from(TABLE).update({ title_ko: text, title_ko_model: translator.model, title_ko_at: at }).eq("id", row.id);
-        if (error) throw new TranslateError("api", `저장 실패: ${error.message}`);
+        if (error) {
+          result.failed++;
+          result.failedByKind.api = (result.failedByKind.api ?? 0) + 1;
+          result.perSite[String(row.source)].failed++;
+          skipped++;
+          continue;
+        }
         result.translated += 1;
         result.perSite[String(row.source)].translated += 1;
         if (result.samples.length < 5) result.samples.push({ source: String(row.source), title: String(row.title), titleKo: text });
       }
-      log(`  묶음 ${sent}: ${batch.length - skipped}건 번역${skipped ? `, ${skipped}건은 번역이 원문을 되풀이하거나 한글이 없어 저장하지 않음` : ""}`);
+      log(`  묶음 ${sent}: ${batch.length - skipped}건 번역${skipped ? `, ${skipped}건은 품질 또는 저장 오류로 미반영` : ""}`);
     } catch (e) {
       const kind: TranslateErrorKind = e instanceof TranslateError ? e.kind : "api";
       result.failed += batch.length;
@@ -171,4 +189,13 @@ export async function translateOverseasTitles(opts: {
   });
   log(`== 번역 ${result.translated}건, 실패 ${result.failed}건${kinds ? `(${kinds})` : ""}, 요청 ${sent}번, ${result.seconds}초. collection_runs 에 ${TRANSLATE_RUN_SOURCE} 1줄 기록.`);
   return result;
+}
+
+export async function retryMissingTitles(titles: string[], ko: (string | null)[],
+  retry: (titles: string[]) => Promise<(string | null)[]>) {
+  const missing = ko.flatMap((v, i) => v === null ? [i] : []);
+  if (!missing.length) return;
+  const next = await retry(missing.map(i => titles[i]));
+  if (next.length !== missing.length) return;
+  missing.forEach((i, k) => { ko[i] = next[k]; });
 }

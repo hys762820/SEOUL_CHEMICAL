@@ -36,7 +36,7 @@
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
 import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList, isBroadTerms } from "./chem-broad";
-import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoBodyTitle, loadCongbaoLastId, loadVanbanRows, vanbanPatchFromAnnex, planCongbaoBackfill } from "./vn-congbao";
+import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoBodyTitle, loadCongbaoLastId, loadVanbanRows, vanbanDateFromGazette, vanbanPatchFromAnnex, planCongbaoBackfill } from "./vn-congbao";
 import { HS6_ONLY_LABEL, bodyNoneTerms, enWordIn, euBodyHits, isHsTerm } from "./body-read";
 import { congbaoListPage, normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import { isBisUpcomingKey, markEnforcementChange } from "../_adapters/overseas/in-bis/real";
@@ -1014,6 +1014,9 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
   let changed = 0;
   for (const l of laws) {
     const row = rows.get(l.lawId);
+    if (source === "ca-justice" && row?.last && (!l.lastAmendedOn || l.lastAmendedOn < row.last)) {
+      throw new Error("캐나다 공개 XML 개정일이 기존보다 오래되거나 누락됨: " + l.lawId);
+    }
     if (!row) baseline += 1;
     const isChange = Boolean(row && l.lastAmendedOn && row.last !== l.lastAmendedOn);
     if (isChange) changed += 1;
@@ -1101,6 +1104,7 @@ async function compareAndSave(
   }
   // 베트남 정부 전자관보(63단계): vn-vanban 에 같은 문서 번호가 켜진 줄로 있으면 넣지 않는다(한 줄로 보이게, 화면도 같은 번호면 숨김)
   // 70단계: 같은 번호 문서를 부속표까지 읽었으면 그 결과로 vn-vanban 줄(단어로만 걸린 줄)을 고친다(vanbanPatchFromAnnex)
+  const vanbanDates = new Map<number, string | null>();
   const vanbanPatches: { id: number; patch: { item_nos: number[]; matched_terms: string[] } }[] = [];
   if (source === "vn-congbao") {
     const vanban = await loadVanbanRows(db);
@@ -1108,6 +1112,8 @@ async function compareAndSave(
     run.found = run.found.filter((d) => {
       const row = vanban.get(normDocNo(congbaoNumberOf(d.docType)));
       if (!row) return true;
+      const date = vanbanDateFromGazette(row, d.docType, d.effectiveOn);
+      if (date) vanbanDates.set(row.id, vanbanDates.has(row.id) && vanbanDates.get(row.id) !== date ? null : date);
       const patch = vanbanPatchFromAnnex(row, d);
       if (patch) vanbanPatches.push({ id: row.id, patch });
       return false;
@@ -1184,6 +1190,14 @@ async function compareAndSave(
   if (source === "vn-congbao") run.effectiveFilled = effFill.length;
   if (dryRun) return;
 
+  for (const [id, date] of vanbanDates) {
+    if (!date) continue;
+    const { data, error } = await db.from(OVERSEAS_TABLE)
+      .update({ effective_on: date, effective_source: "베트남 전자관보", effective_on_multi: false })
+      .eq("id", id).eq("source", "vn-vanban").eq("is_active", true).is("effective_on", null).select("id");
+    if (error) throw new Error("베트남 전자관보 시행일 보완 실패: " + error.message);
+    run.effectiveFilled = (run.effectiveFilled ?? 0) + (data?.length ?? 0);
+  }
   for (const { id, patch } of vanbanPatches) {
     const { error } = await db.from(OVERSEAS_TABLE).update(patch).eq("id", id);
     if (error) throw new Error(`베트남 법령문서 줄 고치기 실패: ${error.message}`);
