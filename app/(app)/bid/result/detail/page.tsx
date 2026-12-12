@@ -293,7 +293,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   !basisTon?.withoutVat
                     ? "계산하지 못함"
                     : basisTon.priceFrom === "contract"
-                      ? "계약 금액 기준. 단가 추세에 쓰는 값"
+                      ? "계약 금액 기준. 낙찰 단가 화면에 쓰는 값"
                       : basisTon.isUnitBid
                         ? "단가계약이라 낙찰 단가 기준. 계약 금액은 공고 수량과 맞지 않음"
                         : "계약 금액이 낙찰 금액과 크게 달라 낙찰 금액 기준"

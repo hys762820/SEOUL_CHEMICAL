@@ -100,7 +100,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const periodParam = one(params.period) === "all" ? "60" : one(params.period);
   const period = COMPANY_PERIODS.find((p) => p.value === periodParam) ?? COMPANY_DEFAULT_PERIOD;
   const since = periodSince(period, new Date());
-  // 수의계약과 경쟁입찰은 단가 수준이 달라 갈라 본다. 단가 추세와 같게 기본은 경쟁입찰이고, 계약방법이 빈 공고는 '전체'에서만 보인다.
+  // 수의계약과 경쟁입찰은 단가 수준이 달라 갈라 본다. 낙찰 단가 화면와 같게 기본은 경쟁입찰이고, 계약방법이 빈 공고는 '전체'에서만 보인다.
   const methodParam = one(params.method);
   const method = methodParam ? parseMethodGroup(methodParam) : METHOD_GROUPS[2];
   const itemBids = item ? allBids.filter((bid) => bid.itemId === item.id) : [];

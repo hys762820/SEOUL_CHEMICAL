@@ -6,7 +6,7 @@ import { getBidTonPrice, getNoticeTonPrice, toTons, type PriceInput } from "./pr
 import { currentSource } from "./queries";
 
 /**
- * 단가 추세. 한 점은 개찰된 공고 하나의 '낙찰 단가'다.
+ * 낙찰 단가 화면. 한 점은 개찰된 공고 하나의 '낙찰 단가'다.
  * - 낙찰 단가: 최종 낙찰자의 낙찰 금액을 톤으로 나눈 값(부가세 제외). 계약 금액은 쓰지 않는다.
  *   다음 입찰에 얼마를 쓸지 판단하는 데 쓰므로, 개찰에서 정해진 값 하나로 맞춘다(2026-12-10 결정).
  * - 가성소다는 농도에 따라 값이 크게 달라 점마다 농도 구간(grade)을 적는다(grade.ts).
@@ -45,12 +45,12 @@ export type TrendPoint = {
   grade: GradeValue | null;
 };
 
-/** 단가 추세에서 뺀 점과 그 이유 */
+/** 낙찰 단가 화면에서 뺀 점과 그 이유 */
 export type SetAsidePoint = TrendPoint & { kind: "bundle" | "check"; reason: string };
 
 /**
  * 낙찰됐지만 톤당 단가를 계산하지 못해 점을 찍지 못한 공고(톤수를 모름: 품목 여러 개, '1식' 등).
- * 단가 추세 화면이 '낙찰 공고 N건 중 그래프에 찍은 M건'을 셀 때, 점과 같은 조건(품목, 기간, 계약방법, 하한율, 농도)으로 거르려고 남긴다.
+ * 낙찰 단가 화면 화면이 '낙찰 공고 N건 중 그래프에 찍은 M건'을 셀 때, 점과 같은 조건(품목, 기간, 계약방법, 하한율, 농도)으로 거르려고 남긴다.
  */
 export type UnpricedPoint = Pick<TrendPoint, "resultId" | "itemId" | "openedAt" | "contractMethod" | "hasFloor" | "grade">;
 
