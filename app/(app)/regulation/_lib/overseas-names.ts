@@ -330,6 +330,7 @@ export function overseasName(itemNo: number, lang: OverseasLang): string | null 
  * 일본 출처(jp-egov·jp-customs)에서 기본 이름 뒤에 같이 찾는다(가타카나·酸·化 앞 글자 규칙은 그대로).
  */
 export const JA_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
+  4: ["りん酸", "燐酸"],
   13: ["トリポリりん酸ナトリウム", "三りん酸ナトリウム"],
   26: ["カルボキシメチルセルロース"],
   27: ["グルコース", "ブドウ糖"],

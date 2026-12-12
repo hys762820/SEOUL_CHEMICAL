@@ -21,6 +21,8 @@
 import { ymd, type PoliteClient } from "../common";
 import type { OverseasDoc, OverseasSiteAdapter, SearchQuery } from "./types";
 
+import { chemicalIn } from "../../../_lib/chemical-match";
+
 const API = "https://laws.e-gov.go.jp/api/2/keyword";
 const LAWS_API = "https://laws.e-gov.go.jp/api/2/laws";
 const PAGE = 100;
@@ -44,7 +46,11 @@ export function onlyPartialMatch(texts: string[], term: string): boolean | null 
     const t = raw.replace(/<[^>]+>/g, "");
     for (let i = t.indexOf(term); i >= 0; i = t.indexOf(term, i + 1)) {
       seen += 1;
-      if (!KATAKANA.test(t[i - 1] ?? "") && !OTHER_SUBSTANCE_AFTER.test(t.slice(i + term.length))) return false;
+      if (KATAKANA.test(t[i - 1] ?? "") || OTHER_SUBSTANCE_AFTER.test(t.slice(i + term.length))) continue;
+      // 다른 위치의 독립 명칭 때문에 이 위치의 유도체까지 통과하지 않도록 한 번에 한 자리만 대조한다.
+      const left = t.slice(Math.max(0,i - 12),i).split(term).at(-1) ?? "";
+      const right = t.slice(i + term.length, i + term.length + 55).split(term)[0];
+      if (chemicalIn(left + term + right, term)) return false;
     }
   }
   return seen ? true : null;

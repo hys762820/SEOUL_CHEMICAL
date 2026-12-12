@@ -1,3 +1,5 @@
+import { onlyPartialMatch } from "../_adapters/overseas/jp-egov/real";
+import { chemicalIn } from "./chemical-match";
 import { expect, it } from "vitest";
 import { itemEvidence, matchEvidence } from "./match-evidence";
 import { overseasDocClass } from "./overseas-new-doc";
@@ -51,4 +53,39 @@ it("공통 HS, 제목 공백, 중요 규제 신호를 나누고 투명하게 표
   expect(classify("")).toBe("new");
   expect(classify("食品表示基準",["リン酸"],"jp-egov")).toBe("new");
   expect(classify("Certain New Chemicals; Receipt and Status")).toBe("new");
+});
+
+it.each([
+  ["Esters With Glycerol (CAS Reg. No. 8050-31-5)", "glycerol"],
+  ["Phosphoric acid, dialkyl ester", "phosphoric acid"],
+  ["リン酸コデイン", "リン酸"], ["オキソリン酸", "リン酸"],
+  ["リン酸の二―(ペルフルオロアルキル)エチルエステル", "リン酸"],
+  ["ステアリン酸グリセリン", "リン酸"], ["リン酸チルミコシン", "リン酸"],
+  ["尿素ホルムアルデヒド樹脂", "尿素"], ["過硫酸アンモニウム", "硫酸アンモニウム"],
+  ["炭酸ナトリウム過酸化水素付加物", "炭酸ナトリウム"],
+])("원문에서 다른 물질을 단독 품목으로 확정하지 않는다 %s", (text,term) => {
+  expect(chemicalIn(text,term)).toBe(false);
+});
+it.each(["リン酸を含む製剤","リン酸コデイン及びリン酸","リン酸 25%"])("독립된 인산은 유지 %s", text=>{
+  expect(chemicalIn(text,"リン酸")).toBe(true);
+});
+it.each(["Initiation of Five-Year (Sunset) Reviews", "The Climate Change Levy Regulations",
+  "National Organic Program: 2026 Sunset Review", "Use of Salt Substitutes To Reduce the Sodium Content",
+  "Förordning om miljöfarlig verksamhet", "Avfallsförordning", "Änderung der Arzneitaxe", "医薬品の品質に関する法律施行規則",
+])("검토 누락 방지 %s", title => expect(classify(title)).toBe("new"));
+it("유도체는 원료 직접 일치로 확정하지 않고 별도 검토한다",()=>{
+  const title="Resin Acids, Esters With Glycerol in Pesticide Formulations";
+  expect(matchEvidence({title,source:"us-fr",itemNos:[19],matchedTerms:["glycerol"]}).confirmed).toBe(false);
+  expect(classify(title,["glycerol"],"us-fr",[19])).toBe("new");
+});
+
+it("일본 검색 결과의 염·복합명과 유리산을 구별한다",()=>{
+  expect(onlyPartialMatch(["オキソリン酸及びリン酸タイロシン"],"リン酸")).toBe(true);
+  expect(onlyPartialMatch(["リン酸コデイン及びリン酸を含有する"],"リン酸")).toBe(false);
+  expect(onlyPartialMatch(["りん酸カルシウム"],"りん酸")).toBe(true);
+  expect(onlyPartialMatch(["燐酸を含有する"],"燐酸")).toBe(false);
+  expect(onlyPartialMatch(["物質一覧"],"リン酸")).toBeNull();
+});
+it.each([["チオ尿素","尿素"],["ニトログリセリン","グリセリン"],["ラウリン酸","リン酸"],["ピクリン酸","リン酸"]])("다른 명칭 %s", (text,term)=>{
+  expect(chemicalIn(text,term)).toBe(false);
 });
