@@ -26,6 +26,37 @@
   --color-line-soft: #eef1f6;
   --color-canvas: #f6f8fb;
   --font-pretendard: Pretendard, "Malgun Gothic", "맑은 고딕", system-ui, sans-serif;
+  /* 카드 모양(UI 통일 2단계, 팀 합의): rounded-card(10px) · shadow-card(옅은 그림자 하나). 강조 카드는 위쪽 테두리 4px(border-t-4)에 각 메뉴의 색.
+     바깥 카드에만 그림자, 카드 안의 상자는 모서리만. 팝업·드롭다운·버튼·입력칸·배지·탭은 이 값을 쓰지 않는다 */
+  --radius-card: 10px;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05), 0 2px 6px rgba(16, 24, 40, 0.04);
+}
+
+/* 글자 크기 7단계(UI 통일 1단계, 팀 합의). 모든 메뉴가 이 이름만 쓴다: text-title, text-section, text-card, text-body, text-sub, text-tag, text-num
+   굵기는 400(font-normal)·600(font-semibold)·700(font-bold) 세 가지, 800(font-extrabold)은 화면 제목(text-title)에만.
+   - title 26px 화면 제목(홈은 날짜) · font-extrabold
+   - section 19px 화면을 크게 나눈 구역 제목(기상알림 ①②③) · 700
+   - card 17px 카드·구역 제목, 굵은 소제목 · 700
+   - body 13px 목록·표 내용, 입력칸, 버튼, 일반 글 · 400(강조 600)
+   - sub 12px 회색 보조 글자(표 머리줄, 날짜, 출처, 설명 한 줄) · 400
+   - tag 11px 배지·꼬리표 · 600
+   - num 28px 요약 카드 큰 숫자, 홈 시계 · 700
+   줄 높이(--text-*--line-height)는 일부러 정하지 않는다: 예전 text-[13px] 처럼 글자 크기만 바꾸고 줄 높이는 지금처럼 물려받는다(화면이 달라지지 않게).
+   static: 쓰이지 않아도 CSS 변수를 늘 내보낸다(기상알림 weather.css 가 var(--text-body) 처럼 쓴다). */
+@theme static {
+  --text-title: 26px;
+  --text-section: 20px;
+  --text-card: 18px;
+  --text-body: 14px;
+  --text-sub: 13px;
+  --text-tag: 12px;
+  --text-num: 28px;
+  /* 빨간색(UI 통일 4단계, 팀 합의): 급함·마감·실패·오류·삭제는 red-700 하나. 옅은 바탕 red-50(마우스 red-100), 옅은 테두리 red-200, 채운 버튼 마우스 red-800 */
+  --color-red-50: oklch(97.1% 0.013 17.38);
+  --color-red-100: oklch(93.6% 0.032 17.717);
+  --color-red-200: oklch(88.5% 0.062 18.334);
+  --color-red-700: oklch(50.5% 0.213 27.518);
+  --color-red-800: oklch(44.4% 0.177 26.899);
 }
 
 @media (prefers-color-scheme: dark) {

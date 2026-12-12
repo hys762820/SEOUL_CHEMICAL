@@ -189,7 +189,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     <>
       {/* 제목 줄(공용 PageHead와 같은 모양) + 오른쪽 작은 글씨 마지막 확인 */}
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">규제</h1>
+        <h1 className="text-title leading-tight font-extrabold tracking-[-0.035em] text-ink">규제</h1>
         {/* 확인 시각은 요약 카드마다 제목 줄 오른쪽에 있다(2026-12-05) */}
       </div>
       <NoticeBanners banners={banners} />
@@ -201,6 +201,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         checks={{
           domestic: lastSuccess.domestic,
           overseas: lastSuccess.overseas,
+          domesticCut: lastSuccess.domesticCut,
           noticesMissing: !noticeCheck.at || (lastSuccess.domestic != null && seoulDay(noticeCheck.at) < seoulDay(lastSuccess.domestic)),
           today,
         }}
@@ -263,6 +264,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             today,
             match: searchCtx ? matcher(searchCtx, overseasHaystack) : undefined,
             sel: view.sel,
+            newOnly: view.newOnly, // 111단계: 카드에서 오면 카드와 같은 줄만
           })}
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}

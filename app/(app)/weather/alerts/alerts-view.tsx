@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { dateTxt, hm } from "@/lib/weather/forecast";
+import { formatDateTime } from "@/lib/shared/date-format";
 import type { AlertRow } from "@/lib/weather/types";
 import { AlertText } from "../alert-text";
 import { SampleToggle } from "../status-bar";
@@ -17,10 +17,7 @@ const TABS: [Tab, string][] = [
   ["todo", "확인 안 함"],
 ];
 
-const when = (iso: string) => {
-  const d = new Date(iso);
-  return `${dateTxt(d)} ${hm(d)}`;
-};
+const when = (iso: string) => formatDateTime(iso);
 
 /** 내부 알림 기록: 최근 7일 알림 · 확인 여부 · 확인한 사람 · 확인 시각 */
 export function AlertsView({ rows, error }: { rows: AlertRow[]; error: string | null }) {

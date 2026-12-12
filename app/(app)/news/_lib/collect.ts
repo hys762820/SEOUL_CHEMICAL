@@ -180,7 +180,18 @@ const NON_NEWS_SOURCE_KEYS = NON_NEWS_SOURCES.map((s) => s.replace(/\s+/g, ""));
 /** 의견·칼럼·사설 칸 주소 (/opinion/, /columns/, /editorial/ 등) */
 export const OPINION_URL = /\/(opinions?|editorials?|columns?|columnists?|op-ed)\//i;
 
+/**
+ * 열어도 읽을 수 없는 글 (2026-12-11 직원 입장 점검):
+ *   - 제목이 "Protected:"·"Private:"로 시작하는 비밀번호 글
+ *   - investing.com 의 실적 발표·투자 설명회 녹취(/transcripts/): 기사가 아니라 회사 홍보 녹취 (예: "Atlas Salt…북미 제설용 소금")
+ */
+const UNREADABLE_URL = /investing\.com\/.*\/transcripts?\//i;
+export function isUnreadable(title: string, link?: string): boolean {
+  return /^\s*(protected|private|보호된 글)\s*:/i.test(title) || (!!link && UNREADABLE_URL.test(link));
+}
+
 export function isNotNews(title: string, sourceName: string, link?: string): boolean {
+  if (isUnreadable(title, link)) return true;
   const s = sourceName.toLowerCase().replace(/\s+/g, "");
   if (s && NON_NEWS_SOURCE_KEYS.some((k) => s.includes(k))) return true;
   // 주소에 의견·칼럼 칸이 있으면 기사가 아니라 의견 글 (2026-12-08: 인도 일간지 칼럼 "The country's soil pays the price for cheap urea")
@@ -686,6 +697,7 @@ export async function fetchForeignGovPress(
  */
 export function zhProductOf(title: string, activeProducts: string[]): string | null {
   if (ZH_EXCLUDE_WORDS.some((w) => title.includes(w))) return null;
+  if (isZhLocalSnowNews(title)) return null;
   const t = ZH_LOOKALIKE_WORDS.reduce((x, w) => x.replaceAll(w, " "), title);
   for (const [product, terms] of ZH_PRODUCT_TERMS) {
     if (terms.some((w) => t.includes(w))) return activeProducts.includes(product) ? product : null;
@@ -699,6 +711,14 @@ export function zhProductOf(title: string, activeProducts: string[]): string | n
  * 본문 검색으로 받은 중국 기사가 어느 품목 기사인지: 제목이 시황·화학 기사이고(주식 시세 기사 제외),
  * 제목이나 요약에 품목 중국어 이름이 있어야 한다. 아니면 null.
  */
+/**
+ * 중국 지방의 제설 작업 소식인지 (2026-12-11 전체 점검: "平顺县备下80吨融雪剂…基层治理", "北京…零融雪剂试点" 같은 지방 행정 기사).
+ * 제설제(融雪剂) 기사는 제목에 가격·수출·생산 같은 시황 말(ZH_MARKET_TITLE_WORDS)이 있을 때만 시장 소식으로 본다.
+ */
+export function isZhLocalSnowNews(title: string): boolean {
+  return title.includes("融雪剂") && !ZH_MARKET_TITLE_WORDS.some((w) => title.includes(w));
+}
+
 export function zhBodyProductOf(title: string, description: string, activeProducts: string[]): string | null {
   if (ZH_STOCK_WORDS.some((w) => title.includes(w))) return null;
   if (!ZH_MARKET_TITLE_WORDS.some((w) => title.includes(w))) return null;

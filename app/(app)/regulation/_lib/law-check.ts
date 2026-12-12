@@ -30,7 +30,24 @@ export type LawFetchResult = {
   queried: number; // 부른 검색 수
   /** 84단계: 검색어별 현행 검색 결과("admrul|매점매석" 등). 키워드 감시(supply-watch.ts)가 같은 검색을 다시 부르지 않게 */
   searched?: Map<string, LawVersion[]>;
+  /** 113단계: 판이 그대로라 시행일을 다시 묻지 않고 표 값을 쓴 법률 판 수(요청을 아낀 수) */
+  reused?: number;
 };
+
+/**
+ * 113단계(2026-12-11): 시행일 다시 확인을 건너뛰어도 되는지. 표의 지금 판과 판(일련번호·공포일·공포번호)이 같고,
+ * 표에 시행일 목록이 있고, 오늘 현행 검색의 시행일이 그 목록 안에 있으면 표의 시행일·목록을 그대로 쓴다(연혁 요청 1~2번 아낌).
+ * fullCheck(월요일)면 늘 다시 확인한다(시행일 정정 같은 드문 경우를 놓치지 않게). 건너뛸 수 없으면 null.
+ */
+export function reuseEffectiveDates(hit: LawVersion, old: DbLawRow | undefined, fullCheck: boolean): LawVersion | null {
+  if (fullCheck || !old || versionChanged(old, hit)) return null;
+  if (!old.effectiveDates || old.effectiveDates.length === 0) return null;
+  if (hit.effectiveOn && !old.effectiveDates.includes(hit.effectiveOn)) return null;
+  return { ...hit, effectiveOn: old.effectiveOn ?? hit.effectiveOn, effectiveDates: old.effectiveDates };
+}
+
+/** 113단계: 시행일을 전부 다시 확인하는 날(서울 월요일) */
+export const isLawFullCheckDay = (today: string): boolean => new Date(`${today}T12:00:00+09:00`).getUTCDay() === 1;
 
 export type DbLawRow = {
   id: number;
@@ -75,6 +92,8 @@ export async function fetchLawVersions(
   today: string,
   watch: readonly LawWatch[] = LAW_WATCH,
   delayMs = 300,
+  /** 113단계: 표의 지금 판(kind|law_key → 줄)과 전부 다시 확인하는 날인지. 없으면 예전처럼 늘 시행일을 다시 묻는다 */
+  reuse: { known: ReadonlyMap<string, DbLawRow>; fullCheck: boolean } | null = null,
 ): Promise<LawFetchResult> {
   const groups = new Map<string, LawWatch[]>();
   for (const w of watch) {
@@ -84,6 +103,7 @@ export async function fetchLawVersions(
   const found: LawFetchResult["found"] = [];
   const failures: LawFetchResult["failures"] = [];
   const searched = new Map<string, LawVersion[]>();
+  let reused = 0;
   let i = 0;
   for (const [, list] of groups) {
     if (i++ > 0 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
@@ -111,11 +131,14 @@ export async function fetchLawVersions(
           continue;
         }
       }
-      if (hit) found.push({ watch: w, version: kind === "law" ? await withEffectiveDates(adapter, query, hit, delayMs) : hit });
+      // 113단계: 판이 그대로면 표의 시행일을 그대로(월요일은 다시 확인)
+      const kept = hit && kind === "law" && reuse ? reuseEffectiveDates(hit, reuse.known.get(`${hit.kind}|${hit.lawKey}`), reuse.fullCheck) : null;
+      if (kept) reused += 1;
+      if (hit) found.push({ watch: w, version: kind === "law" ? (kept ?? (await withEffectiveDates(adapter, query, hit, delayMs))) : hit });
       else failures.push({ name: w.name, error: `검색 결과에 "${w.name}" 이(가) 없습니다 (검색어 "${query}", ${rows.length}건)` });
     }
   }
-  return { found, failures, queried: groups.size, searched };
+  return { found, failures, queried: groups.size, searched, reused };
 }
 
 /**

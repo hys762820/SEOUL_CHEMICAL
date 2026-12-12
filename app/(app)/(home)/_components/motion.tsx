@@ -42,7 +42,7 @@ export function CountUp({ value, decimals = 0, duration = 800 }: { value: number
 }
 
 /** 진행 원(0~1)이 차오름. 선은 하늘색→남색 그라데이션. 가운데 글자는 children */
-export function AnimatedRing({ ratio, size = 72, stroke = 8, labelClassName = "text-[15px]", children }: { ratio: number; size?: number; stroke?: number; labelClassName?: string; children: React.ReactNode }) {
+export function AnimatedRing({ ratio, size = 72, stroke = 8, labelClassName = "text-body", children }: { ratio: number; size?: number; stroke?: number; labelClassName?: string; children: React.ReactNode }) {
   const on = useMounted();
   const id = `ring${useId().replace(/[^a-zA-Z0-9]/g, "")}`; // url(#…) 에 쓸 수 있는 글자만
   const r = (size - stroke) / 2;

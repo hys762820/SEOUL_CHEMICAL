@@ -6,6 +6,7 @@
 // - 상태(본 공고 pid, 公示送達 제외)는 실행 기록 note "STATE:"(STATE 가 있는 가장 최근 성공 기록), 같은 줄은 열쇠 tw-trade:<pid> 로 한 번만(90~92단계 방식).
 // - 첫 실행(상태 없음)은 상태만. 올해 이력은 run-tw-trade.mjs --baseline(목록 데이터, --since 기본 2026-01-01) → 기준 등록(알림 없음).
 
+import { timeLimitText } from "../_adapters/overseas/common";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TwTradeStopError } from "../_adapters/overseas/tw-trade/real";
 import { TABLE_PDF_MAX, cccCodes, detailUrl, hs6OfCcc, moreItems, ruleCodes, tablePdfs } from "../_adapters/overseas/tw-trade/parse";
@@ -294,10 +295,13 @@ export async function runTwTradeCheck(opts: {
   now?: Date;
   log: (line: string) => void;
   record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+  /** 111단계: 06:30 해외 확인에서 이 작업의 시간 상한(ms). 넘으면 저장하지 않고 실패 "시간 초과(출처 상한 N초), 다음 날 다시"(상태 그대로). 손 명령은 없음 */
+  timeLimitMs?: number | null;
 }): Promise<TwTradeRunResult> {
   const startedAt = opts.now ?? new Date();
   const now = startedAt.toISOString();
   const t0 = Date.now();
+  let late = false; // 111단계: 시간 상한을 넘었는지(저장 직전에 본다)
   const result: TwTradeRunResult = { skipped: null, calls: 0, seconds: 0, plan: null, errors: [], pending: [] };
   const budget = opts.baseline ? Infinity : (opts.maxCalls ?? TW_DAILY_MAX_CALLS);
   let rss: TwNotice[] | null = null;
@@ -354,7 +358,10 @@ export async function runTwTradeCheck(opts: {
       }
     }
     result.plan = planTwTrade({ targets: done, details, tables, pdfs, items: opts.items, mojLaws: moj, customsCases, baseline: Boolean(opts.baseline), now, rows: rows.length });
-    if (!opts.dryRun && result.plan.docs.length) {
+    // 111단계: 시간 상한을 넘었으면 저장하지 않는다(다음 날 다시)
+    late = opts.timeLimitMs != null && Date.now() - t0 > opts.timeLimitMs;
+    if (late) result.errors.push(timeLimitText(opts.timeLimitMs ?? 0));
+    if (!late && !opts.dryRun && result.plan.docs.length) {
       const { error } = await opts.db.from(TABLE_DOCS).insert(result.plan.docs);
       if (error) {
         if (/source_check|violates check constraint/i.test(error.message)) {
@@ -378,7 +385,7 @@ export async function runTwTradeCheck(opts: {
     : `요청 ${result.calls}번, 계획 없음`;
   // RSS 를 읽었으면 실패한 날도 상태(본 pid + 남은 공고)를 남긴다. 저장 실패(계획은 있는데 insert 오류)면 상태를 넘기지 않는다
   const saveFailed = result.errors.some((e) => e.startsWith("국제무역서 줄 저장 실패"));
-  const note = rss && p && !saveFailed ? twNoteWithState(text, rss, pending) : text;
+  const note = rss && p && !saveFailed && !late ? twNoteWithState(text, rss, pending) : text;
   if (!opts.dryRun && !result.skipped && opts.record)
     await opts.record({ success: result.errors.length === 0, error: result.errors.join("\n").slice(0, 4000) || undefined, itemCount: p?.docs.length ?? 0, note, startedAt });
   opts.log(`${TW_TRADE_SITE_KO} [${TW_TRADE_SOURCE}] ${text}${result.errors.length ? ` / 실패 ${result.errors.length}줄` : ""}`);

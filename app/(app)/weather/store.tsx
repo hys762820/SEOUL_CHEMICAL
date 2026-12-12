@@ -4,14 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { aggregate, type RegionAgg } from "@/lib/weather/aggregate";
 import { regionInfo, type Cell, type RegionInfo, type SnowWarn } from "@/lib/weather/engine";
-import { calendar, fmt, fromInputs, hm, isoDate, REGION_META, STAGE_NAMES, whenTxt, type Cal, type RegionMeta } from "@/lib/weather/forecast";
+import { calendar, fmt, fromInputs, hm, isoDate, REGION_META, STAGE_NAMES, type Cal, type RegionMeta } from "@/lib/weather/forecast";
 import { stages as stagesOf, type Stage } from "@/lib/weather/history";
-<<<<<<< Updated upstream
-import { mailHTML, message, type Message } from "@/lib/weather/message";
-=======
 import { formatDateTime } from "@/lib/shared/date-format";
 import { SMS_NAME_MARK, forRecipient, mailHTML, message, smsText, type Message } from "@/lib/weather/message";
->>>>>>> Stashed changes
 import { applyRecipientPatch, bundleKey, bundleTargets, defaultChannels, includedRowNames, inBundle, sigOn, sigUnits, unitNameOf, type BundleKey, type Target } from "@/lib/weather/recipients";
 import type { Settings } from "@/lib/weather/settings";
 import { KIND_NAME, KINDS, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
@@ -545,7 +541,7 @@ function useWeatherState(data: WeatherData) {
     const when = modalWhen(m);
     if (m.mode === "edit" && m.job) {
       const r = await editAction(m.job.id, { scheduledAt: when ? when.toISOString() : null, channels: [...m.ch] });
-      toast(r.ok ? `${byKey[m.k].n} ${KIND_NAME[m.kind]} ${STAGE_NAMES[m.stage]} 예약을 ${whenTxt(when)}(으)로 변경했습니다` : r.msg);
+      toast(r.ok ? `${byKey[m.k].n} ${KIND_NAME[m.kind]} ${STAGE_NAMES[m.stage]} 예약을 ${formatDateTime(when)}(으)로 변경했습니다` : r.msg);
       await refreshState();
       return setModal(null);
     }

@@ -4,7 +4,7 @@
 // 뉴스의 public.ts(getNewsHomeSummary)가 최대 5건을 준다. 예시 화면(?preview=1)이어도 실제 값(2026-12-09 담당자 요청).
 
 import { getNewsHomeSummary, type NewsHomeItem } from "../../news/_lib/public";
-import { monthDayTime, relativeDay } from "../_lib/format";
+import { relativeDay } from "../_lib/format";
 import { Card, Empty, MetaStamp, LEAD, LoadFailed, TONE } from "./card";
 
 /** 중요도 글자색 */
@@ -21,9 +21,9 @@ const NEWS_LIMIT = 5;
 
 export async function NewsCard({ delay = 0, className = "" }: { delay?: number; className?: string }) {
   const news = await getNewsHomeSummary();
-  const at = monthDayTime(news.lastCollectedAt);
+  const at = news.lastCollectedAt;
   return (
-    <Card icon="news" title="업계 주요 뉴스" meta={at ? <MetaStamp at={at} suffix="기준" /> : undefined} href="/news" linkLabel="뉴스" delay={delay} className={className}>
+    <Card icon="news" title="업계 주요 뉴스" meta={at ? <MetaStamp at={at} /> : undefined} href="/news" linkLabel="뉴스" delay={delay} className={className}>
       {news.failed ? (
         <LoadFailed>뉴스를 불러오지 못했습니다.</LoadFailed>
       ) : news.items.length === 0 ? (
@@ -43,12 +43,12 @@ export async function NewsCard({ delay = 0, className = "" }: { delay?: number; 
                 >
                   <span className={`${LEAD} ${IMPORTANCE[item.importance]}`}>{item.importance}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] leading-snug font-semibold tracking-[-0.015em] text-ink group-hover:text-brand-navy">{item.title}</span>
-                    <span className="block truncate text-[10.5px] font-light text-faint">
+                    <span className="block truncate text-body leading-snug font-semibold tracking-[-0.015em] text-ink group-hover:text-brand-navy">{item.title}</span>
+                    <span className="block truncate text-tag font-normal text-faint">
                       {[item.press, when, item.region, item.isGov ? "정부 발표" : null].filter(Boolean).join(" · ")}
                     </span>
                   </span>
-                  <span className="flex-none text-[14px] text-brand-navy opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden="true">
+                  <span className="flex-none text-body text-brand-navy opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden="true">
                     ↗
                   </span>
                 </a>

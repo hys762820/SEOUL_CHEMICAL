@@ -8,8 +8,9 @@
 
 import Link from "next/link";
 import { getRegulationDeadlines, getRegulationSummary, type RegulationDeadline, type RegulationSummary } from "../../regulation/_lib/public";
+import { formatDate } from "@/lib/shared/date-format";
 import { attempt } from "../_lib/attempt";
-import { Card, CHIP_ROW, Due, Empty, KindChip, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section, TONE } from "./card";
+import { Card, CHIP_GRID, Due, Empty, KindChip, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section, TONE } from "./card";
 
 /** 기한 목록 최대 건수(화면이 낮으면 card.tsx LAST_ROW_SHORT 로 줄인다) */
 const DEADLINE_LIMIT = 4;
@@ -24,7 +25,7 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
       {summary.ok ? (
         <>
           {summary.value.checkFailing && (
-            <p role="alert" className={`mb-2 truncate text-[12px] font-semibold ${TONE.warn}`} title={summary.value.failingSources.join(", ")}>
+            <p role="alert" className={`mb-2 truncate text-body font-semibold ${TONE.warn}`} title={summary.value.failingSources.join(", ")}>
               ⚠ 자동 확인 3일 넘게 실패: {summary.value.failingSources.join(", ")}
             </p>
           )}
@@ -49,7 +50,7 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
                   <Due days={d.dDay} />
                   <span className={ROW_TITLE}>{d.name}</span>
                   <span className={ROW_SIDE}>
-                    {Number(d.date.slice(5, 7))}.{Number(d.date.slice(8, 10))} {d.kind}
+                    {formatDate(d.date)} {d.kind}
                   </span>
                 </Link>
               </li>
@@ -75,6 +76,11 @@ const KIND_COLOR: Record<string, { dot: string }> = {
   default: { dot: "bg-[#e0457b]" },
 };
 
+// 홈 요약 칸에서만 짧게 쓰는 종류 이름(2026-12-11 담당자 결정: 좁은 폭에서도 두 칸 줄맞춤이 넘치지 않게). 마우스를 올리면 원래 이름
+const SHORT_TITLE: Record<string, string> = {
+  hazmat: "위험물 지정",
+};
+
 /** 요약 한 줄: 최근 7일 바뀐 규제 건수 */
 function Changes({ summary }: { summary: RegulationSummary }) {
   // 합계는 규제가 내놓는 total(겹치지 않게 센 값). 지정 · HS 는 국내 변경 안의 일부라 카드 건수를 다 더하면 두 번 센다.
@@ -92,11 +98,11 @@ function Changes({ summary }: { summary: RegulationSummary }) {
           <span className={`font-semibold ${TONE.good}`}>✓ 바뀐 규제가 없습니다</span>
         ) : (
           // 바뀐 종류를 색 표시로(2026-12-08 담당자 요청: 더 잘 보이게). 누르면 그 탭
-          // 종류가 4개라 한 줄에 다 안 들어가면 다음 줄로(2026-12-11)
-          <span className={CHIP_ROW}>
+          // 종류 4개를 두 칸으로 줄맞춤(2026-12-11 UI 통일 세부: 둘째 칸 시작 위치를 위·아래 같게, 구분 막대 없음)
+          <span className={CHIP_GRID}>
             {summary.cards.map((c) => {
               const color = KIND_COLOR[c.key] ?? KIND_COLOR.default;
-              return <KindChip key={c.key} label={c.title} count={c.count} dot={color.dot} href={c.href} />;
+              return <KindChip key={c.key} label={SHORT_TITLE[c.key] ?? c.title} title={SHORT_TITLE[c.key] ? c.title : undefined} count={c.count} dot={color.dot} href={c.href} />;
             })}
           </span>
         )

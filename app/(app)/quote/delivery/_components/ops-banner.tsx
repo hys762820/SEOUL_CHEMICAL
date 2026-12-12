@@ -32,22 +32,22 @@ export function OpsBanner({ today }: { today: string }) {
   return (
     <div className="mb-4 flex flex-col gap-2">
       {red.map((a) => (
-        <div key={a.title} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border-2 border-[#d92d20] bg-[#fdecec] px-4 py-2.5 text-[13.5px] text-[#8f1d1d]">
-          <b className="text-[#b42318]">{a.title}</b>
+        <div key={a.title} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border-2 border-red-700 bg-red-50 px-4 py-2.5 text-body text-red-700">
+          <b className="text-red-700">{a.title}</b>
           <span>{a.detail}</span>
           {a.action && (
-            <a href={a.action.url} target="_blank" rel="noopener noreferrer" className="ml-auto rounded-md bg-[#b42318] px-3 py-1 text-[12.5px] font-bold text-white hover:bg-[#912018]">
+            <a href={a.action.url} target="_blank" rel="noopener noreferrer" className="ml-auto rounded-md bg-red-700 px-3 py-1 text-body font-bold text-white hover:bg-red-800">
               {a.action.label} ↗
             </a>
           )}
         </div>
       ))}
       {amber.map((a) => (
-        <div key={a.title} role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-[#f0d9a8] bg-[#fff8e8] px-4 py-2 text-[13px] text-[#7a5200]">
+        <div key={a.title} role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-[#f0d9a8] bg-[#fff8e8] px-4 py-2 text-body text-[#7a5200]">
           <b>{a.title}</b>
           <span>{a.detail}</span>
           {a.action && (
-            <a href={a.action.url} target="_blank" rel="noopener noreferrer" className="ml-auto rounded-md border border-[#e0b85c] bg-white px-3 py-1 text-[12.5px] font-bold text-[#7a5200] hover:bg-[#fff4db]">
+            <a href={a.action.url} target="_blank" rel="noopener noreferrer" className="ml-auto rounded-md border border-[#e0b85c] bg-white px-3 py-1 text-body font-bold text-[#7a5200] hover:bg-[#fff4db]">
               {a.action.label} ↗
             </a>
           )}

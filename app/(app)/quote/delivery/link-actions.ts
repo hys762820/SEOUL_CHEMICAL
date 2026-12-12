@@ -9,11 +9,12 @@ import { photosOf } from "./_lib/photo-db";
 import { modeMismatch, type DeliveryMode } from "./_lib/sample-mode";
 import { finishAllByOffice, handle, kstDate, sendDayBefore } from "./_lib/driver-core";
 import { ackPlaceAlert } from "./_lib/place-check-db";
+import { optoutList, optoutUndo, type OptoutRow } from "./_lib/optout-db";
 import { dispatchStatusRows, STATUS_HEADER, STATUS_NUMBER_COLS, STATUS_TIME_COLS, STATUS_TIME_OPTIONS } from "./_lib/dispatch-status";
 import { readOrderLines } from "./_lib/history-db";
 import type { OrderLine } from "./_lib/history";
 import { readDrivers } from "./_lib/store-db";
-import { cancelRoutes, company, createLink, attentionDates, historyState, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setKeepMonths, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
+import { cancelRoutes, company, createLink, attentionDates, historyState, linksWithQuotes, loadLink, officeState, lateMsgSetting, runOnLink, sendLink, setKeepMonths, setLateMsgMin, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
 import { driverLinkBase, driverPath, linkMessage, TOKEN_RE, type HistoryRoute, type NewLinkInput, type OfficeState } from "./_lib/driver-view";
 
 type Done = { ok: true } | { ok: false; error: string };
@@ -92,12 +93,28 @@ export async function dispatchStatusExcel(keys: string[], sample = false): Promi
   }
 }
 
-/** 관리자 모드 · 배송 완료: 배송지 하나의 도착지 사진 (잠깐 쓰는 주소) */
-export async function loadStopPhotos(token: string, seq: number): Promise<{ ok: true; photos: { url: string; at: number; kind: string }[] } | { ok: false; error: string }> {
+/**
+ * 관리자 모드 · 배송 완료: 배송지 하나의 도착지 사진 (잠깐 쓰는 주소).
+ * lines: 사진 아래 띄울 글자 (어디 · 주소 · 날짜 시각 · 기사님). 사진 파일에는 넣지 않아서 내려받으면 사진만 (2026-12-11)
+ */
+export async function loadStopPhotos(token: string, seq: number): Promise<{ ok: true; photos: { url: string; at: number; kind: string; lines: string[] }[] } | { ok: false; error: string }> {
   await requireAllowedUser();
   if (!TOKEN_RE.test(token) || !Number.isInteger(seq)) return { ok: false, error: "잘못된 입력입니다." };
   try {
-    return { ok: true, photos: await photosOf(token, seq, true) };
+    const [photos, l] = await Promise.all([photosOf(token, seq, true), loadLink(token)]);
+    const when = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const at = (ms: number) => {
+      const p = Object.fromEntries(when.formatToParts(ms).map((x) => [x.type, x.value]));
+      return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
+    };
+    return {
+      ok: true,
+      photos: photos.map((p) => {
+        const st = l?.route.stops.find((s) => s.seq === p.seq);
+        const head = p.seq === 0 ? ["계근표", l?.route.depotName ?? ""] : [st?.apt ?? "", st?.addr ?? ""];
+        return { url: p.url, at: p.at, kind: p.kind, lines: [...head, `${at(p.at)} · ${p.driver} 기사님`].filter(Boolean) };
+      }),
+    };
   } catch (e) {
     return fail(e);
   }
@@ -309,6 +326,47 @@ export async function sendDayBeforeMessages(token: string): Promise<Done> {
   try {
     const r = await runOnLink(token, (l, ctx) => sendDayBefore(l.route, ctx));
     return r.ok ? { ok: true } : { ok: false, error: r.error };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 운영 관리 '문자 수신거부' 목록 */
+export async function loadOptouts(): Promise<{ ok: true; rows: OptoutRow[] } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, rows: await optoutList() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 운영 관리 '지연 안내 기준' (분) */
+export async function loadLateMsgMin(): Promise<{ ok: true; min: number } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, min: await lateMsgSetting() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function saveLateMsgMin(min: number): Promise<Done> {
+  const user = await requireAllowedUser();
+  try {
+    await setLateMsgMin(Number(min), user.email ?? "");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 운영 관리 [다시 받기]: 수신거부를 푼다 */
+export async function undoOptout(code: string): Promise<Done> {
+  await requireAllowedUser();
+  try {
+    await optoutUndo(String(code));
+    return { ok: true };
   } catch (e) {
     return fail(e);
   }

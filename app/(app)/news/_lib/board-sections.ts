@@ -14,7 +14,18 @@ export type SectionKey = "rules" | "market" | "logistics";
 /** 기사가 어디 소식인지 (화면 위 "지역" 거르기와 기사 꼬리표) */
 export type Region = "국내" | "해외" | "중국 원문";
 
-export type Placed = { section: SectionKey; button: string | null; region: Region };
+/**
+ * also: 이 버튼에도 함께 보인다. 2026-12-11 김민정·뉴스 담당 합의로 정부 발표는 '정부 발표'에만 두어 지금은 쓰는 곳이 없다
+ * (예전: 정부의 반덤핑 판정은 '정부 발표'와 '반덤핑·관세' 둘 다). 칸은 남겨 둔다.
+ */
+export type Placed = { section: SectionKey; button: string | null; region: Region; also?: string[] };
+
+/**
+ * 지역 꼬리표·거르기에 보이는 이름 (2026-12-11 직원 입장 점검).
+ * 지역은 기사 내용이 아니라 어느 말로 쓴 기사인지로 정해진다(한국어 기사 = 국내). 북미 이야기를 한 한국어 기사가 '국내'로 보여
+ * 헷갈렸으므로 화면에는 "한국 언론 / 해외 언론 / 중국 언론"으로 보인다. 저장·계산에 쓰는 값(국내·해외·중국 원문)은 그대로.
+ */
+export const REGION_LABEL: Record<string, string> = { 국내: "한국 언론", 해외: "해외 언론", "중국 원문": "중국 언론" };
 
 export const BTN_GOV = "정부 발표";
 export const BTN_TARIFF = "반덤핑·관세";
@@ -56,9 +67,38 @@ export const SECTIONS: Record<SectionKey, { label: string; about: string; button
 const EXPORT_CONTROL_WORDS = ["수출 통제", "수출통제", "수출 규제", "수출 금지", "수출 제한", "수출 중단", "出口管制", "出口限制", "出口禁令", "出口许可", "出口配额", "出口法检"];
 /** 제목에 이 말이 있으면 반덤핑·관세 소식 (중국 원문 기사) */
 const TARIFF_WORDS = ["반덤핑", "덤핑", "관세", "反倾销", "关税"];
+/**
+ * 반덤핑·상계관세·세이프가드 판정 말 (목록 맨 앞에 둔다).
+ * 2026-12-11 김민정·뉴스 담당 합의: 정부 발표는 정부 발표에만. 예전처럼 정부 발표를 '반덤핑·관세'에 함께 세지 않는다.
+ */
+const ANTI_DUMPING_WORDS = ["반덤핑", "덤핑", "상계관세", "세이프가드", "antidumping", "anti-dumping", "countervailing", "safeguard", "反倾销", "反补贴"];
+/** 공장 가동 중단·폐쇄·품귀 말 (해외·중국 시장 기사를 '공급 차질'로 옮긴다) */
+const SUPPLY_WORDS = [
+  "halt", "shutdown", "shut down", "shuts", "outage", "force majeure", "shortage", "closure", "idled", "explosion", "fire at",
+  "가동 중단", "가동중단", "폐쇄", "불가항력", "공급 부족", "공급난", "품귀", "생산 차질", "생산 중단", "화재", "폭발",
+  "停产", "停车", "限产", "减产", "供应紧张",
+];
 
 const titleOf = (a: NewsArticle) => `${a.title} ${a.titleKo ?? ""}`;
 const has = (text: string, words: string[]) => words.some((w) => text.includes(w));
+const hasCI = (text: string, words: string[]) => {
+  const t = text.toLowerCase();
+  return words.some((w) => t.includes(w.toLowerCase()));
+};
+
+/** 반덤핑·상계관세·세이프가드 기사인지 (번역 제목 포함) */
+export function isAntiDumping(a: NewsArticle): boolean {
+  return hasCI(titleOf(a), ANTI_DUMPING_WORDS);
+}
+/** 시장·품목 기사 중 공급 차질(가동 중단·폐쇄·품귀) 기사인지 (번역 제목 포함) */
+export function isSupplyDisruption(a: NewsArticle): boolean {
+  return hasCI(titleOf(a), SUPPLY_WORDS);
+}
+// 2026-12-11 김민정·뉴스 담당 합의: 정부 발표는 정부 발표에만 (반덤핑 판정이어도 '반덤핑·관세'에 함께 세지 않는다)
+const govPlace = (_a: NewsArticle, region: Region): Placed => ({ section: "rules", button: BTN_GOV, region });
+/** 시장·품목 기사: 가동 중단·폐쇄·품귀면 '공급 차질', 아니면 받은 버튼 그대로 */
+const marketPlace = (a: NewsArticle, button: string, region: Region): Placed =>
+  isSupplyDisruption(a) ? { section: "market", button: BTN_SUPPLY, region } : { section: "market", button, region };
 
 /**
  * 국내 기사(국내 무역 이슈 분류·품목 기사)가 놓일 자리.
@@ -66,16 +106,16 @@ const has = (text: string, words: string[]) => words.some((w) => text.includes(w
  */
 export function placeDomestic(a: NewsArticle, group: string, isProduct: boolean): Placed | null {
   const region: Region = "국내";
-  if (isProduct) return { section: "market", button: BTN_PRODUCT, region };
+  if (isProduct) return marketPlace(a, BTN_PRODUCT, region);
   switch (group) {
     case GOV_CATEGORY:
-      return { section: "rules", button: BTN_GOV, region };
+      return govPlace(a, region);
     case "수입 규제·관세":
       return { section: "rules", button: BTN_TARIFF, region };
     case "화학물질 규제":
       return { section: "rules", button: BTN_CHEM_RULE, region };
     case "화학 원료 시장":
-      return { section: "market", button: BTN_MARKET, region };
+      return marketPlace(a, BTN_MARKET, region);
     case "공급 차질":
       // 국내 공급 차질에는 수출 통제 기사와 품귀·수급 기사가 함께 있다. 수출 통제는 관세·규제로
       return has(a.title, EXPORT_CONTROL_WORDS) ? { section: "rules", button: BTN_EXPORT, region } : { section: "market", button: BTN_SUPPLY, region };
@@ -93,12 +133,12 @@ export function placeOverseas(a: NewsArticle): Placed | null {
     const t = titleOf(a);
     if (has(t, EXPORT_CONTROL_WORDS)) return { section: "rules", button: BTN_EXPORT, region };
     if (has(t, TARIFF_WORDS)) return { section: "rules", button: BTN_TARIFF, region };
-    return a.product ? { section: "market", button: BTN_PRODUCT, region } : { section: "market", button: BTN_MARKET, region };
+    return marketPlace(a, a.product ? BTN_PRODUCT : BTN_MARKET, region);
   }
   const region: Region = "해외";
   switch (a.topic) {
     case FOREIGN_GOV_TOPIC:
-      return { section: "rules", button: BTN_GOV, region };
+      return govPlace(a, region);
     case "수출 통제":
       return { section: "rules", button: BTN_EXPORT, region };
     case "반덤핑·관세":
@@ -106,11 +146,11 @@ export function placeOverseas(a: NewsArticle): Placed | null {
     case "공급 차질":
       return { section: "market", button: BTN_SUPPLY, region };
     case MARKET_TOPIC_LABEL:
-      return { section: "market", button: BTN_MARKET, region };
+      return marketPlace(a, BTN_MARKET, region);
     case "해상 물류":
       return { section: "logistics", button: null, region };
     case undefined:
-      return a.product ? { section: "market", button: BTN_PRODUCT, region } : null;
+      return a.product ? marketPlace(a, BTN_PRODUCT, region) : null;
     default:
       return null;
   }

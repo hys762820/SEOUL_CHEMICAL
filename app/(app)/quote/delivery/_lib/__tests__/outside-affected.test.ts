@@ -35,7 +35,7 @@ describe("이미 배차된 건 찾기", () => {
       locks: {},
     });
     expect(r).toHaveLength(1);
-    expect(r[0]).toMatchObject({ quoteNo: "Q-1", apt: "A-1", dateMoved: true, what: "날짜 12/5 → 12/6", inRoute: { tripId: "T1", label: "기사 1 1번째 운행의 2번째 곳" } });
+    expect(r[0]).toMatchObject({ quoteNo: "Q-1", apt: "A-1", dateMoved: true, what: "날짜 2099-12-05 → 2099-12-06", inRoute: { tripId: "T1", label: "기사 1 1번째 운행의 2번째 곳" } });
   });
 
   it("희망 시간·담당자만 바뀌면 알리기만 한다", () => {
@@ -54,13 +54,13 @@ describe("이미 배차된 건 찾기", () => {
   it("확정 노선(다른 날짜)에 있는 곳도 잡는다. 날짜가 그 날로 되돌아오면 알리지 않는다", () => {
     const locks = { "2099-12-07": [{ truckId: "t1", driverName: "기사 1", capacityKg: 5000, tripNo: 2, regionId: "r", stops: [{ keys: ["Q-2"], pieceKg: 1000 }] }] };
     const moved = findAffected({ change: { dates: ["Q-2"], windows: [], contacts: [] }, before: snap({ "Q-2": "2099-12-07" }), after: snap({}), stops: [B], routed: null, routeDate: "2099-12-05", locks });
-    expect(moved[0]).toMatchObject({ dateMoved: true, what: "날짜 12/7 → 없음", inLock: { date: "2099-12-07", tripNo: 2, label: "12/7 기사 1 2번째 운행 (확정)" } });
+    expect(moved[0]).toMatchObject({ dateMoved: true, what: "날짜 2099-12-07 → 없음", inLock: { date: "2099-12-07", tripNo: 2, label: "2099-12-07 기사 1 2번째 운행 (확정)" } });
     const same = findAffected({ change: { dates: ["Q-2"], windows: [], contacts: [] }, before: snap({}), after: snap({ "Q-2": "2099-12-07" }), stops: [B], routed: null, routeDate: "2099-12-05", locks });
     expect(same).toEqual([]);
   });
 
   it("날짜 글자", () => {
-    expect(md("2099-01-09")).toBe("1/9");
+    expect(md("2099-01-09")).toBe("2099-01-09");
     expect(md(null)).toBe("없음");
   });
 });

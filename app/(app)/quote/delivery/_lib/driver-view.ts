@@ -192,13 +192,15 @@ export type DriverView = {
   gov: boolean;
   /** 올린 계근표 사진 수 */
   weighPhotos: number;
+  /** 회사 사무실 번호 (걸 수 있는 번호만). 현장 연락처가 없을 때 [사무실에 묻기] */
+  officeTel: string | null;
 };
 
 const promiseOf = (w: Window | null) => (w && (w.from != null || w.to != null) ? windowLabel(w) : null);
 
 export function driverView(
   r: LinkRoute,
-  meta: { deliveryDate: string; pinRequired: boolean; depotName?: string | null },
+  meta: { deliveryDate: string; pinRequired: boolean; depotName?: string | null; officeTel?: string | null },
   now: number,
   samples: Record<string, number[]>,
 ): DriverView {
@@ -216,6 +218,7 @@ export function driverView(
     plannedOrder: r.plannedOrder ?? r.stops.map((s) => s.seq),
     gov: !!r.gov,
     weighPhotos: r.weighPhotos ?? 0,
+    officeTel: meta.officeTel ?? null,
     stops: c.stops.map((s) => ({
       seq: s.seq,
       apt: s.apt,
@@ -269,6 +272,8 @@ export type OfficeLinkView = {
   plannedStart: number;
   departedAt: number | null;
   returnAt: number;
+  /** 마지막 곳 하차 끝 (마지막 운행이면 퇴근 시각) */
+  endAt: number;
   allDone: boolean;
   expiresAt: number;
   stopKey: string;
@@ -298,6 +303,7 @@ export function officeView(
     plannedStart: r.plannedStart,
     departedAt: r.departedAt,
     returnAt: c.returnAt,
+    endAt: c.endAt,
     allDone: c.allDone,
     expiresAt: meta.expiresAt,
     stopKey: meta.stopKey,
@@ -351,7 +357,7 @@ export type OfficeState = {
   today: string;
 };
 
-export const MSG_KIND_LABEL: Record<MsgKind | "link", string> = { link: "기사 링크", dayBefore: "전날", depart: "출발", soon: "30분 전", done: "완료" };
+export const MSG_KIND_LABEL: Record<MsgKind | "link", string> = { link: "기사 링크", dayBefore: "전날", depart: "출발", soon: "다음 차례", done: "완료", late: "지연" };
 
 /** 카톡용 링크 문구. 배송일이 오늘이면 "오늘", 내일이면 "내일", 그 밖에는 "12/5(금)" */
 export function linkMessage(opts: { company: string; driver: string; url: string; deliveryDate: string; today: string }): string {

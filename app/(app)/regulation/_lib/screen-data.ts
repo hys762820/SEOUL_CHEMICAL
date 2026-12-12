@@ -448,10 +448,10 @@ export async function loadLastFinishedAt(db: SupabaseClient): Promise<string | n
 
 /**
  * 요약 카드 위 한 줄의 확인 시각(2026-12-03): 국내(regulation-customs·chem·law·hs)와 해외(regulation-overseas-*) 각각
- * 마지막으로 성공한 실행이 끝난 시각. 기록이 없으면 null.
+ * 마지막으로 성공한 실행이 끝난 시각. 기록이 없으면 null. 112단계: domesticCut = 그 뒤에 시작해 끝나지 않은 국내 확인의 시작 시각(없으면 null).
  */
-export async function loadLastSuccessAt(db: SupabaseClient): Promise<{ domestic: string | null; overseas: string | null }> {
-  const [d, o] = await Promise.all([
+export async function loadLastSuccessAt(db: SupabaseClient): Promise<{ domestic: string | null; overseas: string | null; domesticCut: string | null }> {
+  const [d, o, c] = await Promise.all([
     db
       .from("collection_runs")
       .select("finished_at")
@@ -468,11 +468,20 @@ export async function loadLastSuccessAt(db: SupabaseClient): Promise<{ domestic:
       .not("finished_at", "is", null)
       .order("finished_at", { ascending: false })
       .limit(1),
+    // 112단계: 가장 최근 국내 확인 묶음 기록(regulation-check). "진행 중"(10분 넘음)·"중단됨"이면 끊긴 것
+    db.from("collection_runs").select("started_at, error").eq("source", "regulation-check").order("started_at", { ascending: false }).limit(1),
   ]);
   if (d.error) throw new Error(`실행 기록 읽기 실패: ${d.error.message}`);
   if (o.error) throw new Error(`실행 기록 읽기 실패: ${o.error.message}`);
   const at = (r: typeof d) => (r.data?.[0]?.finished_at ? String(r.data[0].finished_at) : null);
-  return { domestic: at(d), overseas: at(o) };
+  const domestic = at(d);
+  // 끊긴 실행: 그 묶음 기록이 마지막 성공보다 뒤에 시작했고, 10분 넘게 "진행 중"이거나 "중단됨". 묶음 기록을 못 읽으면(표 권한 등) 없는 것으로
+  const last = c.error ? null : c.data?.[0];
+  const startedAt = last?.started_at ? String(last.started_at) : null;
+  const running = last?.error === "진행 중" && startedAt != null && Date.now() - Date.parse(startedAt) > 10 * 60_000;
+  const aborted = typeof last?.error === "string" && last.error.startsWith("중단됨");
+  const domesticCut = startedAt && (running || aborted) && (!domestic || Date.parse(startedAt) > Date.parse(domestic)) ? startedAt : null;
+  return { domestic, overseas: at(o), domesticCut };
 }
 
 /**

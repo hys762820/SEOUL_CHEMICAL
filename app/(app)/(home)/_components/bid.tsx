@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { getBidNewNotices, type BidNewNotice, type BidNewNotices } from "../../bid/_lib/public";
 import { attempt } from "../_lib/attempt";
-import { daysLeft, monthDayTime } from "../_lib/format";
+import { daysLeft } from "../_lib/format";
 import { Card, CHIP_ROW, Due, Empty, KindChip, MetaStamp, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section } from "./card";
 
 const LIST_LIMIT = 4;
@@ -13,13 +13,13 @@ const LIST_LIMIT = 4;
 /** 예시 화면(?preview=1)이어도 실제 값을 쓴다(2026-12-09 담당자 요청: 예시 값은 기상 · 배차에만) */
 export async function BidCard({ delay = 0, className = "" }: { delay?: number; className?: string }) {
   const bid = await attempt<BidNewNotices>("입찰 신규 공고", () => getBidNewNotices());
-  const at = bid.ok ? monthDayTime(bid.value.lastCollectedAt) : null;
+  const at = bid.ok ? bid.value.lastCollectedAt : null;
   return (
     <Card
       icon="bid"
       title="나라장터 입찰"
       // 입찰은 '지금 수집'을 눌러야 공고가 들어오므로 건수와 마지막 수집 시각을 함께 보여 준다
-      meta={bid.ok ? (at ? <MetaStamp at={at} suffix="수집" /> : "아직 수집 전") : undefined}
+      meta={bid.ok ? (at ? <MetaStamp at={at} /> : "아직 수집 전") : undefined}
       href="/bid"
       linkLabel="입찰 공고"
       delay={delay}

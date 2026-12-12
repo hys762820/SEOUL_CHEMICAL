@@ -24,7 +24,7 @@ export async function FxStrip() {
   return (
     <section className={FRAME} aria-label="관세환율">
       {!fx.ok ? (
-        <p role="alert" className="px-5 py-4 text-[12.5px] font-semibold text-[#b02a2a]">
+        <p role="alert" className="px-5 py-4 text-body font-semibold text-red-700">
           관세환율을 불러오지 못했습니다.
         </p>
       ) : (

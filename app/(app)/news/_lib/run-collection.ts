@@ -81,10 +81,18 @@ export const OVERSEAS_SKIP_HOURS = 6;
 export const NEWSDATA_RUN_BUDGET = 27;
 
 /**
+ * NewsData 를 연달아 부를 때 사이에 두는 쉬는 시간 (2026-12-11).
+ * 12-11 13시 수집은 27회 한도 안이었는데도 "짧은 시간에 요청이 너무 많다"(응답 429)로 국내 기사 일부를 못 받았다.
+ * 그 15분 안에 다른 수집은 없었으므로(collection_runs 확인), 몇 초 안에 몰아서 부른 것이 원인으로 보인다.
+ * 2초씩 쉬면 27회에 약 1분이 더 걸리고, 한 단계 제한 시간(4분) 안에 들어간다.
+ */
+export const NEWSDATA_CALL_GAP_MS = 2000;
+
+/**
  * NewsData 를 부른 횟수를 세고, 한도에 닿으면 더 부르지 않고 빈 결과를 준다(다음 쪽 없음 → 그 검색이 자연스럽게 끝남).
  * 한도에 닿은 것은 오류가 아니라 "나머지는 다음 수집 때"라서 수집 상태를 실패로 만들지 않는다.
  */
-export function withRequestBudget(adapter: NewsDataAdapter, budget: number) {
+export function withRequestBudget(adapter: NewsDataAdapter, budget: number, gapMs = NEWSDATA_CALL_GAP_MS) {
   let used = 0;
   let reached = false;
   const wrapped: NewsDataAdapter = {
@@ -94,6 +102,7 @@ export function withRequestBudget(adapter: NewsDataAdapter, budget: number) {
         reached = true;
         return { items: [] };
       }
+      if (used > 0 && gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
       used += 1;
       return adapter.search(query, page, options);
     },

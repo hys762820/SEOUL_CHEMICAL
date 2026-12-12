@@ -203,7 +203,7 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
     handle(r, "depart", null, null, "driver", c);
     expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A 출발"]);
     expect(c.fx.messages.map((m) => m.kind)).toEqual(["depart", "depart", "depart"]);
-    expect(c.fx.messages[0].text).toBe("[회사] 오늘 제설제 배송 차량이 출발했습니다. A-1단지는 1번째, 약 08:20 도착 예정입니다.");
+    expect(c.fx.messages[0].text).toBe("[회사] 오늘 A-1단지 제설제 배송 차량이 출발했습니다. 도착 예정은 약 08:20입니다. 문의 1588-0000");
 
     c = ctxAt(at(8, 6), samples);
     handle(r, "nav", 1, null, "driver", c);
@@ -223,7 +223,8 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
     expect(samples["k1|지하"]).toEqual([40]);
     expect(r.stops[0].unloadExpected).toBe(35);
     expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · A-1단지 출발 → 다음 A-2단지 09:12 도착 예정"]);
-    expect(c.fx.messages.map((m) => m.text)).toEqual(["[회사] A-1단지 제설제 하차가 완료되었습니다. 감사합니다."]);
+    // 완료 문자는 안 보냄 (2026-12-11)
+    expect(c.fx.messages).toEqual([]);
 
     // 마지막 곳
     c = ctxAt(at(9, 12), samples);
@@ -261,7 +262,7 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
     r.stops[0].tel = "010-0000-0000";
     const c = ctxAt(at(8));
     handle(r, "depart", null, null, "driver", c);
-    expect(c.fx.messages.map((m) => m.to)).toEqual(["010-0000-0000", null, null]);
+    expect(c.fx.messages.map((m) => m.to)).toEqual(["01000000000", null, null]); // 010 휴대폰만, 숫자만
   });
 
   it("출발 버튼 없이 안내를 누르면 그 시각이 출발", () => {
@@ -302,7 +303,7 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
 });
 
 describe("자동 완료", () => {
-  it("다음 곳 안내를 누르면 앞 곳은 자동 완료 + ⚠ + 완료 문자, 학습 안 함", () => {
+  it("다음 곳 안내를 누르면 앞 곳은 자동 완료 + ⚠, 완료 문자 없음, 학습 안 함", () => {
     const r = route();
     const samples: Record<string, number[]> = {};
     handle(r, "depart", null, null, "driver", ctxAt(at(8), samples));
@@ -311,7 +312,7 @@ describe("자동 완료", () => {
     handle(r, "nav", 2, null, "driver", c);
     expect(r.stops[0].doneAuto).toBe(true);
     expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · A-1단지 자동 완료 (버튼 없이 다음 배송지 안내 시작)", "기사A · A-1단지 → A-2단지 이동 (09:13 도착 예정)"]);
-    expect(c.fx.messages.map((m) => m.kind)).toEqual(["done"]);
+    expect(c.fx.messages.filter((m) => m.kind === "done")).toEqual([]);
     expect(c.fx.events.map((e) => [e.type, e.actor])).toEqual([
       ["nav", "driver"],
       ["done", "auto"],
@@ -336,15 +337,93 @@ describe("늦음 경고와 30분 전 문자 (tick)", () => {
     expect(c.fx.alerts).toEqual([]);
   });
 
-  it("다음 곳 도착 예정이 30분 안이면 30분 전 문자 1번", () => {
+  it("다음 차례 문자: [TMAP 안내]로 가는 첫 곳은 출발 문자 대신, TMAP 시각으로 1번", () => {
+    const r = route();
+    let c = ctxAt(at(8));
+    handle(r, "nav", 1, null, "driver", c);
+    // 첫 곳(A-1)은 출발 문자를 안 받고, 나머지는 출발 문자
+    expect(c.fx.messages.map((m) => [m.seq, m.kind])).toEqual([
+      [2, "depart"],
+      [3, "depart"],
+    ]);
+    // TMAP 화물차로 다시 받은 시간(22분)으로 다음 차례 문자
+    c = ctxAt(at(8) + 10_000);
+    applyLeg(r, 1, { min: 22, km: 9 }, c);
+    expect(c.fx.messages.map((m) => m.text)).toEqual(["[회사] 제설제 배송 차량이 지금 A-1단지로 출발했습니다. 약 22분 뒤(08:22경) 도착합니다."]);
+    // 다시 받아도 1번만
+    c = ctxAt(at(8, 1));
+    applyLeg(r, 1, { min: 25, km: 9 }, c);
+    expect(c.fx.messages.filter((m) => m.kind === "soon")).toEqual([]);
+  });
+
+  it("다음 차례 문자를 못 보냈으면 앞 곳을 떠나고 2분 뒤 시간 흐름(tick)에서 배차 때 시간으로", () => {
     const r = route();
     handle(r, "depart", null, null, "driver", ctxAt(at(8)));
     let c = ctxAt(at(8, 1));
     tick(r, c);
-    expect(c.fx.messages.map((m) => m.text)).toEqual(["[회사] 약 30분 후(08:15경) A-1단지에 도착 예정입니다."]);
+    expect(c.fx.messages).toEqual([]);
     c = ctxAt(at(8, 2));
     tick(r, c);
+    expect(c.fx.messages.map((m) => m.text)).toEqual(["[회사] 제설제 배송 차량이 지금 A-1단지로 출발했습니다. 약 13분 뒤(08:15경) 도착합니다."]);
+    c = ctxAt(at(8, 3));
+    tick(r, c);
     expect(c.fx.messages).toEqual([]);
+  });
+
+  it("지연 안내: 알려 준 시각보다 30분 넘게 늦어지면 그 곳에 1번 (사과 문구 · 새 도착 예정)", () => {
+    const r = route();
+    handle(r, "depart", null, null, "driver", ctxAt(at(8)));
+    const told2 = r.stops[1].told!;
+    expect(told2).not.toBeNull();
+    // 첫 구간이 TMAP 로 60분 (배차 때 15분) → 뒤 곳들이 45분 늦어짐
+    let c = ctxAt(at(8) + 10_000);
+    applyLeg(r, 1, { min: 60, km: 9 }, c);
+    expect(c.fx.messages.map((m) => [m.seq, m.kind])).toEqual([
+      [1, "soon"],
+      [2, "late"],
+      [3, "late"],
+    ]);
+    const late2 = c.fx.messages.find((m) => m.seq === 2)!;
+    expect(late2.text).toBe(
+      `[회사] 고객님, 정말 죄송합니다. 교통 사정으로 A-2단지 제설제 도착이 늦어지고 있습니다. 새 도착 예정은 약 ${hhmm(told2 + 45 * 60000)}입니다. 기다리시게 해 드려 진심으로 죄송합니다. 문의 1588-0000`,
+    );
+    // 알려 준 시각이 새 시각으로 바뀌고, 더 늦어져도 다시 안 보냄
+    expect(r.stops[1].told).toBe(told2 + 45 * 60000);
+    c = ctxAt(at(9, 30));
+    tick(r, c);
+    expect(c.fx.messages.filter((m) => m.kind === "late")).toEqual([]);
+  });
+
+  it("지연 안내: 기준(분) 안이면 안 보내고, 회사가 기준을 줄이면 보냄", () => {
+    const r = route();
+    handle(r, "depart", null, null, "driver", ctxAt(at(8)));
+    let c = ctxAt(at(8) + 10_000);
+    applyLeg(r, 1, { min: 40, km: 9 }, c); // 25분 늦음
+    expect(c.fx.messages.filter((m) => m.kind === "late")).toEqual([]);
+    c = { ...ctxAt(at(8, 1)), lateMsgMin: 20 };
+    tick(r, c);
+    expect(c.fx.messages.filter((m) => m.kind === "late").map((m) => m.seq)).toEqual([2, 3]);
+  });
+
+  it("지연 안내: 알려 줄 때 약속 시간 안이었는데 이제 넘길 것 같으면 기준 안이어도 보냄", () => {
+    const r = route();
+    handle(r, "depart", null, null, "driver", ctxAt(at(8)));
+    const told2 = r.stops[1].told!;
+    const toldMin = new Date(told2 + 9 * 3600_000).getUTCHours() * 60 + new Date(told2 + 9 * 3600_000).getUTCMinutes();
+    r.stops[1].window = { from: null, to: toldMin + 5 };
+    const c = ctxAt(at(8) + 10_000);
+    applyLeg(r, 1, { min: 25, km: 9 }, c); // 10분 늦음 → 약속 넘김
+    expect(c.fx.messages.filter((m) => m.kind === "late").map((m) => m.seq)).toEqual([2]);
+  });
+
+  it("지연 안내: 이미 도착한 곳 · 아직 아무것도 안 알려 준 곳은 안 보냄", () => {
+    const r = route();
+    handle(r, "depart", null, null, "driver", ctxAt(at(8)));
+    r.stops[1].told = null;
+    r.stops[2].arrivedAt = at(8, 5);
+    const c = ctxAt(at(8) + 10_000);
+    applyLeg(r, 1, { min: 60, km: 9 }, c);
+    expect(c.fx.messages.filter((m) => m.kind === "late")).toEqual([]);
   });
 
   it("출발 전에는 아무것도 안 함", () => {
@@ -392,8 +471,11 @@ describe("못 내림과 문구", () => {
     expect(customerText("dayBefore", { apt: "A-1단지" }, 1, null, { name: "회사", tel: "1588-0000" })).toBe(
       "[회사] 내일 A-1단지에 제설제 배송 예정입니다. 하차 장소 확인 부탁드립니다. 문의 1588-0000",
     );
-    expect(customerText("depart", { apt: "B마을" }, 2, at(9), { name: "회사", tel: "" })).toContain("B마을은 2번째, 약 09:00");
-    expect(customerText("depart", { apt: "C-7" }, 1, at(9), { name: "회사", tel: "" })).toContain("C-7은(는)");
+    // 대표번호가 없으면 '문의'를 뺀다
+    expect(customerText("depart", { apt: "B마을" }, 2, at(9), { name: "회사", tel: "" })).toBe("[회사] 오늘 B마을 제설제 배송 차량이 출발했습니다. 도착 예정은 약 09:00입니다.");
+    // 받침: 로 / 으로
+    expect(customerText("soon", { apt: "세종시청" }, 1, at(9), { name: "회사", tel: "" }, at(8, 50))).toContain("지금 세종시청으로 출발했습니다. 약 10분 뒤(09:00경)");
+    expect(customerText("soon", { apt: "C-7" }, 1, at(9), { name: "회사", tel: "" }, at(8, 50))).toContain("지금 C-7로 출발");
   });
   it("없는 배송지는 오류", () => {
     expect(() => handle(route(), "arrive", 9, null, "driver", ctxAt(at(8)))).toThrow("배송지 없음");

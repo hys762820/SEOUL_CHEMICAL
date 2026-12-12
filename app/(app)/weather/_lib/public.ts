@@ -14,7 +14,7 @@
 //   - 강설 예보 화면의 '샘플로 보기'와 상관없이 늘 실제 기상청 예보를 쓴다
 //
 // 화면에 보일 말 제안 (배치·디자인은 홈 담당이 정한다):
-//   강설 예보 현황 · 강원 90% 대설주의보 / 경기 75% / 발표 12.05(토) 14:00
+//   강설 예보 현황 · 강원 90% 대설주의보 / 경기 75% / 마지막 수집 2026-12-05 14:00
 //
 // 홈에서 쓸 때 주의:
 //   - regions 가 빈 목록이면 "눈 예보 없음"이다. 겨울이 아니면 대개 비어 있다
@@ -24,7 +24,8 @@
 
 import { aggregate } from "@/lib/weather/aggregate";
 import { regionInfo, warnName } from "@/lib/weather/engine";
-import { issuedLabel, REGION_META } from "@/lib/weather/forecast";
+import { REGION_META } from "@/lib/weather/forecast";
+import { formatDateTime } from "@/lib/shared/date-format";
 import { loadSettings } from "@/lib/weather/server/data";
 import { loadForecast } from "@/lib/weather/server/forecast";
 
@@ -47,7 +48,7 @@ export type WeatherHomeSummary = {
   regions: WeatherHomeRegion[];
   /** 기상청 발표 시각 (ISO, 서울 시각 +09:00). 모르면 null */
   issuedAt: string | null;
-  /** 기상청 발표 시각 글자 (예: "12.05(토) 14:00"). 모르면 빈 글자 */
+  /** 기상청 발표 시각 글자 (예: "2026-12-05 14:00", UI 통일 3단계). 모르면 빈 글자 */
   issuedLabel: string;
   /** 실제 기상청 예보를 못 써서 샘플(가짜) 예보로 만든 값이면 true (기상청 인증키가 없거나 읽기에 실패했을 때) */
   isSample: boolean;
@@ -93,5 +94,5 @@ async function buildSummary(): Promise<WeatherHomeSummary> {
   regions.sort((x, y) => Number(!!y.warn) - Number(!!x.warn) || y.maxP - x.maxP);
   const t = F.issuedAt;
   const iso = t && t.length >= 12 ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}T${t.slice(8, 10)}:${t.slice(10, 12)}:00+09:00` : null;
-  return { regions, issuedAt: iso, issuedLabel: iso ? issuedLabel(t) : "", isSample: F.source === "sample", href: "/weather", failed: false };
+  return { regions, issuedAt: iso, issuedLabel: iso ? formatDateTime(iso) : "", isSample: F.source === "sample", href: "/weather", failed: false };
 }

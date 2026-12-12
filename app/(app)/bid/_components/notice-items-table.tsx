@@ -7,16 +7,16 @@ export function NoticeItemsTable({ items, base }: { items: NoticeItemRow[]; base
   const split = isSplitBid(items);
   return (
     <div className="mt-3 border-t border-line-soft pt-3">
-      <h3 className="text-[13.5px] font-extrabold text-ink">구매 품목 {items.length}개</h3>
-      <p className="mt-0.5 text-[12.5px] text-muted">
+      <h3 className="text-body font-bold text-ink">구매 품목 {items.length}개</h3>
+      <p className="mt-0.5 text-sub text-muted">
         {split
           ? "품목마다 따로 입찰하는 공고입니다. 낙찰자와 낙찰 금액이 품목별로 나옵니다."
           : "여러 품목을 한 번에 입찰하는 공고입니다. 낙찰 금액이 전체 합계 하나라서 품목별 낙찰 단가는 알 수 없습니다."}
       </p>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[560px] border-collapse text-[13px]">
+        <table className="w-full min-w-[560px] border-collapse text-body">
           <thead>
-            <tr className="border-b border-line text-left text-[12px] text-faint">
+            <tr className="border-b border-line text-left text-sub text-faint">
               {split && <th className="px-2 py-1.5 font-semibold">입찰 분류</th>}
               <th className="px-2 py-1.5 font-semibold">품목</th>
               <th className="px-2 py-1.5 font-semibold">규격</th>
@@ -33,7 +33,7 @@ export function NoticeItemsTable({ items, base }: { items: NoticeItemRow[]; base
                   {split && <td className="px-2 py-1.5 text-muted">{item.bid_class_no}번</td>}
                   <td className="px-2 py-1.5">
                     <span className={item.matched_item_id ? "font-bold text-ink" : "text-ink"}>{item.item_name ?? "-"}</span>
-                    {item.matched_item_id && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11px] font-bold text-brand-navy whitespace-nowrap">수집 품목</span>}
+                    {item.matched_item_id && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-tag font-bold text-brand-navy whitespace-nowrap">수집 품목</span>}
                   </td>
                   <td className="px-2 py-1.5 text-muted">{item.spec ?? "-"}</td>
                   <td className="px-2 py-1.5 text-right whitespace-nowrap text-ink">
@@ -47,7 +47,7 @@ export function NoticeItemsTable({ items, base }: { items: NoticeItemRow[]; base
           </tbody>
         </table>
       </div>
-      <p className="mt-1 text-[12px] text-faint">추정 톤당 단가는 기관이 적은 추정단가를 톤으로 바꾸고 부가세를 뺀 값입니다. 단위가 무게가 아니거나 추정단가가 없으면 비어 있습니다.</p>
+      <p className="mt-1 text-sub text-faint">추정 톤당 단가는 기관이 적은 추정단가를 톤으로 바꾸고 부가세를 뺀 값입니다. 단위가 무게가 아니거나 추정단가가 없으면 비어 있습니다.</p>
     </div>
   );
 }

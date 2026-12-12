@@ -21,7 +21,7 @@ export function ListToolbar({ left, right }: { left?: ReactNode; right?: ReactNo
   );
 }
 
-const BTN = "px-3 py-1 text-[13px] font-semibold whitespace-nowrap";
+const BTN = "px-3 py-1 text-body font-semibold whitespace-nowrap";
 const on = (active: boolean) => (active ? "bg-brand-navy text-white" : "bg-white text-ink hover:bg-canvas");
 
 /** 붙어 있는 링크 버튼 묶음 */
@@ -46,7 +46,7 @@ export function ButtonGroup({ label, buttons }: { label: string; buttons: { text
 export function PeriodButtons({ view }: { view: ViewState }) {
   const quick: Period[] = [7, 30, 90];
   return (
-    <div className="inline-flex shrink-0 rounded-md border border-line text-[13px]" role="group" aria-label="기간">
+    <div className="inline-flex shrink-0 rounded-md border border-line text-body" role="group" aria-label="기간">
       {quick.map((p, i) => {
         const active = view.period === p;
         return (

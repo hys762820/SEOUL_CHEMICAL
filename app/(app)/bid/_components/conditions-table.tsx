@@ -9,8 +9,8 @@ const OFFICIAL_FIRST = new Set<ConditionCell["key"]>(["quantity", "floor_rate"])
 /** "과업내역에 따름", "공고서 참조"처럼 내용이 없는 조달청 값. 작은 글씨로도 보여 주지 않는다. */
 const NO_CONTENT = /참조|따름|별도/;
 
-const OFFICIAL_TAG = "rounded border border-brand-navy/30 bg-brand-sky-pale px-1 py-px text-[10.5px] font-bold whitespace-nowrap text-brand-navy";
-const AI_TAG = "rounded border border-line bg-white px-1 py-px text-[10.5px] font-bold whitespace-nowrap text-muted";
+const OFFICIAL_TAG = "rounded border border-brand-navy/30 bg-brand-sky-pale px-1 py-px text-tag font-bold whitespace-nowrap text-brand-navy";
+const AI_TAG = "rounded border border-line bg-white px-1 py-px text-tag font-bold whitespace-nowrap text-muted";
 
 function OfficialTag() {
   return <span className={OFFICIAL_TAG}>조달청</span>;
@@ -32,11 +32,11 @@ function Row({ cell, last, compact }: { cell: ConditionCell; last: boolean; comp
   const toggle = cell.quote ? () => setOpen((value) => !value) : null;
   const border = last ? "" : "border-b border-line";
   const head = (
-    <th scope="row" className={`${compact ? "w-px whitespace-nowrap" : "w-36"} border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left align-top font-medium break-words text-muted ${border}`}>
+    <th scope="row" className={`${compact ? "w-px whitespace-nowrap" : "w-36"} border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left align-top font-semibold break-words text-muted ${border}`}>
       {cell.label}
     </th>
   );
-  const quote = open && cell.quote && <div className="mt-1 border-l-2 border-line pl-2 text-[12.5px] font-normal text-muted">{cell.quote}</div>;
+  const quote = open && cell.quote && <div className="mt-1 border-l-2 border-line pl-2 text-sub font-normal text-muted">{cell.quote}</div>;
 
   // 두 값이 다르다: 둘 다 보여 주고 공고서를 확인하라고 알린다.
   if (cell.verdict === "diff") {
@@ -52,7 +52,7 @@ function Row({ cell, last, compact }: { cell: ConditionCell; last: boolean; comp
             <AiTag open={open} onToggle={toggle} />
             <b className="min-w-0 text-ink">{cell.read}</b>
           </div>
-          <p className="mt-1 text-[12px] font-bold text-amber-900">두 값이 다릅니다. 공고서를 확인하세요.</p>
+          <p className="mt-1 text-body font-bold text-amber-900">두 값이 다릅니다. 공고서를 확인하세요.</p>
           {quote}
         </td>
       </tr>
@@ -86,7 +86,7 @@ function Row({ cell, last, compact }: { cell: ConditionCell; last: boolean; comp
           <div className="text-faint">찾지 못함</div>
         )}
         {sub && (
-          <div className="mt-0.5 flex items-start gap-1.5 text-[12px] text-muted">
+          <div className="mt-0.5 flex items-start gap-1.5 text-sub text-muted">
             {sub.ai && <AiTag open={open} onToggle={toggle} />}
             <span className="min-w-0">{sub.text}</span>
           </div>
@@ -100,7 +100,7 @@ function Row({ cell, last, compact }: { cell: ConditionCell; last: boolean; comp
             onClick={quoteToggle}
             aria-expanded={open}
             title="공고서 문장 보기"
-            className="cursor-pointer text-[12px] text-faint hover:text-brand-navy"
+            className="cursor-pointer text-sub text-faint hover:text-brand-navy"
           >
             원문 <span aria-hidden>{open ? "▴" : "▾"}</span>
             <span className="sr-only"> 공고서 문장 {open ? "접기" : "보기"}</span>
@@ -125,15 +125,15 @@ export function ConditionsTable({ groups, compact = false }: { groups: Condition
       {groups.map((group) => (
         <div key={group.key}>
           {compact ? (
-            <div className="mb-1 text-[12.5px] font-bold text-ink">{group.label}</div>
+            <div className="mb-1 text-body font-bold text-ink">{group.label}</div>
           ) : (
-            <h3 className="mb-1 flex flex-wrap items-baseline gap-2 text-[13.5px] font-extrabold text-ink">
+            <h3 className="mb-1 flex flex-wrap items-baseline gap-2 text-body font-bold text-ink">
               {group.label}
-              <span className="text-[12px] font-normal text-muted">{group.note}</span>
+              <span className="text-sub font-normal text-muted">{group.note}</span>
             </h3>
           )}
-          <div className="overflow-hidden rounded-lg border border-line">
-            <table className={`w-full border-collapse ${compact ? "text-[13px]" : "text-[13.5px]"}`}>
+          <div className="overflow-hidden rounded-card border border-line">
+            <table className={`w-full border-collapse ${compact ? "text-body" : "text-body"}`}>
               <tbody>
                 {group.cells.map((cell, index) => (
                   <Row key={cell.key} cell={cell} last={index === group.cells.length - 1} compact={compact} />

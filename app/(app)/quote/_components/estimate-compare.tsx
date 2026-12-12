@@ -409,7 +409,7 @@ export function ComparisonBody({
           notesBox
         )}
       </div>
-      {edit && <p className="mt-2 text-[12px] text-muted">공급자 값은 &lsquo;견적서&rsquo; 메뉴 &lsquo;기본값&rsquo; 탭에서 고칩니다. 상호 · 로고 자리에는 서울케미칼의 이미지만 얹습니다.</p>}
+      {edit && <p className="mt-2 text-sub text-muted">공급자 값은 &lsquo;견적서&rsquo; 메뉴 &lsquo;기본값&rsquo; 탭에서 고칩니다. 상호 · 로고 자리에는 서울케미칼의 이미지만 얹습니다.</p>}
     </div>
   );
 }

@@ -56,7 +56,7 @@ export function AddressSearchButton({
     <button
       type="button"
       onClick={open}
-      className={`cursor-pointer rounded-md border border-line bg-white px-3 py-1 text-[12.5px] font-semibold text-brand-navy hover:bg-brand-sky-pale focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${className}`}
+      className={`cursor-pointer rounded-md border border-line bg-white px-3 py-1 text-body font-semibold text-brand-navy hover:bg-brand-sky-pale focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${className}`}
     >
       {label}
     </button>

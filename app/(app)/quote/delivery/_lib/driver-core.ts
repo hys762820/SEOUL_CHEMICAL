@@ -4,18 +4,23 @@
 // 순수 함수: 노선 상태(r)를 바꾸고, 저장할 것(알림·문자·버튼 기록·하차 기록)은 ctx.fx 에 모은다. 저장은 driver-link-db.ts.
 
 import { windowLabel } from "./time-window";
+import { smsNumber } from "./phone";
 
 export const DEFAULT_UNLOAD = { 지상: 20, 지하: 35 } as const; // 하차 기록이 없을 때 (분) — 회사에 물어 조정
 export const TONBAG_EXTRA = 10; // 톤백이 있으면 더하는 하차 시간(분)
 export const LATE_MIN = 15; // 예정보다 이만큼 지나도 버튼이 없으면 경고
-export const SOON_MIN = 30; // "30분 전" 문자 기준
 export const LEARN_KEEP = 10; // 최근 몇 건으로 평균 낼지
 export const LEARN_MIN = 1;
 export const LEARN_MAX = 180;
 export const ETA_ALERT_MIN = 3; // 도착 예정이 이만큼 바뀌면 알림 (TMAP 재조회 때만)
+/** 지연 안내 기준 (분): 고객에게 알려 준 도착 시각보다 이만큼 넘게 늦어지면 지연 문자. 회사가 바꿀 수 있음 (설정 late_msg_min) */
+export const LATE_MSG_DEFAULT_MIN = 30;
+export const LATE_MSG_MIN_MIN = 10;
+export const LATE_MSG_MAX_MIN = 120;
 
 export type Place = "지상" | "지하";
-export type MsgKind = "dayBefore" | "depart" | "soon" | "done";
+/** late = 지연 안내: 알려 준 도착 시각보다 많이 늦어질 때 한 곳에 1번 (2026-12-11) */
+export type MsgKind = "dayBefore" | "depart" | "soon" | "done" | "late";
 /** depart: 창고 출발, nav: TMAP 안내, arrive: 도착, done: 배송지에서 출발(완료), fail: 못 내림 */
 /** pick: 기사님이 접힌 배송지 카드를 눌러 그곳을 다음 곳으로 (순서 바꿈) */
 export type EventType = "depart" | "nav" | "arrive" | "done" | "fail" | "pick";
@@ -59,6 +64,8 @@ export type LinkStop = {
   lateAlerted: boolean;
   unloadExpected: number | null;
   sent: Partial<Record<MsgKind, number>>;
+  /** 고객에게 마지막으로 알려 준 도착 예정 (출발 · 다음 차례 · 지연 문자). 지연 안내 비교 기준 */
+  told?: number | null;
   /** 사진을 못 찍은 이유 (기사님이 버튼으로 고름). 없으면 null */
   noPhotoReason?: string | null;
   /** 찍어 올린 사진 수 (읽을 때만 채움, 저장 안 함) */
@@ -106,6 +113,8 @@ export type Ctx = {
   companyName: string;
   /** 문자에 넣을 회사 대표번호 */
   companyTel: string;
+  /** 지연 안내 기준 (분). 없으면 LATE_MSG_DEFAULT_MIN */
+  lateMsgMin?: number;
   fx: Effects;
 };
 
@@ -165,7 +174,8 @@ export type StopView = LinkStop & {
   /** 이 곳 하차 뒤 휴식 (ms). 아직 안 쉬었을 때만 */
   restAfter: { from: number; to: number } | null;
 };
-export type RouteView = { stops: StopView[]; returnAt: number; allDone: boolean };
+/** endAt: 마지막 곳 하차(·휴식) 끝 = 마지막 운행이면 퇴근 시각. returnAt: 그 뒤 창고 복귀 */
+export type RouteView = { stops: StopView[]; returnAt: number; endAt: number; allDone: boolean };
 
 /**
  * 도착 예정 (computeRoute). t = 출발 시각(없으면 계획 출발).
@@ -223,29 +233,40 @@ export function computeRoute(r: LinkRoute, now: number, samples: Record<string, 
     lastOut.restAfter = { from: t, to: t + restLen * 60000 };
     t += restLen * 60000;
   }
-  return { stops, returnAt: t + r.backDriveMin * 60000, allDone: !currentFound };
+  return { stops, returnAt: t + r.backDriveMin * 60000, endAt: t, allDone: !currentFound };
 }
 
-/** 받침 있으면 "은", 없으면 "는" (한글이 아니면 "은(는)") */
-function eunNeun(word: string): string {
+/** 받침 없거나 ㄹ 받침이면 "로", 아니면 "으로" (한글이 아니면 "로") */
+function ro(word: string): string {
   const c = word.trim().slice(-1).charCodeAt(0);
-  if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? "은" : "는";
-  return "은(는)";
+  if (c < 0xac00 || c > 0xd7a3) return "로";
+  const jong = (c - 0xac00) % 28;
+  return jong === 0 || jong === 8 ? "로" : "으로";
 }
 
-/** 아파트 안내 문구 (설계서 1장). 위치·지도 없이 상태만, 회사 대표번호만 */
-export function customerText(kind: MsgKind, s: Pick<LinkStop, "apt">, seq: number, eta: number | null, company: { name: string; tel: string }): string {
+/**
+ * 아파트 안내 문구 (2026-12-11 사용자 결정: 출발 · 다음 차례 2가지만 보낸다. 전날은 버튼 없음, 완료는 안 보냄 — 문구만 남김).
+ * 위치·지도 없이 상태만, 회사 대표번호만 (번호가 없으면 '문의'를 뺀다).
+ * soon = 다음 차례: 바로 앞 곳(첫 곳은 창고)에서 이 곳으로 출발할 때. 시각은 그때 TMAP 화물차로 다시 받은 값 (now 부터 몇 분 뒤)
+ */
+export function customerText(kind: MsgKind, s: Pick<LinkStop, "apt">, seq: number, eta: number | null, company: { name: string; tel: string }, now?: number): string {
   const head = `[${company.name}]`;
   const at = eta != null ? hhmm(eta) : "-";
+  const ask = company.tel ? ` 문의 ${company.tel}` : "";
   switch (kind) {
     case "dayBefore":
-      return `${head} 내일 ${s.apt}에 제설제 배송 예정입니다. 하차 장소 확인 부탁드립니다. 문의 ${company.tel}`;
+      return `${head} 내일 ${s.apt}에 제설제 배송 예정입니다. 하차 장소 확인 부탁드립니다.${ask}`;
     case "depart":
-      return `${head} 오늘 제설제 배송 차량이 출발했습니다. ${s.apt}${eunNeun(s.apt)} ${seq}번째, 약 ${at} 도착 예정입니다.`;
-    case "soon":
-      return `${head} 약 30분 후(${at}경) ${s.apt}에 도착 예정입니다.`;
+      return `${head} 오늘 ${s.apt} 제설제 배송 차량이 출발했습니다. 도착 예정은 약 ${at}입니다.${ask}`;
+    case "soon": {
+      const min = eta != null && now != null ? Math.max(1, Math.round((eta - now) / 60000)) : null;
+      const when = min != null ? `약 ${min}분 뒤(${at}경)` : `약 ${at}경`;
+      return `${head} 제설제 배송 차량이 지금 ${s.apt}${ro(s.apt)} 출발했습니다. ${when} 도착합니다.`;
+    }
     case "done":
-      return `${head} ${s.apt} 제설제 하차가 완료되었습니다. 감사합니다.`;
+      return `${head} ${s.apt} 제설제 하차를 마쳤습니다. 감사합니다.${ask}`;
+    case "late":
+      return `${head} 고객님, 정말 죄송합니다. 교통 사정으로 ${s.apt} 제설제 도착이 늦어지고 있습니다. 새 도착 예정은 약 ${at}입니다. 기다리시게 해 드려 진심으로 죄송합니다.${ask}`;
   }
 }
 
@@ -254,12 +275,14 @@ export function sendMsg(r: LinkRoute, s: LinkStop, kind: MsgKind, ctx: Ctx): voi
   if (s.sent[kind]) return;
   const c = computeRoute(r, ctx.now, ctx.samples).stops.find((x) => x.seq === s.seq)!;
   s.sent[kind] = ctx.now;
+  if (kind !== "dayBefore" && kind !== "done" && c.eta != null) s.told = c.eta;
   ctx.fx.messages.push({
     at: ctx.now,
     seq: s.seq,
     kind,
-    to: s.mobile,
-    text: customerText(kind, s, c.seq, c.eta, { name: ctx.companyName, tel: ctx.companyTel }),
+    // 고객 문자는 010 휴대폰으로만 (사무실 · 유선 번호는 문자를 못 받음)
+    to: smsNumber(s.mobile),
+    text: customerText(kind, s, c.seq, c.eta, { name: ctx.companyName, tel: ctx.companyTel }, ctx.now),
   });
 }
 
@@ -289,12 +312,48 @@ export function etaCheck(r: LinkRoute, why: string, silent: boolean, ctx: Ctx): 
   alertOffice(ctx, `${r.driver} · ${f.apt} 도착 예정 ${hhmm(f.from)} → ${hhmm(f.to)} (${sign}분, ${why})`, f.diff > 0 ? "warn" : "info");
 }
 
-/** 시간이 흘러서 생기는 일 (tick): 30분 전 문자, 늦음 경고(배송지마다 1번) */
+/**
+ * 다음 차례 문자 (soon): 이 곳으로 지금 출발. [TMAP 안내] · [출발 · 다음 곳] 뒤 TMAP 화물차로 구간을 다시 받은 다음 보낸다 (applyLeg).
+ * 이미 도착 · 완료했거나 보냈으면 안 보냄
+ */
+export function sendNext(r: LinkRoute, seq: number, ctx: Ctx): void {
+  const s = r.stops.find((x) => x.seq === seq);
+  if (!s || r.departedAt == null || s.arrivedAt != null || s.doneAt != null || s.failedAt != null) return;
+  sendMsg(r, s, "soon", ctx);
+}
+
+/**
+ * 지연 안내 (late): 출발 · 다음 차례 문자로 알려 준 도착 시각(told)보다 기준(분) 넘게 늦어지거나,
+ * 알려 줄 때는 약속 시간 안이었는데 이제 약속을 넘길 것 같으면. 한 곳에 1번만, 아직 도착 안 한 곳만.
+ */
+export function lateCheck(r: LinkRoute, ctx: Ctx): void {
+  if (r.departedAt == null) return;
+  const lim = (ctx.lateMsgMin ?? LATE_MSG_DEFAULT_MIN) * 60000;
+  for (const c of computeRoute(r, ctx.now, ctx.samples).stops) {
+    const s = r.stops.find((x) => x.seq === c.seq)!;
+    if (c.status !== "pending" || c.eta == null || s.told == null || s.sent.late || s.arrivedAt != null) continue;
+    const over = c.eta - s.told > lim;
+    const missWindow = c.promiseLate && s.window?.to != null && minuteOfDay(s.told) <= s.window.to;
+    if (over || missWindow) sendMsg(r, s, "late", ctx);
+  }
+}
+
+/** 다음 차례 문자를 TMAP 재조회 없이 보내는 때: 앞 곳(첫 곳은 창고)을 떠난 지 이만큼 지났는데 아직 안 갔으면 (분) */
+export const NEXT_FALLBACK_MIN = 2;
+
+/** 시간이 흘러서 생기는 일 (tick): 못 보낸 다음 차례 문자, 지연 안내 문자, 늦음 경고(배송지마다 1번) */
 export function tick(r: LinkRoute, ctx: Ctx): void {
   if (r.departedAt == null) return;
   const c = computeRoute(r, ctx.now, ctx.samples);
   const next = c.stops.find((x) => x.status === "pending");
-  if (next && !next.sent.soon && next.eta! - ctx.now <= SOON_MIN * 60000) sendMsg(r, r.stops.find((x) => x.seq === next.seq)!, "soon", ctx);
+  if (next && !next.sent.soon) {
+    // 앞 곳을 떠난 때 (첫 곳이면 창고 출발). TMAP 재조회가 안 끝났거나 [TMAP 안내]를 안 눌렀어도 보내지게
+    const i = r.stops.findIndex((x) => x.seq === next.seq);
+    const prev = r.stops.slice(0, i).filter((x) => x.doneAt != null || x.failedAt != null);
+    const leftAt = prev.length ? Math.max(...prev.map((x) => x.doneAt ?? x.failedAt ?? 0)) : r.departedAt;
+    if (ctx.now - leftAt >= NEXT_FALLBACK_MIN * 60000) sendNext(r, next.seq, ctx);
+  }
+  lateCheck(r, ctx);
   for (const x of c.stops) {
     const s = r.stops.find((y) => y.seq === x.seq)!;
     if (x.late && !s.lateAlerted) {
@@ -313,7 +372,7 @@ function completeBefore(r: LinkRoute, idx: number, why: string, ctx: Ctx): void 
     s.doneAuto = true;
     ctx.fx.events.push({ at: ctx.now, seq: s.seq, type: "done", actor: "auto" });
     alertOffice(ctx, `${r.driver} · ${s.apt} 자동 완료 (버튼 없이 ${why})`, "warn");
-    sendMsg(r, s, "done", ctx);
+    // 완료 문자는 보내지 않는다 (2026-12-11 사용자 결정: 문자 비용, 하차 사진이 증거)
   }
 }
 
@@ -379,7 +438,8 @@ function handleInner(r: LinkRoute, type: EventType, seq: number | null, reason: 
       // 첫 [TMAP 안내]면 어디서 어디로 가는지까지 ('○○ 출발 · A창고 → 숲속마을 (08:45 도착 예정)')
       alertOffice(ctx, type === "nav" && s ? `${r.driver} 출발 · ${r.depotName ?? "창고"} → ${s.apt}${etaNote(r, s.seq, ctx)}` : `${r.driver} 출발`);
       orderAlert(r, ctx);
-      for (const x of r.stops) sendMsg(r, x, "depart", ctx);
+      // 첫 [TMAP 안내]로 가는 곳은 출발 문자 대신 다음 차례 문자 1통 (TMAP 재조회 뒤)
+      for (const x of r.stops) if (!(type === "nav" && s && x.seq === s.seq)) sendMsg(r, x, "depart", ctx);
     }
     if (type === "depart") return;
   }
@@ -432,7 +492,7 @@ function handleInner(r: LinkRoute, type: EventType, seq: number | null, reason: 
         ctx.fx.samples.push({ aptKey: s.aptKey, place: s.place, minutes: min, at: t });
       }
     }
-    sendMsg(r, s, "done", ctx);
+    // 완료 문자는 보내지 않는다 (2026-12-11)
     doneAlert(r, s, ctx);
     return;
   }
@@ -585,13 +645,17 @@ export function applyLeg(r: LinkRoute, seq: number, leg: { min: number; km: numb
   if (!s) return;
   if ("error" in leg) {
     s.driveSrc = `${s.driveSrc.replace(/ \(재조회.*\)$/, "")} (재조회 실패: ${leg.error.slice(0, 60)})`;
-    return;
+  } else {
+    const before = s.driveMin;
+    s.driveMin = leg.min;
+    s.driveKm = leg.km;
+    s.driveSrc = `TMAP 화물차 (출발 시점 교통 ${hhmm(ctx.now)})`;
+    if (before !== leg.min) etaCheck(r, "교통", false, ctx);
   }
-  const before = s.driveMin;
-  s.driveMin = leg.min;
-  s.driveKm = leg.km;
-  s.driveSrc = `TMAP 화물차 (출발 시점 교통 ${hhmm(ctx.now)})`;
-  if (before !== leg.min) etaCheck(r, "교통", false, ctx);
+  // 다음 차례 문자: 방금 받은 TMAP 시각으로 (실패하면 배차 때 시간으로)
+  sendNext(r, seq, ctx);
+  // 뒤 곳들이 많이 늦어졌으면 지연 안내
+  lateCheck(r, ctx);
 }
 
 /** 사무실 [전날 안내] */

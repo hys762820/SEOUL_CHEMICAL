@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { NewsArticle } from "../_lib/collect";
 import { BTN_EXPORT, BTN_GOV, BTN_MARKET, BTN_PRODUCT, BTN_SUPPLY, BTN_TARIFF, SECTIONS, placeDomestic, placeKotra, placeOverseas } from "../_lib/board-sections";
-import { DOMESTIC_CATEGORIES, FOREIGN_GOV_TOPIC, GOV_CATEGORY, SHOWN_OVERSEAS_TOPICS, ZH_TOPIC } from "../_lib/keywords";
+import { DOMESTIC_CATEGORIES, FOREIGN_GOV_TOPIC, GOV_CATEGORY, MARKET_TOPIC_LABEL, SHOWN_OVERSEAS_TOPICS, ZH_TOPIC } from "../_lib/keywords";
 
 function art(title: string, extra: Partial<NewsArticle> = {}): NewsArticle {
   return { source: "newsdata", title, url: `https://example.com/${encodeURIComponent(title)}`, press: "가짜", publishedAt: "2026-12-09T00:00:00Z", importance: "일반", ...extra };
@@ -51,5 +51,21 @@ describe("뉴스 탭 나누기 (궁금한 것 기준)", () => {
     expect(placeKotra(art("베트남 통관 절차 변경"), true)?.section).toBe("logistics");
     expect(placeKotra(art("인도 반덤핑 관세"), false)).toBeNull();
     expect(placeKotra(art("베트남 화학 시장 동향"), true)).toBeNull();
+  });
+});
+
+describe("2026-12-11 직원 입장 점검 반영", () => {
+  // 2026-12-11 김민정·뉴스 담당 합의로 바뀜: 예전에는 '정부 발표'와 '반덤핑·관세' 둘 다에 보였다
+  it("정부의 반덤핑·상계관세 판정도 '정부 발표'에만 보인다", () => {
+    const p = placeOverseas(art("Sodium Nitrite From India: Final Results of Countervailing Duty Review", { topic: FOREIGN_GOV_TOPIC }));
+    expect(p).toMatchObject({ button: BTN_GOV });
+    expect(p?.also).toBeUndefined();
+    expect(placeDomestic(art("태국산 구연산 반덤핑 관세 재심"), GOV_CATEGORY, false)).toEqual({ section: "rules", button: BTN_GOV, region: "국내" });
+    expect(placeDomestic(art("12월 1일~10일 수출입 현황"), GOV_CATEGORY, false)?.also).toBeUndefined();
+  });
+  it("공장 가동 중단·폐쇄·품귀 기사는 '공급 차질'로", () => {
+    expect(placeOverseas(art("Iran's Khorasan petrochemical halts urea and ammonia plants", { topic: MARKET_TOPIC_LABEL }))?.button).toBe(BTN_SUPPLY);
+    expect(placeOverseas(art("Ohio faces road salt shortage", { product: "제설용 소금" }))?.button).toBe(BTN_SUPPLY);
+    expect(placeOverseas(art("Urea price rises", { topic: MARKET_TOPIC_LABEL }))?.button).toBe(BTN_MARKET);
   });
 });

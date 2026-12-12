@@ -8,7 +8,7 @@ export type DayMark = "locked" | "ended" | "late";
 export const DAY_MARKS: Record<DayMark, { label: string; cell: string; dot: string }> = {
   locked: { label: "확정된 배차", cell: "bg-[#e3f4e8] text-[#1e7a3c] font-bold", dot: "bg-[#2f9e44]" },
   ended: { label: "배송 완료", cell: "bg-[#eef0f3] text-[#5b6472]", dot: "bg-[#9aa3ae]" },
-  late: { label: "안 끝남 (지난 날짜)", cell: "bg-[#fdecea] text-[#b42318] font-bold", dot: "bg-[#e03131]" },
+  late: { label: "안 끝남 (지난 날짜)", cell: "bg-red-50 text-red-700 font-bold", dot: "bg-red-700" },
 };
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
@@ -30,17 +30,17 @@ export function DayCalendar({ today, value, marks, onPick, minDate }: { today: s
   return (
     <div className="w-[300px] select-none">
       <div className="mb-2 flex items-center justify-between">
-        <button type="button" onClick={() => move(-1)} className="cursor-pointer rounded-md px-2.5 py-1 text-[15px] text-muted hover:bg-canvas hover:text-ink" aria-label="이전 달">
+        <button type="button" onClick={() => move(-1)} className="cursor-pointer rounded-md px-2.5 py-1 text-body text-muted hover:bg-canvas hover:text-ink" aria-label="이전 달">
           ‹
         </button>
-        <b className="text-[15px] text-ink">
+        <b className="text-body text-ink">
           {ym.y}년 {ym.m}월
         </b>
-        <button type="button" onClick={() => move(1)} className="cursor-pointer rounded-md px-2.5 py-1 text-[15px] text-muted hover:bg-canvas hover:text-ink" aria-label="다음 달">
+        <button type="button" onClick={() => move(1)} className="cursor-pointer rounded-md px-2.5 py-1 text-body text-muted hover:bg-canvas hover:text-ink" aria-label="다음 달">
           ›
         </button>
       </div>
-      <div className="grid grid-cols-7 gap-1 text-center text-[12px] text-muted">
+      <div className="grid grid-cols-7 gap-1 text-center text-sub text-muted">
         {WEEK.map((w, i) => (
           <span key={w} className={`py-1 ${i === 0 ? "text-[#c92a2a]" : i === 6 ? "text-[#1c5fb8]" : ""}`}>
             {w}
@@ -61,7 +61,7 @@ export function DayCalendar({ today, value, marks, onPick, minDate }: { today: s
               disabled={off}
               onClick={() => onPick(date)}
               title={mark ? DAY_MARKS[mark].label : undefined}
-              className={`h-9 cursor-pointer rounded-md text-[13.5px] tabular-nums disabled:cursor-default disabled:opacity-35 disabled:hover:ring-0 hover:ring-2 hover:ring-[#1f3a5f]/30 ${mark ? DAY_MARKS[mark].cell : "text-ink"} ${
+              className={`h-9 cursor-pointer rounded-md text-body tabular-nums disabled:cursor-default disabled:opacity-35 disabled:hover:ring-0 hover:ring-2 hover:ring-[#1f3a5f]/30 ${mark ? DAY_MARKS[mark].cell : "text-ink"} ${
                 picked ? "ring-2 ring-[#1f3a5f]" : date === today ? "ring-1 ring-[#1f3a5f]/50" : ""
               }`}
             >
@@ -71,7 +71,7 @@ export function DayCalendar({ today, value, marks, onPick, minDate }: { today: s
         })}
       </div>
       {/* 설명: 이 달력에 나온 색만 */}
-      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-line-soft pt-2 text-[12px] text-muted">
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-line-soft pt-2 text-sub text-muted">
         {(Object.keys(DAY_MARKS) as DayMark[])
           .filter((k) => used.has(k))
           .map((k) => (

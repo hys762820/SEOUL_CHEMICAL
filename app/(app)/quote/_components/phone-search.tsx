@@ -65,7 +65,7 @@ export function PhoneSearch({
         <>
           <span className="font-bold">{match.name}</span>
           {match.region && <span className="text-muted"> · {match.region}</span>}
-          <span className="block text-[12px] text-faint">
+          <span className="block text-sub text-faint">
             {PHONE_TYPE_LABEL[match.phoneType]} {match.phone} · 최근 접수 {match.lastReceiptDate ?? "없음"}
           </span>
         </>
@@ -76,12 +76,12 @@ export function PhoneSearch({
       run: () => onNew(candidate),
       content: (
         <>
-          <span className={`mr-1.5 rounded border px-1.5 py-0.5 text-[11px] font-bold ${SOURCE_TAG[candidate.source ?? "ai"].className}`}>
+          <span className={`mr-1.5 rounded border px-1.5 py-0.5 text-tag font-bold ${SOURCE_TAG[candidate.source ?? "ai"].className}`}>
             {SOURCE_TAG[candidate.source ?? "ai"].label}
           </span>
           <span className="font-bold">{candidate.name}</span>
-          {candidate.category && <span className="text-[12px] text-muted"> · {candidate.category}</span>}
-          <span className="block text-[12px] text-faint">
+          {candidate.category && <span className="text-sub text-muted"> · {candidate.category}</span>}
+          <span className="block text-sub text-faint">
             {[candidate.sido, candidate.sigungu, candidate.addressDetail].filter(Boolean).join(" ")}
             {candidate.source === "ai" && candidate.sourceUrl && ` · 출처 ${candidate.sourceUrl.split("/")[2] ?? ""}`}
           </span>
@@ -225,26 +225,26 @@ export function PhoneSearch({
         />
       </Field>
       {message && (
-        <p role="alert" className="mt-1 text-[12px] text-red-700">
+        <p role="alert" className="mt-1 text-body text-red-700">
           {message}
         </p>
       )}
       {showList && (
         <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-line bg-white shadow-lg">
           {searching && (
-            <p aria-live="polite" className="border-b border-line px-3 py-2 text-[12.5px] text-muted">
+            <p aria-live="polite" className="border-b border-line px-3 py-2 text-sub text-muted">
               저장된 거래처에서 찾는 중…
             </p>
           )}
           {lookingUp && (
-            <p aria-live="polite" className="border-b border-line px-3 py-2 text-[12.5px] text-muted">
+            <p aria-live="polite" className="border-b border-line px-3 py-2 text-sub text-muted">
               저장된 거래처에 없는 번호입니다. 공공자료 · 지도에서 찾는 중(없으면 AI 웹 검색이라 조금 걸립니다)
             </p>
           )}
           {lookup && lookup.candidates.length === 0 && (
             <p
               aria-live="polite"
-              className={`border-b border-line px-3 py-2 text-[12.5px] ${emptyMessage(lookup, phoneDigits(value)).tone === "warn" ? "bg-[#fff7e0] font-bold text-[#7a5200]" : "bg-[#fdf1f0] font-semibold text-[#c0453b]"}`}
+              className={`border-b border-line px-3 py-2 text-body ${emptyMessage(lookup, phoneDigits(value)).tone === "warn" ? "bg-[#fff7e0] font-bold text-[#7a5200]" : "bg-[#fdf1f0] font-semibold text-[#c0453b]"}`}
             >
               {emptyMessage(lookup, phoneDigits(value)).text}
             </p>

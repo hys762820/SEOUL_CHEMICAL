@@ -27,6 +27,8 @@ import {
   keepTradeArticle,
   matchesDomesticCategory,
   isNotNews,
+  isUnreadable,
+  isZhLocalSnowNews,
   fetchDomestic,
   fetchDomesticFromFinlight,
   fetchDomesticFromNewsData,
@@ -85,7 +87,12 @@ export type CollectionStatus = {
   at?: string; // 마지막 수집 시각 (ISO)
   message?: string; // 실패·일부 실패 이유 (알기 쉬운 말)
   lastSuccessAt?: string; // 마지막으로 성공한 시각 (지금이 실패일 때 함께 보여 준다)
+  /** 이번엔 실패했지만 최근(RECOVER_HOURS 안)에 정상 수집한 적이 있어 다음 수집 때 알아서 다시 받는 경우. 직원이 할 일이 없어 화면 점은 초록으로 둔다 (2026-12-11) */
+  recovers?: boolean;
 };
+
+/** 마지막 정상 수집이 이 시간 안이면 한 번 실패는 '알아서 회복'으로 본다. 하루 두 번(7시·13시) 수집하므로 두 번 연달아 실패하면 넘는다 */
+export const RECOVER_HOURS = 20;
 
 /** 이 출처를 실제 키로 수집에 성공한 기록(collection_runs)이 있는지 본다. */
 async function hasRealCollection(source: NewsArticle["source"]): Promise<boolean> {
@@ -135,6 +142,8 @@ const byNewest = (a: NewsArticle, b: NewsArticle) => b.publishedAt.localeCompare
 
 /** 공통 제외어가 제목에 들어 있는지. 국내는 그대로, 해외는 소문자로 비교한다. KOTRA 는 제외어가 없다. */
 function hasExcludedWord(a: NewsArticle, rules: NewsRules): boolean {
+  // 열어도 읽을 수 없는 글(비밀번호 글, 투자 설명회 녹취)은 어느 출처든 뺀다 (2026-12-11)
+  if (isUnreadable(a.title, a.url)) return true;
   // 국내: 제외어, 그리고 칼럼·주식 기사·빼기로 한 언론사 (이 규칙이 생기기 전에 저장된 기사도 화면에서 뺀다)
   if (a.source === "naver" || (a.source === "gov" && !a.country) || a.source === "finlight" || a.topic === KO_TOPIC) {
     return rules.domesticExclude.some((w) => a.title.includes(w)) || isDomesticNotNews(a.title, a.press);
@@ -280,6 +289,7 @@ async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<
       .filter((a) => keepTradeArticle(a.topic, a.title, rules)) // 해상 물류 규칙이 생기기 전에 저장된 기사도 거른다
       // 중국 원문 뉴스의 빼는 말(건강·펀드 홍보 등): 규칙이 생기기 전에 저장된 기사도 거른다
       .filter((a) => a.topic !== ZH_TOPIC || !ZH_EXCLUDE_WORDS.some((w) => a.title.includes(w)))
+      .filter((a) => a.topic !== ZH_TOPIC || !isZhLocalSnowNews(a.title)) // 중국 지방 제설 작업 소식 (2026-12-11)
       .filter((a) => !a.product || active.has(a.product))
       // 품목 기사(주제 없음)는 제목에 품목 이름이나 시장 말이 있어야 한다 (요약에만 품목이 나온 수출 통제·투자 기사 빼기, 2026-12-07)
       .filter((a) => !a.product || !!a.topic || keepStoredProductArticle(a.title, enTermsOf(a.product)))
@@ -359,6 +369,7 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
     const lastSuccess = mine.find((r) => r.success);
     // 실패했지만 기사를 일부라도 받았으면 "일부 실패" (이미 저장된 기사뿐이라 새로 저장이 0건이어도 받기는 된 것이다)
     const savedSome = /(가져온|새로 저장) [1-9]/.test(last.note ?? "");
+    const recovers = !!lastSuccess && new Date(last.started_at).getTime() - new Date(lastSuccess.started_at).getTime() < RECOVER_HOURS * 3_600_000;
     return {
       source,
       label,
@@ -366,6 +377,7 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
       at: last.started_at,
       message: friendlyError(last.error ?? ""),
       lastSuccessAt: lastSuccess?.started_at,
+      recovers,
     };
   });
 }
@@ -395,10 +407,11 @@ export async function loadNewsForScreen(userEmail: string) {
   );
   const [rules, hidden, scrapped, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks(userEmail), loadHomeRanking()]);
   // 숨긴 기사와 내가 스크랩한 기사는 뉴스 탭·주요 소식에서 뺀다 (스크랩한 기사는 스크랩 탭에서만 본다. 2026-12-04 회사 의견)
-  const excluded = new Set([...hidden, ...scrapped]);
-  const domestic = await settle(() => loadDomestic(rules, excluded));
-  const overseas = await settle(() => loadOverseas(rules, excluded));
-  const kotra = await settle(() => loadKotra(rules, excluded));
+  // 2026-12-12: 숨긴 기사만 빼고 한 번 읽은 뒤 스크랩한 기사를 나눈다. 뉴스 탭에는 예전처럼 스크랩한 기사가 빠지고,
+  // 스크랩한 기사만 따로(scrapPool) 넘겨 스크랩 탭에서 원래 탭(관세·규제 등) 이름을 보인다. DB 를 읽는 횟수는 같다
+  const [domestic, scrapDomestic] = splitDomestic(await settle(() => loadDomestic(rules, hidden)), scrapped);
+  const [overseas, scrapOverseas] = splitList(await settle(() => loadOverseas(rules, hidden)), scrapped);
+  const [kotra, scrapKotra] = splitList(await settle(() => loadKotra(rules, hidden)), scrapped);
   const status = await loadStatus({
     naver: domestic.ok ? domestic.data.mode : undefined,
     newsdata: overseas.ok ? overseas.data.mode : undefined,
@@ -420,7 +433,31 @@ export async function loadNewsForScreen(userEmail: string) {
     hiddenCount: hidden.size,
     homeRanking, // 홈·주요 소식 AI 순위 (기사 주소, 1위부터. 비어 있으면 규칙 순서, 2026-12-07)
     now: Date.now(), // 화면을 만든 시각. 기간 계산 기준 (서버·브라우저 화면이 같게)
+    // 내가 스크랩한 기사만 (스크랩 탭에서 원래 탭 이름을 보일 때 쓴다. 지금 읽는 기간 밖의 스크랩은 여기에 없다)
+    scrapPool: { domestic: scrapDomestic, overseas: scrapOverseas, kotra: scrapKotra },
   };
+}
+
+/** 국내 결과를 [스크랩한 기사를 뺀 것, 스크랩한 기사만]으로 나눈다. 스크랩한 기사를 빼서 빈 묶음은 뺀다 (2026-12-12) */
+function splitDomestic(o: Outcome<DomesticResult>, links: Set<string>): [Outcome<DomesticResult>, Outcome<DomesticResult>] {
+  if (!o.ok) return [o, o];
+  const part = (groups: DomesticGroup[], keep: boolean) =>
+    groups
+      .map((g) => ({ ...g, articles: g.articles.filter((a) => links.has(a.url) !== keep) }))
+      .filter((g, i) => g.articles.length > 0 || (keep && groups[i].articles.length === 0));
+  return [
+    { ok: true, data: { ...o.data, issues: part(o.data.issues, true), products: part(o.data.products, true) } },
+    { ok: true, data: { ...o.data, issues: part(o.data.issues, false), products: part(o.data.products, false) } },
+  ];
+}
+
+/** 기사 목록 결과를 [스크랩한 기사를 뺀 것, 스크랩한 기사만]으로 나눈다 (2026-12-12) */
+function splitList(o: Outcome<ArticleListResult>, links: Set<string>): [Outcome<ArticleListResult>, Outcome<ArticleListResult>] {
+  if (!o.ok) return [o, o];
+  return [
+    { ok: true, data: { ...o.data, articles: o.data.articles.filter((a) => !links.has(a.url)) } },
+    { ok: true, data: { ...o.data, articles: o.data.articles.filter((a) => links.has(a.url)) } },
+  ];
 }
 
 /**

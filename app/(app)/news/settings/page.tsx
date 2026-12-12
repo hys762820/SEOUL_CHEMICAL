@@ -80,7 +80,7 @@ async function Screen() {
   return (
     <>
       {settingsBroken && (
-        <p className="mb-4 rounded-md border border-[#f0b4b4] bg-[#fdeeee] px-3 py-2 text-[14px] text-[#8a1f1f]">
+        <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-body text-red-700">
           설정을 불러오지 못했습니다. 지금은 기본 규칙으로 수집하며, 화면에서 바꾼 내용이 저장되지 않을 수 있습니다. 잠시 뒤 다시 열어 보고, 계속되면 사이트 관리자에게 알려 주세요.
         </p>
       )}
@@ -168,8 +168,8 @@ async function Screen() {
                 (OVERSEAS_MERGED_TOPICS[t.label] ? ` · 뉴스 화면에서는 '${OVERSEAS_MERGED_TOPICS[t.label]}' 버튼에 함께 보입니다` : "")
               }
             >
-              <p className="text-[12.5px] font-semibold text-muted">NewsData 검색어{t.inTitle ? " (제목에서 찾음)" : ""}</p>
-              <p className="mt-0.5 rounded bg-canvas px-2 py-1 font-mono text-[12.5px] break-words text-ink">{t.query}</p>
+              <p className="text-sub font-semibold text-muted">NewsData 검색어{t.inTitle ? " (제목에서 찾음)" : ""}</p>
+              <p className="mt-0.5 rounded bg-canvas px-2 py-1 font-mono text-body break-words text-ink">{t.query}</p>
               {/* 2026-12-07: 검색어만 보여서 실제로 어떤 기사를 남기고 빼는지 알 수 없었다 */}
               <Words label="제목에 있어야 할 말" words={t.titleWords} />
               {t.titleAlso && <Words label="함께 있어야 할 말" words={t.titleAlso} />}
@@ -187,14 +187,14 @@ async function Screen() {
       <Panel>
         <SectionTitle title="뉴스에게 묻기 비용" note={`이번 달 · 직원 1명당 하루 ${CHAT_DAILY_LIMIT}번까지`} />
         {chatCost.failed || chatCost.value === null ? (
-          <p className="text-[13.5px] text-muted">비용 기록을 아직 읽을 수 없습니다. (질문 기록 표에 사용량 칸이 반영되기 전이면 이렇게 보입니다)</p>
+          <p className="text-body text-muted">비용 기록을 아직 읽을 수 없습니다. (질문 기록 표에 사용량 칸이 반영되기 전이면 이렇게 보입니다)</p>
         ) : (
           <>
-            <p className="text-[15px] text-ink">
+            <p className="text-body text-ink">
               질문 <b>{chatCost.value.questions}번</b> · 약 <b>{chatCost.value.costUsd.toFixed(2)}달러</b>{" "}
               <span className="text-muted">(약 {Math.round(chatCost.value.costUsd * KRW_PER_USD).toLocaleString("ko-KR")}원)</span>
             </p>
-            <p className="mt-1 text-[13px] text-faint">
+            <p className="mt-1 text-body text-faint">
               Claude API 정가로 계산한 값입니다. 실제 청구액은 Anthropic 콘솔에서 확인하세요. 원화는 1달러 = {KRW_PER_USD.toLocaleString("ko-KR")}원으로 어림했습니다.
               사용량을 기록하기 전에 한 질문은 0원으로 셉니다.
             </p>
@@ -212,36 +212,36 @@ function AiUsagePanel({ aiUsage }: { aiUsage: { value: Awaited<ReturnType<typeof
     <Panel>
       <SectionTitle title="AI 기사 판단" note="이번 달" />
       {aiUsage.failed || aiUsage.value === null ? (
-        <p className="text-[13.5px] text-muted">수집 기록을 읽지 못해 이번 달 사용량을 보여 줄 수 없습니다.</p>
+        <p className="text-body text-muted">수집 기록을 읽지 못해 이번 달 사용량을 보여 줄 수 없습니다.</p>
       ) : (
         <>
           <dl className="grid grid-cols-3 gap-2">
             <div className="rounded-lg bg-canvas px-3 py-2.5">
-              <dt className="text-[12.5px] text-muted">판단한 기사</dt>
-              <dd className="text-[20px] font-bold text-ink">{aiUsage.value.judged.toLocaleString("ko-KR")}건</dd>
+              <dt className="text-sub text-muted">판단한 기사</dt>
+              <dd className="text-num font-bold text-ink">{aiUsage.value.judged.toLocaleString("ko-KR")}건</dd>
             </div>
             <div className="rounded-lg bg-canvas px-3 py-2.5">
-              <dt className="text-[12.5px] text-muted">관련 적음</dt>
-              <dd className="text-[20px] font-bold text-ink">
+              <dt className="text-sub text-muted">관련 적음</dt>
+              <dd className="text-num font-bold text-ink">
                 {aiUsage.value.irrelevant.toLocaleString("ko-KR")}건
                 {aiUsage.value.judged > 0 && (
-                  <span className="ml-1 text-[13px] font-semibold text-muted">
+                  <span className="ml-1 text-body font-semibold text-muted">
                     {Math.round((aiUsage.value.irrelevant / aiUsage.value.judged) * 100)}%
                   </span>
                 )}
               </dd>
             </div>
             <div className="rounded-lg bg-canvas px-3 py-2.5">
-              <dt className="text-[12.5px] text-muted">비용 (어림)</dt>
-              <dd className="text-[20px] font-bold text-ink">약 {aiUsage.value.costKrw.toLocaleString("ko-KR")}원</dd>
+              <dt className="text-sub text-muted">비용 (어림)</dt>
+              <dd className="text-num font-bold text-ink">약 {aiUsage.value.costKrw.toLocaleString("ko-KR")}원</dd>
             </div>
           </dl>
-          <p className="mt-2.5 text-[13px] leading-[1.65] text-muted">
+          <p className="mt-2.5 text-body leading-[1.65] text-muted">
             수집할 때 Claude 가 기사 제목을 보고 업무 관련 여부를 판단하고, 영어·중국어 제목을 번역합니다.{" "}
             {AI_FILTER_MODE === "hide" ? "관련 적은 기사는 화면에서 뺍니다." : "관련 적은 기사도 목록 맨 뒤에 두고 회색 “관련 적음(AI)” 표시를 붙입니다."}{" "}
             같은 사건을 다룬 기사는 하나만 보입니다. 홈 “알아둘 소식”과 뉴스 화면 “주요 소식”은 AI 가 회사 수입·판매에 미치는 영향을 1~5등급으로 매기고, 등급이 높은 기사부터 보입니다.
           </p>
-          <p className="mt-1 text-[12.5px] leading-[1.6] text-faint">
+          <p className="mt-1 text-sub leading-[1.6] text-faint">
             비용은 Claude API 정가로 어림한 값이며 실제 청구액은 Anthropic 콘솔에서 확인하세요. Claude 충전 금액이 떨어지면 판단·번역·순위만 멈추고(주요 소식은 규칙 순서로 보임) 기사는 계속 모입니다.
           </p>
         </>
@@ -253,8 +253,8 @@ function AiUsagePanel({ aiUsage }: { aiUsage: { value: Awaited<ReturnType<typeof
 function SectionTitle({ title, note }: { title: string; note?: string }) {
   return (
     <div className="mb-3 flex flex-wrap items-baseline gap-2">
-      <h2 className="text-[17px] font-bold text-ink">{title}</h2>
-      {note && <span className="text-[13.5px] text-faint">{note}</span>}
+      <h2 className="text-card font-bold text-ink">{title}</h2>
+      {note && <span className="text-body text-faint">{note}</span>}
     </div>
   );
 }
@@ -263,11 +263,11 @@ function SectionTitle({ title, note }: { title: string; note?: string }) {
 function RuleToggle({ title, summary, children }: { title: string; summary: string; children: React.ReactNode }) {
   return (
     // min-w-0: 줄 설명(truncate)이 길면 칸이 화면보다 넓어져 화면 전체가 옆으로 밀렸다(2026-12-09 반응형 점검, 1280px에서도). 칸 안에서 말줄임 되게 한다
-    <details className="group min-w-0 rounded-lg border border-line-soft bg-white open:bg-canvas/40">
+    <details className="group min-w-0 rounded-card border border-line-soft bg-white open:bg-canvas/40">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 select-none hover:bg-canvas [&::-webkit-details-marker]:hidden">
-        <span className="text-[11px] text-faint transition-transform group-open:rotate-90" aria-hidden="true">▶</span>
+        <span className="text-tag text-faint transition-transform group-open:rotate-90" aria-hidden="true">▶</span>
         <span className="font-bold text-ink">{title}</span>
-        <span className="min-w-0 truncate text-[13px] text-muted">{summary}</span>
+        <span className="min-w-0 truncate text-body text-muted">{summary}</span>
       </summary>
       <div className="grid gap-2 border-t border-line-soft px-3 py-2.5">{children}</div>
     </details>
@@ -278,10 +278,10 @@ function RuleToggle({ title, summary, children }: { title: string; summary: stri
 function Words({ label, words }: { label: string; words: readonly string[] }) {
   return (
     <div>
-      <p className="mb-1 text-[12.5px] font-semibold text-muted">{label}</p>
+      <p className="mb-1 text-sub font-semibold text-muted">{label}</p>
       <div className="flex flex-wrap gap-1">
         {words.map((w) => (
-          <span key={w} className="rounded border border-line-soft bg-white px-1.5 py-px text-[12.5px] text-ink">
+          <span key={w} className="rounded border border-line-soft bg-white px-1.5 py-px text-body text-ink">
             {w}
           </span>
         ))}
@@ -291,6 +291,6 @@ function Words({ label, words }: { label: string; words: readonly string[] }) {
 }
 
 function Note({ children }: { children: React.ReactNode }) {
-  return <p className="mt-1 text-[12.5px] leading-[1.6] text-faint">{children}</p>;
+  return <p className="mt-1 text-sub leading-[1.6] text-faint">{children}</p>;
 }
 

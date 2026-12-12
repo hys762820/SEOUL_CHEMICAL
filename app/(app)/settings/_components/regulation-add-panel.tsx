@@ -10,8 +10,8 @@ import type { HsCandidates, ItemCandidates, NewItemPreview } from "../../regulat
 import { addRegulationItemAction, previewRegulationItemAction, searchRegulationCandidatesAction, searchRegulationHs6Action } from "../_lib/actions";
 
 const smallInputClass =
-  "h-8 min-w-0 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink outline-none placeholder:text-faint focus:border-brand-sky";
-const LABEL = "w-[64px] flex-none text-[12.5px] font-bold text-ink";
+  "h-8 min-w-0 rounded-lg border border-line bg-white px-2.5 text-body text-ink outline-none placeholder:text-faint focus:border-brand-sky";
+const LABEL = "w-[64px] flex-none text-body font-bold text-ink";
 /** 화학 정보 세 칸 이름(규제 탭 미리보기와 같은 이름) */
 const CHEM_LABEL = { A: "화학물질 정보(한국환경공단)", B: "MSDS(안전보건공단)", C: "위험물(소방청)" } as const;
 
@@ -44,7 +44,7 @@ export function RegulationAddPanel({ onSaved }: { onSaved: () => void }) {
   const input = { nameKo: nameKo.trim(), cas: cas.trim(), codes };
 
   return (
-    <div className="mt-2.5 grid gap-2 rounded-lg border border-line bg-white px-3 py-2.5 text-[13px]" role="region" aria-label="규제 품목 추가">
+    <div className="mt-2.5 grid gap-2 rounded-lg border border-line bg-white px-3 py-2.5 text-body" role="region" aria-label="규제 품목 추가">
       {/* 물질 이름으로 찾기 → 후보를 누르면 CAS·HS 칸에 넣는다 */}
       <form
         className="flex flex-wrap items-center gap-1.5"
@@ -63,7 +63,7 @@ export function RegulationAddPanel({ onSaved }: { onSaved: () => void }) {
         <button type="submit" disabled={busy || !query.trim()} className={smallButtonClass}>
           찾기
         </button>
-        <span className="text-[12px] text-faint">HS 6자리</span>
+        <span className="text-sub text-faint">HS 6자리</span>
         <input
           value={hs6}
           onChange={(e) => setHs6(e.target.value)}
@@ -176,7 +176,7 @@ export function RegulationAddPanel({ onSaved }: { onSaved: () => void }) {
       {codes.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 pl-[70px] max-[480px]:pl-0">
           {codes.map((c) => (
-            <span key={c.code} className="inline-flex h-6 items-center rounded-md border border-[#dcd2f7] bg-[#f3effd] text-[12px] text-[#5a3fc0]" title={c.label || undefined}>
+            <span key={c.code} className="inline-flex h-6 items-center rounded-md border border-[#dcd2f7] bg-[#f3effd] text-body text-[#5a3fc0]" title={c.label || undefined}>
               <span className="px-2 tabular-nums">{c.code}</span>
               <button
                 type="button"
@@ -234,10 +234,10 @@ export function RegulationAddPanel({ onSaved }: { onSaved: () => void }) {
         >
           저장
         </button>
-        <span className="text-[12px] text-faint">{busy ? "확인하는 중…" : preview ? "" : "[확인]으로 미리 본 뒤 저장할 수 있어요."}</span>
+        <span className="text-sub text-faint">{busy ? "확인하는 중…" : preview ? "" : "[확인]으로 미리 본 뒤 저장할 수 있어요."}</span>
       </div>
-      {note && <p className="text-[12.5px] font-semibold text-brand-navy">{note}</p>}
-      {done && <p className="text-[12.5px] font-semibold text-[#2c6b3f]">{done}</p>}
+      {note && <p className="text-body font-semibold text-brand-navy">{note}</p>}
+      {done && <p className="text-body font-semibold text-[#2c6b3f]">{done}</p>}
       {preview && <Preview p={preview} />}
     </div>
   );
@@ -246,7 +246,7 @@ export function RegulationAddPanel({ onSaved }: { onSaved: () => void }) {
 /** 미리보기: 막는 이유(있으면) · 되살리기 · HS 확인 · 세관장확인 요건 · 화학 정보 · 감시 안 하는 법령 */
 function Preview({ p }: { p: NewItemPreview }) {
   return (
-    <div className="grid gap-1.5 rounded-lg border border-line-soft bg-[#f6f8fc] px-3 py-2 text-[12.5px] text-ink" role="status" aria-label="미리보기">
+    <div className="grid gap-1.5 rounded-lg border border-line-soft bg-[#f6f8fc] px-3 py-2 text-body text-ink" role="status" aria-label="미리보기">
       {p.errors.length > 0 ? (
         <div>
           <p className="font-bold text-brand-navy">저장할 수 없습니다</p>
@@ -303,7 +303,7 @@ function Preview({ p }: { p: NewItemPreview }) {
 /** 찾은 후보 목록. 줄마다 단추(키보드로도 고름), 고른 줄은 굵게 + ✓ */
 function Candidates({ title, note, empty, items }: { title: string; note?: string; empty: boolean; items: { key: string; text: string; picked: boolean; onPick: () => void }[] }) {
   return (
-    <div className="min-w-0 rounded-md border border-line-soft px-2 py-1.5 text-[12.5px]">
+    <div className="min-w-0 rounded-md border border-line-soft px-2 py-1.5 text-body">
       <p className="font-semibold text-ink">{title}</p>
       {note && <p className="text-muted">{note}</p>}
       {empty && items.length === 0 && <p className="text-faint">찾은 것이 없습니다. 직접 입력하세요.</p>}
