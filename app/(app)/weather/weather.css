@@ -227,10 +227,13 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .km-map path.prov:hover{stroke:#0E1A2B;stroke-width:1.6}
 .km-map path.prov.sel{stroke:#0E1A2B;stroke-width:2.6}
 .km-map .lbl{pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:3.2px;stroke-linejoin:round;font-family:Pretendard,sans-serif}
-.km-map .lbl.inv{stroke:var(--lv3)}
+.km-map .lbl.inv{stroke:#183A8C} /* 흰 글자 테두리 = 지도 색 띠의 가장 짙은 파랑 */
 .km-map .lbl .n{font-size:12px;font-weight:700;fill:#0E1A2B}
-.km-map .lbl .p{font-size:11.5px;font-weight:700;fill:#1E52B3}
-.km-map .lbl.inv .n,.km-map .lbl.inv .p{fill:#fff}
+.km-map .lbl.inv .n{fill:#fff}
+/* 특보 동그라미: 이름 오른쪽 (경보 빨강 · 주의보 노랑), 짙은 칸 위에서도 보이게 흰 테두리 */
+.km-map .lbl-dot{pointer-events:none;stroke:#fff;stroke-width:calc(1.8px / var(--kz,1))}
+.km-map .lbl-dot.w{fill:var(--color-red-700)}
+.km-map .lbl-dot.a{fill:#F6C94A}
 .km-map .lead{stroke:#8C9AAC;stroke-width:1;fill:none}
 .km-map .dot{fill:#0E1A2B}
 .km-map.dim>svg{opacity:.55}
@@ -922,12 +925,11 @@ section>.card.setm .set-body{min-height:0}
 .tile.sel{box-shadow:none}
 .tile.sel:focus{outline:none}
 /* 지역별 강설 예보: 확률 막대 순위표(2단). 막대 색 = 지도 범례 색 */
-.rk-list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;row-gap:2px;align-content:start;padding:2px;margin:0 -10px} /* 줄 안 여백(2+8px)만큼 밖으로 빼서 순위 숫자가 제목·범례와 같은 줄에서 시작 */
-.rk-row{display:grid;grid-template-columns:16px 38px minmax(60px,1fr) 50px 50px 20px;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:10px;cursor:pointer;transition:background .12s}
+.rk-list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;row-gap:2px;align-content:start;padding:2px;margin:0 -10px} /* 줄 안 여백(2+8px)만큼 밖으로 빼서 지역 이름이 제목과 같은 줄에서 시작 */
+.rk-row{display:grid;grid-template-columns:38px minmax(60px,1fr) 50px 50px 20px;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:10px;cursor:pointer;transition:background .12s}
 .rk-row:hover{background:var(--line2)}
 .rk-row.sel{background:var(--blue-soft);box-shadow:inset 0 0 0 1.5px var(--navy)}
 .rk-row:focus{outline:none}.rk-row:focus-visible{box-shadow:inset 0 0 0 2px var(--lv2)}
-.rb-rk{font-size:var(--text-sub);color:var(--faint);font-weight:700}
 .rb-n{font-size:var(--text-body);color:var(--ink);white-space:nowrap}
 .rb-tr{height:8px;border-radius:6px;background:var(--line2);overflow:hidden}
 .rb-tr i{display:block;height:100%;border-radius:6px}
@@ -1015,7 +1017,6 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 /* 확대해도 이름표 글자 크기는 그대로 (--kz = 확대 배율) */
 .wx-main .km-map .lbl{stroke-width:calc(3.2px / var(--kz,1))}
 .wx-main .km-map .lbl .n{font-size:calc(12px / var(--kz,1))}
-.wx-main .km-map .lbl .p{font-size:calc(11.5px / var(--kz,1))}
 .wx-main .km-map .lbl.isl .n{font-size:calc(10.5px / var(--kz,1))}
 /* 확대해도 선 굵기는 그대로 */
 .km-map path,.km-map circle,.km-map line,.km-map rect{vector-effect:non-scaling-stroke}
@@ -1201,7 +1202,6 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 .modal.af .btns{align-items:center}
 .modal.af .af-skip{margin-right:auto;font-size:var(--text-body);color:var(--color-muted);text-decoration:underline;background:none;border:0;cursor:pointer;font-family:inherit}
 /* 지도 이름표 앞 날짜 '화 오후 75%' (2026-12-07) */
-.km-map svg text.lbl tspan.pw{font-size:.78em;font-weight:700}
 }
 /* 지도 눈 내리기 움직임 (.wx 밖에 둠: @keyframes 는 안쪽에 둘 수 없음) */
 @keyframes km-fall{0%{top:-12px;transform:translateX(0)}50%{transform:translateX(8px)}100%{top:104%;transform:translateX(-6px)}}
@@ -1262,13 +1262,13 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .hfilters .hf-f{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--color-line-soft)}
 .hfilters .hf-f .btn{height:32px;font-size:var(--text-body)}
 /* 지역별 강설 예보 막대표: 특보를 '대설경보 / 대설주의보'로 적으면서 값 칸을 넓힘 (2026-12-08) */
-.rc-card .rk-row,#tiles~* .rk-row,.wx-main .rk-row{grid-template-columns:16px 38px minmax(60px,1fr) 78px 50px 20px}
+.rc-card .rk-row,#tiles~* .rk-row,.wx-main .rk-row{grid-template-columns:38px minmax(60px,1fr) 78px 50px 20px}
 /* 지역 이름 옆 빨간 (알림 대상 수) (2026-12-09). 한 곳이라도 있으면 이름 칸을 넓힌다(경기(108)까지 한 줄) */
 .rb-cnt{color:var(--color-red-700);font-weight:700;font-size:var(--text-body);margin-left:1px}
 /* 타일형: 이름 옆 빨간 알약(봉투 + 알림 대상 수) (2026-12-09) */
 .tile .t-cnt{display:inline-flex;align-items:center;gap:3px;margin-left:6px;vertical-align:2px;background:var(--color-red-700);color:#fff;border-radius:999px;padding:1px 7px 1px 5px;font-size:var(--text-sub);font-weight:700}
 .tile .t-cnt svg{width:12px;height:12px;flex:none}
-.rc-card .rk-list.has-n .rk-row,.wx-main .rk-list.has-n .rk-row{grid-template-columns:16px 80px minmax(50px,1fr) 78px 50px 20px}
+.rc-card .rk-list.has-n .rk-row,.wx-main .rk-list.has-n .rk-row{grid-template-columns:80px minmax(50px,1fr) 78px 50px 20px}
 .wx-main .rk-row.l3 .rb-v{font-size:var(--text-body)}
 .wx-main .rk-row .rb-v svg{flex:none}
 /* 지역별 강설 예보: 막대형(A)·타일형(B)을 바꿔도 상자 크기·범례 자리가 그대로이게 목록 칸 높이를 232px로 고정 (2026-12-08) */
@@ -1305,7 +1305,6 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .modal.af .af-each-r{grid-template-columns:1fr 84px}
 /* 시·군·구 보기 (2배 이상 확대, 2026-12-09): 시·군·구마다 칠하고 시·도 경계는 굵게 덮는다 */
 .km-map path.sgg{stroke:#8C9AAC;stroke-width:.7;cursor:pointer;transition:fill .35s ease}
-.km-map path.sgg.w{stroke:#5F7AA8}
 .km-map path.sgg:hover{stroke:#0E1A2B;stroke-width:1.6}
 .km-map .prov-ol path{fill:none;stroke:#0E1A2B;stroke-width:1.6;pointer-events:none}
 .km-map .sgg-sel path.sgg{fill:none;stroke:#0E1A2B;stroke-width:3;pointer-events:none}
@@ -1358,7 +1357,6 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 
 /* 강설 예보 화면 굵기 줄이기 (2026-12-09): 숫자·특보처럼 바로 봐야 하는 값만 굵게, 설명·보조 버튼은 보통 굵기 */
 .wx .km-kpi .t b{font-weight:600}
-.wx .rb-rk{font-weight:400}
 .wx .rb-n{font-weight:400}
 .wx .wx-main .kchip b{font-weight:600}
 .wx #kmToggle{font-weight:600}
@@ -1371,7 +1369,7 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 /* 2순위 04안 (2026-12-09): ⑤ 특보 이름 앞 색 점(경보 분홍 · 주의보 노랑), 값 글자는 검정 · ⑥ 묶음 칩 테두리만 · ⑦ 카드 제목 앞 작은 남색 번호 원 */
 .wx .rk-row .rb-v{color:var(--color-ink)}
 .wx .rk-row[data-w] .rb-v:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
-.wx .rk-row[data-w=w] .rb-v:before{background:#E0507A}
+.wx .rk-row[data-w=w] .rb-v:before{background:var(--color-red-700)}
 .wx .rk-row[data-w=a] .rb-v:before{background:#F6C94A}
 .wx .bchip,.wx .bchip.l3{background:transparent;color:#1F2A5C;border:1.5px solid #C9D3E3}
 .wx .bchip button{color:var(--color-faint)}
@@ -1379,11 +1377,8 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 
 /* 특보 구분 09안 + 범례_02안 (2026-12-09): 경보·주의보 점(.wdot)을 지도 이름표·타일·범례에 같은 뜻으로 */
 .wx .wdot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
-.wx .wdot.w{background:#E0507A}
+.wx .wdot.w{background:var(--color-red-700)}
 .wx .wdot.a{background:#F6C94A}
-.wx .km-map .lbl .p .wdot{font-size:.95em}
-.wx .km-map .lbl .p .wdot.w{fill:#E0507A}
-.wx .km-map .lbl .p .wdot.a{fill:#F6C94A}
 .wx .tile.l3.t-warn{background:#fff;color:#0E1A2B;box-shadow:inset 5px 0 0 var(--lv3),inset 0 0 0 1px #DDE3EC}
 .wx .tile.l3.t-warn.sel{box-shadow:inset 5px 0 0 var(--lv3),0 0 0 3px rgba(14,26,43,.12)}
 .wx .tile.t-warn .t-state{display:flex;align-items:center;gap:5px;opacity:1;font-weight:700}
@@ -1396,7 +1391,6 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .km-legend-row .sep{width:1px;height:12px;background:var(--color-line)}
 
 /* 3순위 01안 (2026-12-09): 대시보드의 작은 파랑 글자(7일 보기 · 지도 % · 안내 강조 · 담기 체크)를 회사 남색 하나로, 안내 상자는 회색 */
-.wx .km-map .lbl:not(.inv) .p,.wx .km-map .lbl:not(.inv) .pw{fill:#1F2A5C}
 .wx .bd-guide{background:var(--color-canvas);border:1px solid var(--color-line)}
 .wx .bd-guide b{color:var(--color-brand-navy)}
 
@@ -1435,18 +1429,18 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 /* 지역별 강설 예보 줄 박스 (2026-12-10): ○ 오른쪽에 16px 여백. 박스는 목록 상자 안에 맞춰 좌우 스크롤이 생기지 않게 */
 .wx .rk-list .rk-row{padding-right:16px}
 /* 이름 칸 80px(지역 이름 옆 알림 대상 수 자리, 2026-12-09 삭제)을 52px로: 칸 합이 줄 폭을 넘어 ○가 박스 밖으로 밀리던 것 */
-.wx .rc-card .rk-list.has-n .rk-row,.wx .wx-main .rk-list.has-n .rk-row{grid-template-columns:16px 52px minmax(50px,1fr) 78px 50px 20px}
+.wx .rc-card .rk-list.has-n .rk-row,.wx .wx-main .rk-list.has-n .rk-row{grid-template-columns:52px minmax(50px,1fr) 78px 50px 20px}
 
 /* 목록 상자 폭에 맞춘 줄 모양 (2026-12-10): 좌우 스크롤 없이.
    상자 670px 이상 = 지금 모양 · 540~670px = 칸 간격·여백을 줄인 두 열 · 460px 미만 = 한 열(위→아래 순서) */
 .wx .rc-card .card-b{container-type:inline-size}
 @container (max-width:670px){
-  .wx .rc-card .rk-list.has-n .rk-row,.wx .rc-card .rk-list .rk-row{grid-template-columns:14px 40px minmax(20px,1fr) auto auto 20px;gap:4px;padding:0 10px 0 6px}
+  .wx .rc-card .rk-list.has-n .rk-row,.wx .rc-card .rk-list .rk-row{grid-template-columns:40px minmax(20px,1fr) auto auto 20px;gap:4px;padding:0 10px 0 8px}
   .wx .rc-card .rk-list{column-gap:14px}
 }
 @container (max-width:460px){
   .wx .rc-card .rk-list{grid-template-columns:minmax(0,1fr);grid-auto-flow:row!important;grid-template-rows:none!important}
-  .wx .rc-card .rk-list.has-n .rk-row,.wx .rc-card .rk-list .rk-row{grid-template-columns:16px 52px minmax(40px,1fr) 78px 50px 20px;gap:6px;padding:0 16px 0 8px}
+  .wx .rc-card .rk-list.has-n .rk-row,.wx .rc-card .rk-list .rk-row{grid-template-columns:52px minmax(40px,1fr) 78px 50px 20px;gap:6px;padding:0 16px 0 8px}
 }
 
 /* 카드 번호 원 ③ 숫자색 통일 (2026-12-10): 묶음 발송 제목 줄의 작은 회색 글자 규칙(.bd-h span)이 번호 원에 걸려 ③만 회색·큰 글자였던 것 */
@@ -1558,7 +1552,7 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 @media (max-width:760px){.wx .km-collapse .slot,.wx .slot{height:26px}.wx .slot .c{font-size:12px}}
 .wx .km-map.dim>svg{opacity:1}
 
-.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r){width:168px;padding:8px 10px 10px;border-radius:12px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r){width:max-content;min-width:168px;max-width:calc(100% - 24px);padding:8px 10px 10px;border-radius:12px}
 .wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .km-ov-x{top:5px;right:5px}
 .wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .km-ov-x svg{width:13px;height:13px}
 .wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dh{margin-bottom:2px;padding-right:18px}
@@ -1573,15 +1567,11 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .km-ov-back{height:32px;font-size:var(--text-tag);margin-top:2px}
 
 .wx .dw-tab-n,.wx #drawer .dw-tab-n{background:#5fb63f}
-.wx .km-map .lbl .n .wdot{font-size:.9em}
-.wx .km-map .lbl .n .wdot.w{fill:#E0507A}
-.wx .km-map .lbl .n .wdot.a{fill:#F6C94A}
 .wx .km-collapse .slot.on{background:var(--navy);border-color:var(--navy);opacity:1}
 
 /* 2026-12-12 담당자 요청 3차 ───────────────────────────────────────────
    ① 지도 이름표 특보 점을 작은 점(•)으로  ② 7일 보기 전면 개편(.km-week: 날짜 7개 + 오전/오후 전환)
    ③ 지역별 강설 예보: 막대 삭제, 특보 종류 + 눈 강수확률  ④ 묶음 발송: 지역 하나에 칩 하나, 발송 버튼은 남색(2026-12-13) */
-.wx .km-map .lbl .n .wdot{font-size:1.25em}
 .wx .km-strip-cap{display:none}
 .wx .km-week{display:flex;align-items:center;gap:12px;padding:12px 20px 4px}
 .wx .km-days{flex:1;min-width:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
@@ -1603,15 +1593,15 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .km-half button.on em{color:var(--blue)}
 @media (max-width:760px){.wx .km-week{flex-direction:column;align-items:stretch}.wx .km-half{align-self:flex-end}}
 
-.wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:16px 52px minmax(0,1fr) 48px 20px}
-.wx .rk-row .rb-s{display:none}
+.wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:52px minmax(0,1fr) 48px 20px}
+.wx .rk-row .rb-s{display:block;height:8px;border-radius:4px;background:var(--color-line-soft);overflow:hidden}
+.wx .rk-row .rb-s i{display:block;height:100%;border-radius:4px;background:var(--color-brand-navy)}
 .wx .rk-row .rb-w{display:flex;align-items:center;gap:6px;font-size:var(--text-body);font-weight:700;color:var(--ink);white-space:nowrap;min-width:0;overflow:hidden}
 .wx .rk-row[data-w] .rb-w:before{content:"";flex:none;width:6px;height:6px;border-radius:50%}
-.wx .rk-row[data-w=w] .rb-w:before{background:#E0507A}
+.wx .rk-row[data-w=w] .rb-w:before{background:var(--color-red-700)}
 .wx .rk-row[data-w=a] .rb-w:before{background:#F6C94A}
-.wx .rk-row .rb-p{text-align:right;font-size:var(--text-body);font-weight:700;color:var(--color-faint);white-space:nowrap}
-.wx .rk-row .rb-p.mid{color:#4A86DC}
-.wx .rk-row .rb-p.hi{color:var(--blue)}
+.wx .rk-row .rb-p{text-align:right;font-variant-numeric:tabular-nums;font-size:var(--text-sub);font-weight:700;color:var(--color-muted);white-space:nowrap}
+.wx .rk-row .rb-p.z{font-weight:600;color:var(--color-faint)} /* 0% */
 
 .wx .bd-chips{gap:6px}
 .wx .bchip.rg{gap:6px;padding:3px 4px 3px 10px;background:#fff;border:1px solid var(--line);color:var(--ink)}
@@ -1625,12 +1615,12 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .bchip.rg .bc-x{width:18px;height:18px}
 
 /* 2026-12-12 담당자 요청 4차: 대설경보 · 대설주의보 구분을 또렷하게 (지도 점 · 목록 점과 같은 색)
-   배지: 경보 분홍 바탕 흰 글자 · 주의보 노랑 바탕 짙은 글자. 지역 창은 위쪽 4px 색 띠 + 특보 발표 값 색 */
-.wx .wbadge.warning{background:#E0507A;color:#fff}
+   배지: 경보 빨강 바탕 흰 글자 · 주의보 노랑 바탕 짙은 글자. 지역 창은 위쪽 4px 색 띠 + 특보 발표 값 색 */
+.wx .wbadge.warning{background:var(--color-red-700);color:#fff}
 .wx .wbadge.watch{background:#F6C94A;color:#5A4300}
 .wx .wbadge.warning:before,.wx .wbadge.watch:before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.85}
 
-.wx #wx-map .km-map .detail.km-ov[data-w=warning] .dl dt:nth-last-of-type(2)+dd{color:#C23B67}
+.wx #wx-map .km-map .detail.km-ov[data-w=warning] .dl dt:nth-last-of-type(2)+dd{color:var(--color-red-700)}
 .wx #wx-map .km-map .detail.km-ov[data-w=watch] .dl dt:nth-last-of-type(2)+dd{color:#9A6B00}
 /* 2026-12-12 5차: ① 지도 범례 줄이 좁아지면(사이드바 펼침) 글자를 줄이고 두 줄로 넘김(카드 폭 기준)
    ② 지역별 강설 예보 줄 사이 옅은 구분선 (고른 줄은 둥근 테두리 그대로) */
@@ -1650,9 +1640,9 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 /* 2026-12-12 7차 ─────────────────────────────────────────────
    ① 특보 배지를 환경설정 배지처럼 은은하게(옅은 바탕 + 색 글자)
    ② 묶음 발송: 빠른 선택은 이름표 + 네모난 회색 단추, 담은 지역은 흰 카드 칩(뺀 종류는 흐린 '+ 종류'), 요약 한 줄 + 작은 발송 버튼 */
-.wx .wbadge.warning{background:#FDE8EF;color:#C23B67}
+.wx .wbadge.warning{background:var(--color-red-50);color:var(--color-red-700)}
 .wx .wbadge.watch{background:#FEF3D3;color:#8A6100}
-.wx .wbadge.warning:before{background:#E0507A;opacity:1}
+.wx .wbadge.warning:before{background:var(--color-red-700);opacity:1}
 .wx .wbadge.watch:before{background:#F6C94A;opacity:1}
 
 .wx .bd-quick{align-items:center;gap:4px}
@@ -1673,20 +1663,17 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 
 /* 2026-12-12 8차 (색 통일): 확률 숫자는 회색(발송 준비 기준 이상은 검정), 담기 ○ · 숫자 조금 작게,
    지도 범례는 이어지는 색 띠 하나, 지역 창 값은 모두 검정(경보·주의보 구분은 배지만) */
-.wx .rk-row .rb-p,.wx .rk-row .rb-p.mid{color:var(--color-faint);font-size:var(--text-sub)}
-.wx .rk-row .rb-p.hi{color:var(--ink)}
 .wx .rk-row .rb-w{font-size:var(--text-sub)}
 .wx .rb-pk{width:17px;height:17px;border-width:1.8px}
 .wx .rb-pk::after,.wx .rb-pk.on::after{width:7px;height:4px;border-width:2px}
 .wx .rb-pk:not(.on):not(.off){border-color:var(--color-faint)}
-.wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:16px 52px minmax(0,1fr) 44px 18px}
+.wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:34px 84px minmax(0,1fr) 38px 18px}
 /* 좁은 카드 (2026-12-13): 1280 화면(상자 약 525~541px)도 두 열 · 스크롤 없이. 460px 미만은 두 열이 안 들어가 한 열 + 안쪽 스크롤 */
-@container (max-width:560px){.wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:16px 34px minmax(0,1fr) 38px 18px;gap:5px;padding:0 8px}}
+@container (max-width:560px){.wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:28px 79px minmax(0,1fr) 36px 18px;gap:5px;padding:0 8px}}
 @container (max-width:460px){
   .wx .rc-card .rk-list{height:232px;min-height:232px;overflow:hidden auto}
-  .wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{height:36px;grid-template-columns:16px 52px minmax(0,1fr) 44px 18px;gap:6px;padding:0 16px 0 8px}
+  .wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{height:36px;grid-template-columns:52px 84px minmax(0,1fr) 44px 18px;gap:6px;padding:0 16px 0 8px}
 }
 .wx #wx-map .km-map .detail.km-ov[data-w] .dl dt:nth-last-of-type(2)+dd{color:var(--ink)}
 .wx .km-ramp-w{display:inline-flex;align-items:center;gap:5px;font-size:var(--text-tag);color:var(--muted)}
 .wx .km-legend-row .km-ramp{position:relative;display:block;width:84px;height:8px;border-radius:4px}
-.wx .km-ramp b{position:absolute;top:-2px;bottom:-2px;width:1.5px;margin-left:-1px;background:var(--ink);border-radius:1px}

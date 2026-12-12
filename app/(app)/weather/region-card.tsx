@@ -60,7 +60,7 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
         </div>
         <div className="card-b">
           {!shown.length && <div className="empty tiles-empty">지금 {rules.pop1}% 이상 눈 예보가 있는 지역이 없습니다.</div>}
-          {/* 확률 막대 순위표(2단): 지역마다 한 줄, 17개 시·도까지 스크롤 없이 다 보인다 (2026-12-13) */}
+          {/* 확률 막대 목록(2단): 지역마다 한 줄, 확률 높은 순 (순위 숫자는 2026-12-13에 뺌), 17개 시·도까지 스크롤 없이 다 보인다 (2026-12-13) */}
           {/* 세로 순서 (2026-12-08): 왼쪽 열을 위→아래로 먼저 채우고 이어서 오른쪽 열 (17개면 1~9 / 10~17)
               지역 이름 옆 빨간 (n) = 지역 창의 '알림 대상'과 같은 값(아직 승인 안 한 보낼 곳). 0곳이면 붙이지 않는다 (2026-12-09) */}
           <div
@@ -71,7 +71,7 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
               gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, minmax(28px, 36px))`,
             }}
           >
-            {shown.map((r, i) => {
+            {shown.map((r) => {
               const l = lvOf(r),
                 bs = bundlesOf(r.k),
                 pk = bs.length > 0 && pickedIn(r.k);
@@ -91,12 +91,13 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
                   onClick={() => W.select(r.k)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && W.select(r.k)}
                 >
-                  <span className="rb-rk">{i + 1}</span>
                   <b className="rb-n">{r.n}</b>
                   <span className="rb-w">{l === 3 && (r.warn ? warnName : "대설 특보")}</span>
-                  <span className={`rb-p ${p >= rules.pop2 ? "hi" : p >= rules.pop1 ? "mid" : ""}`}>{p}%</span>
-                  {/* 최고 시각('토 오전')은 없앴다 (2026-12-12): 값이 고른 시간대 값이라 */}
-                  <span className="rb-s" />
+                  {/* 확률 막대 (2026-12-13): 길이 = 눈 강수확률, 색은 회사 남색 하나(weather.css). 특보 지역도 확률만큼만 채운다 */}
+                  <span className="rb-s" aria-hidden="true">
+                    <i style={{ width: `${p}%` }} />
+                  </span>
+                  <span className={`rb-p ${p > 0 ? "" : "z"}`}>{p}%</span>
                   {bs.length > 0 ? (
                     <span
                       className={`rb-pk ${pk ? "on" : ""}`}
