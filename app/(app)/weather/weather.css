@@ -1140,12 +1140,11 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 .modal .sigs-vals .sv em.sv-sd{color:var(--muted);font-weight:600}
 .modal .sigs-vals .sv i{font-style:normal;color:#fff;background:var(--color-red-700);border-radius:5px;padding:0 5px;font-size:var(--text-tag);font-weight:700}
 /* 묶음 발송 승인 창 — 채널별 단계 승인 (2026-12-07, approve-flow.tsx) */
-.modal.af .af-flow{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 16px;border-bottom:1px solid var(--color-line)}
-.modal.af .af-flow span{text-align:center;padding:8px 0 9px;font-size:var(--text-body);font-weight:600;color:var(--color-faint);border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
-.modal.af .af-flow span.on{font-weight:700;color:var(--color-brand-navy);border-bottom-color:var(--color-brand-navy)}
-.modal.af .af-flow span.done{color:#1E8A4C}
+.modal.af .af-flow{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--color-line)}
+.modal.af .af-flow span{text-align:center;padding:8px 0 9px;font-size:var(--text-body);font-weight:400;color:var(--color-faint);border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap;cursor:default}
+.modal.af .af-flow span.on{font-weight:700;color:var(--color-brand-navy);border-bottom-color:var(--color-brand-navy);background:#f1f3f7;border-radius:8px 8px 0 0} /* lib/shared/tab-style.ts 켜진 탭과 같은 모양 */
+.modal.af .af-flow span.done{color:var(--color-brand-navy)}
 .modal.af .af-sub{font-weight:600;color:var(--color-muted);font-size:var(--text-body);margin-left:6px}
-.modal.af .af-stepno{font-size:var(--text-body);font-weight:700;color:var(--color-brand-navy);margin-left:8px}
 .modal.af .sigs-box.sigs-vals{max-height:none}
 .modal.af .sigs-vals .sv.plain{cursor:default}
 .modal.af .af-chs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -1161,7 +1160,7 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 .modal.af .af-ch.done{background:#F6FBF8;cursor:default}
 .modal.af .af-ch.none{opacity:.5;cursor:default}
 .modal.af .af-ch:hover:not(:disabled){border-color:#a9b0c8}
-.modal.af .af-list{max-height:340px;overflow:auto;border:1px solid #E9EDF2;border-radius:12px}
+.modal.af .af-list{overflow:hidden;border:1px solid #E9EDF2;border-radius:12px}
 .modal.af .af-g{padding:8px 14px;background:#F6F8FA;font-size:var(--text-body);font-weight:700;color:var(--color-ink);display:flex;justify-content:space-between;border-top:1px solid #E9EDF2}
 .modal.af .af-list>div:first-child .af-g{border-top:0}
 .modal.af .af-g small{font-weight:600;color:var(--color-muted)}
@@ -1199,7 +1198,6 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 .af-pop-f .af-pop-ok{margin-left:auto}
 .modal.af .af-arrow{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--blue-soft);color:var(--color-brand-navy);font-size:var(--text-body);font-weight:700}
 .modal.af .af-arrow b{color:var(--color-ink);margin:0 2px}
-.modal.af .btns{align-items:center}
 .modal.af .af-skip{margin-right:auto;font-size:var(--text-body);color:var(--color-muted);text-decoration:underline;background:none;border:0;cursor:pointer;font-family:inherit}
 /* 지도 이름표 앞 날짜 '화 오후 75%' (2026-12-07) */
 }
@@ -1281,7 +1279,7 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .modal.af .af-split>.btn{border:0;border-radius:0}
 .modal.af .af-split>.af-print{padding:0 11px;border-right:1px solid var(--color-line)}
 .modal.af .af-split.primary>.af-print{border-right:1px solid rgba(255,255,255,.35)}
-.modal.af .af-each{border:1px solid var(--color-line);border-radius:12px;overflow:hidden;max-height:300px;overflow-y:auto}
+.modal.af .af-each{border:1px solid var(--color-line);border-radius:12px;overflow:hidden}
 .modal.af .af-each-r{display:grid;grid-template-columns:1fr auto auto 72px;gap:8px;align-items:center;padding:9px 12px}
 .modal.af .af-each-r+.af-each-r{border-top:1px solid var(--color-line-soft)}
 .modal.af .af-each-r.sent{background:#F4FBF6}
@@ -1328,10 +1326,16 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .bd-guide b{color:var(--color-brand-navy)}
 /* 발송 창 3 알림 미리보기 (2026-12-09) */
 /* 단계가 4칸이 되어 승인 창을 조금 넓힘. 3 알림 미리보기는 더 넓게 */
-.wx .mnav:has(.modal.af){max-width:540px}
-.wx .mnav:has(.af-pv){max-width:780px}
-.wx .modal.af .af-flow{grid-template-columns:repeat(4,1fr)}
-.wx .modal.af .af-flow span{white-space:nowrap}
+/* 발송 승인 창 틀 (2026-12-13, UI세부-기상6): 4단계가 같은 크기 780×720(화면이 작으면 줄어듦).
+   위 .af-top(제목 · 단계 탭) 고정 / 가운데 .af-body 만 스크롤 / 아래 .af-foot(버튼) 고정 */
+.wx .mnav.af-nav{max-width:780px}
+.wx .modal.af{display:flex;flex-direction:column;height:min(720px,calc(100vh - 48px));max-height:none;padding:0;overflow:hidden;outline:none}
+.wx .modal.af .af-top{flex:none;padding:24px 24px 0}
+.wx .modal.af .af-top h3{margin:0 0 6px;font-size:var(--text-body);font-weight:700;color:var(--color-ink)}
+.wx .modal.af .af-body{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-gutter:stable;padding:16px 13px 16px 24px} /* 오른쪽 13 + 얇은 스크롤바 자리 = 24 */
+.wx .modal.af .af-body>:last-child{margin-bottom:0}
+.wx .modal.af .af-foot{flex:none;margin:0;padding:16px 24px 24px;border-top:1px solid var(--color-line)}
+.wx .modal.af .af-foot .btn{height:36px}
 .wx .af-flow .af-new{font-style:normal;display:inline-block;margin-left:5px;font-size:var(--text-tag);font-weight:700;background:var(--color-brand-navy);color:#fff;border-radius:6px;padding:1px 5px;vertical-align:2px}
 .wx .mhead.af-pv-head{grid-template-columns:1.6fr .8fr .7fr .7fr}
 .wx .af-pv-tabs{display:flex;gap:6px;background:#F1F4F9;border-radius:12px;padding:4px;margin-bottom:14px}
@@ -1477,7 +1481,7 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .modal.af .af-ch.skip{background:#FFFBF3;cursor:default}
 .modal.af .af-skip{align-self:flex-start;border:1px dashed #C9D3E3;border-radius:8px;padding:2px 8px;background:#fff;font:inherit;font-size:var(--text-sub);font-weight:600;color:var(--color-muted);cursor:pointer}
 .modal.af .af-skip:hover:not(:disabled){border-color:#C0392B;color:#C0392B}
-.modal.af .af-ask{margin-top:10px;padding:12px 14px;border:1px solid #E3C9C5;border-radius:12px;background:#FFF8F7}
+.modal.af .af-ask{scroll-margin:16px;margin-top:10px;padding:12px 14px;border:1px solid #E3C9C5;border-radius:12px;background:#FFF8F7}
 .modal.af .af-ask b{font-size:var(--text-body);color:var(--color-ink)}
 .modal.af .af-ask p{margin:6px 0 10px;font-size:var(--text-sub);line-height:1.6;color:var(--color-ink);word-break:keep-all}
 .modal.af .af-ask .btns{margin-top:0}
@@ -1495,8 +1499,8 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .modal.af .af-qm{position:relative;display:inline-block;margin-left:2px;vertical-align:top}
 .modal.af .af-qm>button{width:15px;height:15px;border-radius:50%;border:0;background:#E6EAF0;color:var(--color-muted);font:800 var(--text-tag)/1 inherit;display:inline-grid;place-items:center;cursor:help;padding:0;transition:background .12s,color .12s}
 .modal.af .af-qm:hover>button,.modal.af .af-qm.open>button{background:var(--color-brand-navy);color:#fff}
-.modal.af .af-tip{display:none;position:absolute;left:50%;top:22px;transform:translateX(-50%);width:290px;z-index:30;background:var(--color-brand-navy);color:#fff;border-radius:10px;padding:10px 12px;font-size:var(--text-sub);font-weight:500;line-height:1.6;box-shadow:0 8px 24px rgba(15,26,43,.25);text-align:left}
-.modal.af .af-tip::before{content:"";position:absolute;left:50%;top:-6px;margin-left:-6px;border:6px solid transparent;border-top:0;border-bottom-color:var(--color-brand-navy)}
+.modal.af .af-tip{display:none;position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:290px;z-index:30;background:var(--color-brand-navy);color:#fff;border-radius:10px;padding:10px 12px;font-size:var(--text-sub);font-weight:500;line-height:1.6;box-shadow:0 8px 24px rgba(15,26,43,.25);text-align:left}
+.modal.af .af-tip::before{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:var(--color-brand-navy)} /* 위로 연다: 아래는 고정 버튼 줄에 가린다 (2026-12-13) */
 .modal.af .af-qm:hover .af-tip,.modal.af .af-qm.open .af-tip{display:block}
 
 /* 2026-12-12 담당자 요청 (minji, 기상 UI 수정 허락) ─────────────────────────────
