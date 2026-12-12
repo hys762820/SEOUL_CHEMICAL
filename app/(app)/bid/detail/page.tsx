@@ -122,7 +122,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             {noticeItems.length > 0 ? (
               <NoticeItemsTable items={noticeItems} base={toPriceInput(notice)} />
             ) : (
-              notice.item_count > 1 && <p className="mt-2 text-sub text-muted">품목별 수량을 아직 받지 않았습니다. 입찰 공고 화면에서 &lsquo;지금 수집&rsquo;을 누르면 받습니다.</p>
+              notice.item_count > 1 && <p className="mt-2 text-sub text-muted">품목별 수량을 아직 받지 않았습니다. 다음 정각 자동 수집 때 받습니다.</p>
             )}
           </Panel>
 

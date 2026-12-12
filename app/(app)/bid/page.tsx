@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { AlertPanel } from "./_components/alert-panel";
 import { KindBadge, SampleNotice } from "./_components/badges";
-import { CollectPanel } from "./_components/collect-panel";
 import { ItemPicker } from "./_components/item-picker";
 import { NoticeSidePanel, SIDE_TABS, type SideTab } from "./_components/notice-side-panel";
 import { lastPageOf, PAGE_SIZE, Pager, parsePage } from "./_components/pager";
@@ -145,11 +144,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="text-title leading-tight font-extrabold tracking-[-0.035em] text-ink">입찰 공고</h1>
-        <CollectPanel
-          compact
-          lead={runs.lastSuccessAt ? formatCollectedAt(runs.lastSuccessAt) : "아직 수집한 적이 없습니다"}
-          hint={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`}
-        />
+        {/* '지금 수집' 단추는 2026-12-12 없앴다. 매시 정각 자동 수집이 매번 지난 7일 치를 다시 훑는다 */}
+        <p className="text-sub text-faint" title={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`}>
+          {runs.lastSuccessAt ? formatCollectedAt(runs.lastSuccessAt) : "아직 수집한 적이 없습니다"} · 매시 정각 자동 수집
+        </p>
         {runs.last && !runs.last.success && <p className="w-full text-body font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}
       </div>
       {currentSource() === "sample" && <SampleNotice />}
@@ -160,7 +158,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <div className={`border-b border-line px-4 py-2.5 ${notices.length > 0 ? "min-[1500px]:hidden" : ""}`}>{filters}</div>
 
         {notices.length === 0 ? (
-          <p className="px-5 py-10 text-center text-muted">조건에 맞는 공고가 없습니다. &lsquo;지금 수집&rsquo;을 누르거나 조건을 바꿔 보세요.</p>
+          <p className="px-5 py-10 text-center text-muted">조건에 맞는 공고가 없습니다. 조건을 바꿔 보세요. 새 공고는 매시 정각에 들어옵니다.</p>
         ) : (
           <div className="overflow-x-auto rounded-b-xl px-3 pb-2 min-[1500px]:overflow-visible min-[1500px]:px-0">
             <table className="w-full min-w-[900px] border-collapse text-body min-[1500px]:min-w-0 min-[1500px]:[&_tr>*:first-child]:pl-4 min-[1500px]:[&_tr>*:last-child]:pr-4">

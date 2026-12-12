@@ -148,7 +148,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </div>
         {rows.length === 0 ? (
           <p className="py-10 text-center text-muted">
-            {mineOnly && ownBids.size === 0 ? "우리 회사가 참여한 개찰이 없습니다." : filtered ? page > 1 ? "이 쪽에는 개찰 결과가 없습니다." : "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 입찰 공고 화면에서 ‘지금 수집’을 누르면 개찰이 끝난 공고의 결과를 함께 받습니다."}
+            {mineOnly && ownBids.size === 0 ? "우리 회사가 참여한 개찰이 없습니다." : filtered ? page > 1 ? "이 쪽에는 개찰 결과가 없습니다." : "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 매시 정각 자동 수집 때 개찰이 끝난 공고의 결과를 함께 받습니다."}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -259,7 +259,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           cap={more && page >= maxPage ? "더 예전 것은 품목을 하나만 고르거나 공고명·수요기관으로 찾아 주세요." : undefined}
         />
         {keywordCut && <p className="mt-2 text-sub text-faint">찾는 말에 맞는 공고가 많아 최근 공고부터 일부만 봤습니다. 더 구체적으로 적어 주세요.</p>}
-        {itemIds.length > 0 && <p className="mt-2 text-sub text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰이 안 보이면 업체 분석 화면 아래 &lsquo;전체 다시 집계&rsquo;를 눌러 주세요.</p>}
+        {itemIds.length > 0 && <p className="mt-2 text-sub text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰은 다음 정각 자동 집계 뒤에 보입니다.</p>}
       </Panel>
     </>
   );

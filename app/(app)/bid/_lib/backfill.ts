@@ -62,7 +62,7 @@ async function loadDone(db: Db): Promise<DoneRow[]> {
 }
 
 export type BackfillState = {
-  /** 오늘(서울 날짜) 조달청 API를 부른 횟수. 지금 수집, 전체 순위 받기, 계약 찾기도 합친다. */
+  /** 오늘(서울 날짜) 조달청 API를 부른 횟수. 자동 수집, 전체 순위 받기, 계약 찾기도 합친다. */
   callsToday: number;
   /** 공고·낙찰: 받은 (품목×주) 수 / 전체 */
   mainDone: number;
