@@ -7,28 +7,32 @@ import { CountUp } from "./motion";
 
 export type IconName = "regulation" | "news" | "bid" | "delivery" | "fx";
 
+// 아이콘은 Lucide(lucide.dev, ISC)의 같은 이름 그림. 왼쪽 메뉴와 같은 그림을 쓴다(2026-12-12 병합 담당 결정).
 const ICON: Record<IconName, React.ReactNode> = {
+  // Lucide scale(저울): 왼쪽 메뉴 '규제'와 같음
   regulation: (
     <>
-      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-      <path d="M14 3v5h5M9 13h6M9 17h4" />
+      <path d="M12 3v18M19 8l3 8a5 5 0 0 1-6 0zV7" />
+      <path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1M5 8l3 8a5 5 0 0 1-6 0zV7M7 21h10" />
     </>
   ),
+  // Lucide newspaper
   news: (
     <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M7 8h10M7 12h10M7 16h6" />
+      <path d="M15 18h-5M18 14h-8M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2" />
+      <rect width="8" height="4" x="10" y="6" rx="1" />
     </>
   ),
-  // 관공서 건물(나라장터)
-  bid: <path d="M3 10h18L12 4zM5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" />,
-  // 주고받는 화살표(환율)
-  fx: <path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5" />,
+  // Lucide landmark(관공서 건물, 나라장터)
+  bid: <path d="M10 18v-7M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949zM14 18v-7M18 18v-7M3 22h18M6 18v-7" />,
+  // Lucide arrow-left-right(주고받는 화살표, 환율)
+  fx: <path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4" />,
+  // Lucide truck
   delivery: (
     <>
-      <path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" />
-      <circle cx="7" cy="17.5" r="1.8" />
-      <circle cx="17" cy="17.5" r="1.8" />
+      <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+      <circle cx="17" cy="18" r="2" />
+      <circle cx="7" cy="18" r="2" />
     </>
   ),
 };
@@ -55,7 +59,7 @@ function OpenLink({ href, label, external = false }: { href: string; label: stri
       className="-mr-1.5 grid size-7 flex-none place-items-center rounded-lg text-faint transition group-hover/card:translate-x-0.5 group-hover/card:text-brand-navy hover:bg-[#eef2f8] focus-visible:outline-2 focus-visible:outline-brand-sky"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="m9 6 6 6-6 6" />
+        <path d="m9 18 6-6-6-6" />
       </svg>
     </Link>
   );
@@ -110,7 +114,7 @@ export function GoButton({ href, children }: { href: string; children: React.Rea
     >
       {children}
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M5 12h14M13 6l6 6-6 6" />
+        <path d="M5 12h14M12 5l7 7-7 7" />
       </svg>
     </Link>
   );

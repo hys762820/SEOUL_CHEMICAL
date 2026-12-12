@@ -154,7 +154,7 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
             className="ml-auto grid size-9 flex-none cursor-pointer place-items-center rounded-lg text-faint transition-colors hover:bg-[#f1f4f9] hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6 6 18" />
+              <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
@@ -211,8 +211,9 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
             onClick={() => setShowTable((v) => !v)}
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="3.5" y="4.5" width="17" height="16" rx="2" />
-              <path d="M3.5 9.5h17M8 3v3M16 3v3M7.5 13.5h3M13.5 13.5h3M7.5 17h3" />
+              <path d="M8 2v3M16 2v3" />
+              <rect width="18" height="18" x="3" y="3" rx="2" />
+              <path d="M3 9h18M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01" />
             </svg>
             {showTable ? "주간 내역 닫기" : "주간 내역"}
             <span className={`text-body leading-none transition-transform ${showTable ? "rotate-180" : ""}`} aria-hidden="true">

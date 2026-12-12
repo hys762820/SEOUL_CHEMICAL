@@ -158,7 +158,7 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
             className="ml-auto grid size-8 flex-none cursor-pointer place-items-center rounded-lg text-faint transition-colors hover:bg-[#f1f4f9] hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6 6 18" />
+              <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
