@@ -153,7 +153,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       {currentSource() === "sample" && <SampleNotice />}
       <AlertPanel rows={alerts.rows} total={alerts.total} />
 
-      <div className="items-start gap-4 min-[1500px]:grid min-[1500px]:grid-cols-[minmax(0,1fr)_460px]">
+      <div className="items-start gap-4 min-[1500px]:grid min-[1500px]:grid-cols-[minmax(0,1fr)_400px] min-[1700px]:grid-cols-[minmax(0,1fr)_460px]">
         <section aria-label="공고 목록" className="mb-4 min-w-0 rounded-card shadow-card border border-line bg-white min-[1500px]:mb-0">
           <div className={`border-b border-line px-4 py-2.5 ${notices.length > 0 ? "min-[1500px]:hidden" : ""}`}>{filters}</div>
 
@@ -203,7 +203,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                         <div className={closing ? "font-bold text-red-700" : "font-semibold text-ink"}>{formatDday(days)}</div>
                         <div className="text-sub text-faint">{formatDate(notice.bid_close_at)}</div>
                       </td>
-                      <td className="px-2 py-2.5">
+                      <td className="px-2 py-2.5 [overflow-wrap:anywhere]">
                         {/* 표시(변경, 취소 등)는 제목과 같은 줄에 붙이고, 제목이 길면 표시 옆에서부터 줄이 넘어간다. */}
                         <div className="[&>span]:mr-1.5 [&>span]:align-[1px]">
                           <KindBadge kind={notice.notice_kind} />
@@ -228,7 +228,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                           )}
                         </div>
                       </td>
-                      <td className="px-2 py-2.5 text-muted">{notice.demand_inst_name ?? "-"}</td>
+                      <td className="px-2 py-2.5 text-muted [overflow-wrap:anywhere]">{notice.demand_inst_name ?? "-"}</td>
                       {/* 단위가 "1,000kg/포대(시방서 참조)"처럼 길면 단위만 줄을 바꿔, 이 칸이 다른 칸을 밀어내지 않게 한다. 짧은 단위는 숫자와 한 줄에 둔다. */}
                       <td className={`px-2 py-2.5 text-right text-ink ${(notice.unit ?? "").length <= 8 ? "whitespace-nowrap" : ""}`}>
                         <span className="whitespace-nowrap">{formatNumber(notice.quantity, 2)}</span> <span className="inline-block max-w-[120px] align-top break-words">{notice.unit ?? ""}</span>

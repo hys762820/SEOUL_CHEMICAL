@@ -152,7 +152,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className={`w-full ${own ? "min-w-[1100px]" : "min-w-[960px]"} border-collapse text-body`}>
+            <table className={`w-full ${own ? "min-w-[940px]" : "min-w-[820px]"} border-collapse text-body`}>
               <thead>
                 <tr className="border-b border-line text-left text-sub text-faint">
                   <th className="px-2 py-2 font-semibold">개찰일</th>
@@ -195,7 +195,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                             : `${notice?.quantity ? ` · ${formatNumber(notice.quantity, 2)} ${notice.unit ?? ""}` : ""}${notice && notice.item_count > 1 ? ` 외 ${notice.item_count - 1}개 품목` : ""}`}
                         </div>
                       </td>
-                      <td className="px-2 py-2.5 text-muted">{notice?.demand_inst_name ?? "-"}</td>
+                      <td className="px-2 py-2.5 text-muted [overflow-wrap:anywhere]">{notice?.demand_inst_name ?? "-"}</td>
                       {empty ? (
                         <td colSpan={5} className="px-2 py-2.5 text-faint">
                           개찰 결과 없음(유찰 등)
@@ -203,7 +203,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                       ) : (
                         <>
                           <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">{formatNumber(result.bidder_count)}</td>
-                          <td className="px-2 py-2.5 text-ink">{result.winner_name ?? <span className="text-faint">미정</span>}</td>
+                          <td className="px-2 py-2.5 text-ink [overflow-wrap:anywhere]">{result.winner_name ?? <span className="text-faint">미정</span>}</td>
                           <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">
                             {formatWon(result.winner_amount)}
                             {unitBid && <UnitTag />}

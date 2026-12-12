@@ -135,7 +135,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             ]}
           />
           {grade && (
-            <span className="flex items-center">
+            <span className="flex min-w-0 max-w-full items-center">
               <Segmented label="농도" options={GRADES.map((one) => ({ label: `${one.label} ${formatNumber(gradeCounts.get(one.value) ?? 0)}`, href: href({ grade: one.value }), active: one.value === grade.value }))} />
               <HelpTip label="농도">
                 <span className="block md:whitespace-nowrap">농도(4.5%~50%)에 따라 낙찰 단가가 세 배 가까이 달라 농도 구간별로 나눠 봅니다.</span>
