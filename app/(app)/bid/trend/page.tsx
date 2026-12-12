@@ -119,7 +119,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <PageHead title="단가 추세" />
+      <PageHead title="낙찰 단가" />
       {source === "sample" && <SampleNotice />}
 
       <Panel>
