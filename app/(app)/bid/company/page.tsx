@@ -93,7 +93,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </p>
 
         {companies.length === 0 ? (
-          <p className="py-10 text-center text-muted">{analyzedAt ? "조건에 맞는 업체가 없습니다." : "아직 집계하지 않았습니다. 아래 ‘전체 다시 집계’를 눌러 주세요."}</p>
+          <p className="py-10 text-center text-muted">{analyzedAt ? "조건에 맞는 업체가 없습니다." : "아직 집계하지 않았습니다. 다음 정각 자동 집계를 기다리거나 아래 ‘전체 다시 집계’를 눌러 주세요."}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-body">
