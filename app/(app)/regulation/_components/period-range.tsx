@@ -140,7 +140,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
         </button>
       )}
       {open && (
-        <div role="dialog" aria-label="기간 설정" className="absolute top-9 right-0 z-30 w-[260px] rounded-lg border border-line bg-white p-3 shadow-md">
+        <div role="dialog" aria-label="기간 설정" className="absolute top-full right-0 z-30 mt-1 max-h-[75dvh] w-[260px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-line bg-white p-3 shadow-md">
           {/* 전체 기간(2026-12-08): 누르면 바로 적용·상자 닫힘. 골라져 있으면 굵게 + 앞에 ✓ */}
           <button
             type="button"

@@ -2,8 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { OverseasSummary } from "../_lib/overseas-screen";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
-import { CARD_BASIS, CARD_BASIS_NOTE, cardHealth, overseasBasis } from "../_lib/card-health";
-import { InfoTip } from "./info-tip";
+import { cardHealth } from "../_lib/card-health";
 import { OneLineTags } from "./one-line-tags";
 import { screenCardCount, type ScreenCardKey } from "../_lib/summary-card-counts";
 import { SCREEN_CARD_LINKS, seoulDay, shortDateTime, viewHref } from "./view";
@@ -53,9 +52,8 @@ export type CardChecks = {
   overseas: string | null; // 해외 마지막 성공 확인(ISO)
   /** 112단계: 마지막 성공 뒤 시작해 끝나지 않은 국내 확인의 시작 시각(ISO). 없으면 null */
   domesticCut?: string | null;
-  /** 가장 최근 실행이 실패한 출처 이름(국내·해외, 2026-12-12). 카드에 "수집 실패 N곳" */
+  /** 가장 최근 실행이 실패한 출처 이름(국내·해외, 2026-12-12). 건수 확인 가능 여부 판단용 */
   failed?: { domestic: string[]; overseas: string[] };
-  noticesMissing: boolean; // 입법·행정예고 단계만 실패했거나 기록이 없음 → 법령 변경 카드 아래 한 줄
   today: string; // 서울 YYYY-MM-DD
 };
 
@@ -169,7 +167,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
               c.active ? "border-brand-navy ring-2 ring-brand-sky-pale" : "border-line"
             } ${strip}`}
           >
-            <div className="flex flex-col gap-1 px-3 pt-2 pb-2">
+            <div className="flex min-h-[104px] flex-col gap-3 px-3 py-4">
               {/* 제목과 숫자를 한 줄에(2026-12-12, 카드 높이 낮추기) */}
               <Link
                 href={c.href}
@@ -184,18 +182,6 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
                   <span className="ml-0.5 text-card font-bold tracking-normal">건</span>
                 </span>
               </Link>
-              {/* 무엇을 센 숫자인지(2026-12-12). 수집이 실패했으면 0건이 "없음"이 아닐 수 있다고 알린다 */}
-              <p className="flex items-center text-sub leading-snug text-muted">
-                {c.key === "overseas" ? overseasBasis(c.count, overseas.referenceCount) : CARD_BASIS[c.key]}
-                <InfoTip label={c.title} text={CARD_BASIS_NOTE[c.key]} />
-              </p>
-              {health.warning && (
-                <p className="text-sub leading-snug font-semibold text-brand-navy" title={health.detail || undefined}>
-                  {health.warning}
-                </p>
-              )}
-              {/* 입법·행정예고 단계만 실패했거나 기록이 없을 때만(국내 확인과 같은 작업이라 보통은 쓰지 않음) */}
-              {c.key === "domestic" && checks.noticesMissing && <p className="text-sub text-muted">입법센터 수집이 불완전해 의견 마감일이 빠질 수 있습니다</p>}
               {(c.tags.length > 0 || c.extra) && (
                 // 한 줄: "시행 예정 N건"(지정 카드) · 이름표 · 태그(넘치면 "+N")
                 <div className="flex min-w-0 items-start gap-2">

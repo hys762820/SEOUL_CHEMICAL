@@ -138,7 +138,7 @@ export function ItemsTab({
               <span>품목</span>
               <span className="text-sub font-semibold whitespace-nowrap text-muted">수입요건 · 위험 · 반덤핑</span>
             </div>
-            <RowKeys className="flex-1">
+            <RowKeys className="flex-1 md:min-h-0 md:overflow-y-auto">
               <ul className="divide-y divide-line-soft">
                 {pageItems.map((d) => {
                   const on = selected?.item.no === d.item.no;
@@ -160,11 +160,11 @@ export function ItemsTab({
                       >
                         <span className="w-6 shrink-0 text-right text-body text-ink tabular-nums">{d.item.no}</span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-body leading-snug font-bold text-ink">
+                          <span title={d.item.nameKo} className="block truncate text-body leading-snug font-bold text-ink">
                             <Marked text={d.item.nameKo} terms={terms} />
                           </span>
-                          {/* CAS 와 표시(추가 품목·알림 꺼짐·HS 코드 확인 필요)를 한 줄에: 줄 높이를 모두 같게 해야 한 쪽 줄 수가 상자에 맞는다 */}
-                          <span className="flex min-w-0 items-center gap-1 overflow-hidden text-sub whitespace-nowrap text-muted tabular-nums">
+                          {/* CAS와 상태를 함께 표시하고, 칸이 좁으면 배지 단위로 줄을 나눈다 */}
+                          <span className="flex min-w-0 flex-wrap items-center gap-1 text-sub whitespace-nowrap text-muted tabular-nums">
                             <span className="shrink-0">
                               CAS <Marked text={d.item.cas} terms={terms} />
                             </span>
@@ -213,7 +213,7 @@ export function ItemsTab({
           </section>
           {/* 오른쪽 상세(같은 상자 모양·높이). 길면 이 상자 안에서만 스크롤, 다른 품목을 고르면 맨 위(key) */}
           {selected && (
-            <div key={selected.item.no} className={`relative min-w-0 rounded-card shadow-card border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
+            <div key={selected.item.no} role="region" aria-label="품목 상세" tabIndex={0} className={`relative min-w-0 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky rounded-card shadow-card border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
               <ItemDetailView
                 d={selected}
                 view={view}

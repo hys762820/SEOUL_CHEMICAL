@@ -27,7 +27,7 @@ const on = (active: boolean) => (active ? "bg-brand-navy text-white" : "bg-white
 /** 붙어 있는 링크 버튼 묶음 */
 export function ButtonGroup({ label, buttons }: { label: string; buttons: { text: string; href: string; active: boolean }[] }) {
   return (
-    <div className="inline-flex shrink-0 flex-wrap rounded-md border border-line" role="group" aria-label={label}>
+    <div className="inline-flex max-w-full flex-wrap rounded-md border border-line" role="group" aria-label={label}>
       {buttons.map((b, i) => (
         <Link
           key={b.text}
@@ -46,7 +46,7 @@ export function ButtonGroup({ label, buttons }: { label: string; buttons: { text
 export function PeriodButtons({ view }: { view: ViewState }) {
   const quick: Period[] = [7, 30, 90];
   return (
-    <div className="inline-flex shrink-0 rounded-md border border-line text-body" role="group" aria-label="기간">
+    <div className="inline-flex max-w-full flex-wrap rounded-md border border-line text-body [&>div:last-child]:ml-auto" role="group" aria-label="기간">
       {quick.map((p, i) => {
         const active = view.period === p;
         return (

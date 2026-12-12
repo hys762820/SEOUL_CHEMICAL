@@ -12,7 +12,6 @@ import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
 import { searchTerms } from "../_lib/list-search";
 import { matchEvidence } from "../_lib/match-evidence";
 import { isHs6Only } from "../_lib/match-labels";
-import { InfoTip } from "./info-tip";
 import { inAltNotesOf } from "../_lib/overseas-names";
 import { draftItemWord } from "../_lib/vn-drafts";
 import { OVERSEAS_COUNTRIES, OVERSEAS_DEFAULT_PERIOD, viewHref } from "./view";
@@ -114,19 +113,9 @@ export function OverseasTab({
         label="해외 규제 문서 목록"
         highlight={terms}
         above={
-          view.q.trim() || chips.length > 0 || data.referenceCount > 0 ? (
+          view.q.trim() || chips.length > 0 ? (
             <>
               <SearchResult view={view} total={total} outside={data.outside} />
-              {/* 위 카드 "새 해외 문서"와 건수가 다른 까닭(2026-12-12): 참고 줄은 목록에만 있고 카드·메일에는 세지 않는다 */}
-              {data.referenceCount > 0 && (
-                <p className="inline-flex items-center px-4 pt-2 text-sub text-muted">
-                  알림 대상 {total - data.referenceCount}건 · 참고 {data.referenceCount}건
-                  <InfoTip
-                    label="참고 문서"
-                    text="처음 기준으로 저장했거나, 같은 소식을 다른 출처에서 이미 알렸거나, 우리 품목과 바로 관련되지 않은 동향입니다. 목록에는 보이지만 위 '새 해외 문서' 숫자와 메일에는 넣지 않습니다."
-                  />
-                </p>
-              )}
               {chips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
                   <ConditionChips chips={chips} />

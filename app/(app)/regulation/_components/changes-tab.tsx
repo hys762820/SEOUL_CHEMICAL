@@ -60,16 +60,16 @@ import type { AppliesCode, ListKind, ViewState } from "./view";
 // 표 위 한 줄: 왼쪽 "변경 내역 | 입법·행정예고"(?kind=notice), 오른쪽 기간 버튼 [최근 7일][최근 30일][최근 90일(기본, 62단계)][기간 설정(전체 기간·직접 지정)](list-toolbar.tsx).
 // 머리줄: 품목 ▼(거르기) · 날짜 칸 ▼ = 정렬(?sort=new|old). 정렬 기준 = 날짜 칸 날짜(screen-data.ts compareByListDate: 시행·의결·발행·적용, 없으면 맨 뒤).
 //   예고는 날짜 칸이 의견 마감이라 마감 가까운 순(기본) / 마감 먼 순(notice-screen.ts compareByDeadline).
-// 구분·변경 내용·적용 여부는 화면에서 뺐다. 예전 주소(?kind=&type=&applies=)로 오면 그대로 걸리고 표 위 조건 칩 + [조건 지우기]로 보인다.
+// 변경 내용·적용 여부는 화면에서 뺐다. 예전 주소(?kind=&type=&applies=)로 오면 그대로 걸리고 표 위 조건 칩 + [조건 지우기]로 보인다.
 // 오른쪽 상세: 고른 줄(?sel=줄 번호, 없으면 첫 줄)의 예전 펼친 내용(change-item.tsx ChangeDetailBody). 원문 글은 여기(서버)서 고른 줄만 읽는다.
 // 구분 "예고"(?kind=notice): 입법예고·행정예고 표를 따로 읽어 같은 틀(이름 + "입법예고 · 기관" | "의견 마감"), 상세는 notice-parts.tsx NoticeDetailBody.
 // 상태는 주소에 담고, 거르기는 서버에서 DB 조회로 한다(screen-data.ts loadChangesPage, notice-screen.ts loadNoticesPage).
 // (2026-12-07, 51단계) 관련 법령 탭을 합쳤다:
-// - 표 위 왼쪽 "구분 ▾"(전체 / 규제 / 법령 / 입법·행정예고 / 국회 법률안 / 위험물·유해화학물질 지정 / HS 코드, ?kind=) + "감시 중인 법령 N건" 링크.
+// - 구분 열에서 규제·법령·예고·법률안·지정·HS 코드를 거른다.
 // - 법령 줄 상세 아래에 그 법령 묶음(법률·시행령·시행규칙)의 지금 판·시행일·예고·국회 법률안(law-group-row.tsx LawGroupDetail),
 //   덤핑방지관세 규칙·무역위원회 공고 줄은 덤핑방지관세 묶음(antidumping-row.tsx AntidumpingDetail).
 // - "감시 중인 법령"(?watch=1, 옛 ?tab=laws): 예전 관련 법령 목록 그대로(laws-tab.tsx, 곧 시행 거르기·정렬·묶음 상세) + "← 변경 내역" 링크.
-// (2026-12-12) 구분 고르기는 머리줄 "규제·법령 ▼". 법령 줄 날짜 칸은 두 줄: "시행 YYYY-MM-DD (D-N)"(30일 안일 때만 D-N) / 작은 글자 "공포 YYYY-MM-DD".
+// 구분 드롭다운은 규제·법령 오른쪽 열에 둔다. 시행일과 공포·발령일은 같은 크기로 표시한다.
 //   상세 "판 비교"에 같은 법령의 판들. 메일 링크(하루 목록)로 지난 판을 열면 펼친 채. 감시 법령 묶음은 "이 법령 묶음" 접는 칸 안.
 // (2026-12-08, 61단계) 검색창: 표 위 줄 바로 위(search-row.tsx). 거르기는 서버(page.tsx 가 목록 읽기에 search-text.ts 함수를 넘김).
 //   표 상자 맨 위 "‘단어’ 검색 결과 N건 ×"·"기간 밖에 N건 더 있어요", 걸린 글자는 굵게(master-detail.tsx highlight).
@@ -218,12 +218,13 @@ export function ChangesTab({
           items={items}
         />
       }
-      title={
-        // 구분 고르기(2026-12-12: 표 위 "구분: 전체 ▾"에서 머리줄로). 바꾸면 ?sel= 과 쪽은 처음으로. 예고에는 변경 내용 거르기가 없어 type 은 푼다
+      title={<span className="sr-only">규제·법령</span>}
+      category={
         <HeaderMenu
           head
-          label="규제·법령"
-          current={view.kind ? `규제·법령: ${KIND_LABEL[view.kind]}` : null}
+          keepTextColor
+          label="구분"
+          current={view.kind ? KIND_LABEL[view.kind] : null}
           options={kinds.map((k) => ({
             label: k ? KIND_LABEL[k] : "전체",
             href: viewHref(view, { kind: k, soon: false, ...(k === "notice" ? { type: null } : {}) }),
@@ -346,11 +347,8 @@ export function ChangesTab({
       item: itemText(lawItems.get(n.lawName) ?? null, null),
       itemNames: itemNamesOf(lawItems.get(n.lawName)),
       title: n.title,
-      sub: `${n.agency ? "행정예고" : `${n.kind}예고`} · ${n.agency ?? n.ministry ?? ""}`.replace(
-        / · $/,
-        "",
-      ),
-      date: `${noticeStateText(noticeState(n, today))}${n.endsOn && n.status !== "취소" ? " · " + dotDate(n.endsOn) : ""}`,
+      sub: n.agency ? "행정예고" : `${n.kind}예고`,
+      date: noticeListDate(n, today),
     }));
     return (
       <div>
@@ -362,6 +360,7 @@ export function ChangesTab({
           </div>
         )}
         <MasterDetail
+          categoryColumn
         size={view.size}
         page={page}
           label="입법예고·행정예고 목록"
@@ -404,7 +403,7 @@ export function ChangesTab({
       itemNames: lawRelated ? itemNamesOf(relatedFor(c)) : undefined,
       title: info.name,
       sub: `${info.kind} · ${info.role}`,
-      date: info.lawDates ? <LawDates {...info.lawDates} today={today} /> : info.dateMain,
+      date: info.lawDates ? <LawDates {...info.lawDates} /> : info.dateMain,
     };
   });
   // 상세 "판 비교"에 넘길 판들(법령 "개정" 줄만, 최근 판 먼저)
@@ -463,6 +462,7 @@ export function ChangesTab({
     <div>
       {toolbar}
       <MasterDetail
+        categoryColumn
         size={view.size}
         page={page}
         label="규제·법령 변경 내역"
@@ -502,25 +502,24 @@ async function LoadedChangeDetail(
   return <ChangeDetailBody {...props} detail={detail} />;
 }
 
-/** 법령 줄 날짜 칸: 윗줄 시행일(앞으로 30일 안이면 (D-N)), 아랫줄 작은 글자 공포일. 없는 날짜의 줄은 뺀다 */
-function LawDates({ effectiveOn, promulgatedOn, word, today }: { effectiveOn: string | null; promulgatedOn: string | null; word: string; today: string }) {
-  const dDay = effectiveOn ? Math.round((Date.parse(`${effectiveOn}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : 0;
+function noticeListDate(n: NoticeView, today: string) {
+  const state = noticeState(n, today);
+  if (state.kind === "canceled" || !n.endsOn) return noticeStateText(state);
+  return `${state.kind === "open" ? "예고 중" : noticeStateText(state)} · ${dotDate(n.endsOn)}`;
+}
+
+/** 목록은 날짜만 표시한다. 남은 일수는 상세와 일정에서 확인한다. */
+function LawDates({ effectiveOn, promulgatedOn, word }: { effectiveOn: string | null; promulgatedOn: string | null; word: string }) {
   return (
-    <>
-      {effectiveOn && (
-        <span className="block leading-snug">
-          시행 {dotDate(effectiveOn)}
-          {dDay > 0 && dDay <= 30 && <b className="ml-1 text-brand-navy">(D-{dDay})</b>}
-          {dDay === 0 && <b className="ml-1 text-brand-navy">(오늘)</b>}
-        </span>
-      )}
+    <span className="block text-sub">
+      {effectiveOn && <span className="block leading-snug">시행 {dotDate(effectiveOn)}</span>}
       {!effectiveOn && <span className="block leading-snug text-muted">시행일 미확인</span>}
       {promulgatedOn && (
-        <span className="block text-sub leading-snug text-muted">
+        <span className="block leading-snug text-muted">
           {word} {dotDate(promulgatedOn)}
         </span>
       )}
-    </>
+    </span>
   );
 }
 

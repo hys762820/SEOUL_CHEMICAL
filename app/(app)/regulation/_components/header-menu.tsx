@@ -19,6 +19,7 @@ export function HeaderMenu({
   multi = false,
   sort = false,
   head = false,
+  keepTextColor = false,
   children,
 }: {
   label: string; // 칸 이름
@@ -32,6 +33,7 @@ export function HeaderMenu({
    * children: 선택 상자 맨 아래에 붙일 것(날짜 ▼ 의 "기간 설정…" 칸)
    */
   head?: boolean;
+  keepTextColor?: boolean; // 선택값 표시 시에도 기본 글자색 유지
   children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -71,7 +73,7 @@ export function HeaderMenu({
         title={current ? (current.startsWith(label) ? current : `${label}: ${current}`) : undefined}
         className={
           head
-            ? `inline-flex max-w-full items-center gap-1 rounded whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-ink"}`
+            ? `inline-flex max-w-full items-center gap-1 rounded whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current && !keepTextColor ? "text-[#1c6f99]" : "text-ink"}`
             : `inline-flex items-center gap-0.5 rounded px-0.5 whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
                 current ? "font-bold text-brand-navy" : ""
               }`
