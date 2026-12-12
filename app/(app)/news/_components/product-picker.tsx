@@ -71,7 +71,7 @@ export function ProductPicker({
         title={value.length || showingAll ? state : undefined}
         onClick={() => setOpen((v) => !v)}
         // 폭을 고정한다: 글자에 맞춰 넓어지면 탭 줄에 안 들어가 검색 묶음이 아래로 내려간다 (2026-12-12 뉴스 6)
-        className={`flex w-[116px] cursor-pointer items-center gap-1 rounded-md border bg-white px-2 py-1 text-body font-semibold outline-none focus-visible:border-brand-sky ${
+        className={`flex w-[116px] cursor-pointer items-center gap-1 h-8 rounded-md border bg-white px-2 text-body font-semibold outline-none focus-visible:border-brand-sky ${
           showingAll ? "border-[#1c6f99]" : "border-line"
         } ${value.length || showingAll ? "text-[#1c6f99]" : "text-ink"}`}
       >

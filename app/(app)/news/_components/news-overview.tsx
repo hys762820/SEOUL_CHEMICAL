@@ -211,7 +211,7 @@ export function Briefing({
     <section className="mb-4 rounded-card shadow-card border border-line border-t-4 border-t-red-700 bg-white px-4 pt-[11px] pb-3 sm:px-5">
       <div className="mb-1.5 flex flex-wrap items-center gap-2">
         <h2 className="text-card font-bold text-red-700">주요 소식</h2>
-        <span className="ml-auto text-sub font-normal text-faint tabular-nums">{list.length}건</span>
+        <span className="ml-auto text-sub font-normal text-muted tabular-nums">{list.length}건</span>
         <div role="group" aria-label="주요 소식 보기" className="inline-flex rounded-md border border-line bg-white p-0.5">
           {BRIEF_VIEWS.map(([key, label]) => (
             <button
@@ -326,9 +326,9 @@ function BriefItem({
         {gov && <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-tag font-bold text-white">정부</span>}
         {title}
       </a>
-      <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-faint">{press}</span>
+      <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-muted">{press}</span>
       </span>
-      <span className="flex-none text-sub whitespace-nowrap text-faint tabular-nums">{date}</span>
+      <span className="flex-none text-sub whitespace-nowrap text-muted tabular-nums">{date}</span>
     </li>
   );
 }

@@ -11,7 +11,7 @@ function Bar({ className }: { className: string }) {
 /** 기사 표 한 줄 모양 (제목·언론사 | 나라 | 구분 | 날짜, 실제 표 ROW_GRID 와 같은 칸) */
 function Row({ wide = false }: { wide?: boolean }) {
   return (
-    <span className="grid h-11 grid-cols-[minmax(0,1fr)_72px_148px_100px_88px] items-center gap-x-6 border-b border-line-soft px-4">
+    <span className="grid h-11 grid-cols-[minmax(0,1fr)_48px_104px_84px_88px] items-center gap-x-12 border-b border-line-soft px-4">
       <Bar className={`h-3.5 ${wide ? "w-11/12" : "w-3/4"}`} />
       <Bar className="h-3 w-8" />
       <Bar className="h-3 w-20" />

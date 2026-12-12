@@ -299,13 +299,15 @@ export function NewsBoard({
   const isSection = tab === "rules" || tab === "market" || tab === "logistics";
   // 스크랩한 기사가 원래 어느 탭 기사였는지 (2026-12-12 담당자 요청: 스크랩 탭 제목 왼쪽에 보이고 '구분 ▼'로 거른다).
   // 뉴스 탭과 같은 자리 정하기(placeAll)를 스크랩한 기사에만 다시 쓴다. KOTRA 기사는 '나라별 소식(KOTRA)'
+  // 2026-12-12 담당자 요청: 원래 탭 이름은 '분야' 칸, 그 탭 안의 구분(정부 발표·반덤핑·관세 등)은 '구분' 칸에 (뉴스 탭 목록과 같은 글자)
   const scrapTabOf = useMemo(() => {
-    const m = new Map<string, string>();
+    const m = new Map<string, ScrapPlace>();
     if (!scrapPool) return m;
-    if (scrapPool.kotra.ok) for (const a of scrapPool.kotra.data.articles) m.set(a.url, KOTRA_TAB_LABEL);
+    if (scrapPool.kotra.ok)
+      for (const a of scrapPool.kotra.data.articles) m.set(a.url, { tab: KOTRA_TAB_LABEL, kinds: a.industry ? [shortIndustry(a.industry)] : [] });
     const none: Outcome<ArticleListResult> = { ok: true, data: { mode: "db", articles: [] } };
     for (const e of placeAll(scrapPool.domestic, scrapPool.overseas, none, productWords).entries) {
-      if (!m.has(e.a.url)) m.set(e.a.url, SECTIONS[e.p.section].label);
+      if (!m.has(e.a.url)) m.set(e.a.url, { tab: SECTIONS[e.p.section].label, kinds: placedKinds(e.a, e.p) });
     }
     return m;
   }, [scrapPool, productWords]);
@@ -373,7 +375,7 @@ export function NewsBoard({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="제목·HS 검색"
-                className="w-full rounded-md border border-line bg-white py-1 pr-3 pl-9 text-body outline-none placeholder:text-faint focus:border-brand-sky"
+                className="h-8 w-full rounded-md border border-line bg-white pr-3 pl-9 text-body outline-none placeholder:text-faint focus:border-brand-sky"
               />
             </label>
             {/* 스크랩은 기간과 상관없이 모아 두는 곳이라 기간 버튼을 두지 않는다 (제목 검색만) */}
@@ -536,7 +538,7 @@ function CollectButton({ status }: { status: CollectionStatus[] }) {
         onClick={onClick}
         disabled={pending}
         // 2026-12-11 UI 세부(뉴스 1): 작게(높이 28px) · 글자 "수집", 돌아가는 화살표는 그대로. 뉴스 2: 남색 → 짙은 회색(마우스 올리면 옅은 회색 바탕)
-        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-[#4b5263] bg-white px-2.5 text-sub font-semibold text-[#4b5263] hover:bg-[#f1f3f7] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white"
+        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#4b5263] bg-white px-2.5 text-sub font-semibold text-[#4b5263] hover:bg-[#f1f3f7] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white"
       >
         <RefreshIcon spinning={pending} />
         {pending ? "수집 중… (1~2분)" : "수집"}
@@ -747,14 +749,14 @@ function countryOf(a: NewsArticle, p?: Placed): string {
   return COUNTRY_LABEL[p?.region ?? ""] ?? "";
 }
 
-/** 회사 품목 기사 표시 (모든 기사 탭 공통). 2026-12-12: 양옆이 둥근 긴 타원, 바탕은 홈 배차의 '배송중'과 같은 연한 초록, 글씨는 검은색(뉴스 9) */
+/** 회사 품목 기사 표시 (모든 기사 탭 공통). 2026-12-12: 양옆이 둥근 긴 타원, 바탕은 홈 배차의 '배송실패'와 같은 연한 분홍(#fdebf1), 글씨는 검은색(2026-12-12 담당자 요청) */
 function CompanyBadge({ label = "회사 품목" }: { label?: string }) {
-  return <span className="shrink-0 rounded-full bg-[#eef8e4] px-2 py-px text-tag font-bold text-ink">{label}</span>;
+  return <span className="shrink-0 rounded-full bg-[#fdebf1] px-2 py-px text-tag font-bold text-ink">{label}</span>;
 }
 
-/** 화학·원료 일반 말이 있는 기사 표시 (회사 품목보다 한 단계 약함). 바탕은 홈 배차의 '미전달'과 같은 연한 노랑, 글씨는 검은색 (2026-12-12 뉴스 9) */
+/** 화학·원료 일반 말이 있는 기사 표시 (회사 품목보다 한 단계 약함). 바탕은 환경설정의 연두(톱니 아이콘 칸 #e6f4df, 켜기 단추 #5fb63f 계열), 글씨는 검은색 (2026-12-12 담당자 요청) */
 function ChemBadge({ label }: { label: string }) {
-  return <span className="shrink-0 rounded-full bg-[#fff4e2] px-2 py-px text-tag font-bold text-ink">{label}</span>;
+  return <span className="shrink-0 rounded-full bg-[#e6f4df] px-2 py-px text-tag font-bold text-ink">{label}</span>;
 }
 
 /**
@@ -763,13 +765,24 @@ function ChemBadge({ label }: { label: string }) {
  */
 type Mark = "product" | "related" | undefined;
 
-function PlacedItem({ a, p, mark, noKind }: { a: NewsArticle; p?: Placed; showButton: boolean; mark?: Mark; noKind?: boolean }) {
+/** 구분 칸 분류 이름들(정부 발표 빼고). 뉴스 탭 목록과 스크랩 탭이 같이 쓴다 */
+function placedCats(a: NewsArticle, p?: Placed): string[] {
   const domestic = p?.region === "국내";
   const productTag = p?.button === BTN_PRODUCT ? (domestic ? a.category : a.product) : undefined;
+  // 구분 칸: 분류 이름 하나(2026-12-11 뉴스 3: 정부 발표는 정부 발표에만). 품목 소식은 품목 이름을 옆에
+  return [...new Set([p?.button, ...(p?.also ?? []), productTag].filter((x): x is string => !!x && x !== BTN_GOV))];
+}
+
+/** 구분 칸에 보이는 이름들(정부 발표 포함, 보이는 순서) */
+function placedKinds(a: NewsArticle, p?: Placed): string[] {
+  return [...(a.source === "gov" ? [BTN_GOV] : []), ...placedCats(a, p)];
+}
+
+function PlacedItem({ a, p, mark, noKind }: { a: NewsArticle; p?: Placed; showButton: boolean; mark?: Mark; noKind?: boolean }) {
+  const domestic = p?.region === "국내";
   const gov = a.source === "gov";
   const country = countryOf(a, p);
-  // 구분 칸: 분류 이름 하나(2026-12-11 뉴스 3: 정부 발표는 정부 발표에만). 품목 소식은 품목 이름을 옆에
-  const cats = [...new Set([p?.button, ...(p?.also ?? []), productTag].filter((x): x is string => !!x && x !== BTN_GOV))];
+  const cats = placedCats(a, p);
   return (
     <ArticleItem
       // 네이버 기사는 약관상 스크랩하지 않는다
@@ -996,7 +1009,7 @@ function MoreList({
             )}
             {arrow(current + 1, "다음 쪽", "›", current === pages - 1)}
             {arrow(pages - 1, "끝 쪽", "»", current === pages - 1)}
-            <span className="ml-2 text-sub text-faint">총 {items.length}건</span>
+            <span className="ml-2 text-sub text-muted">총 {items.length}건</span>
           </nav>
         </li>
       )}
@@ -1006,7 +1019,7 @@ function MoreList({
 
 /** 1쪽뿐이라 쪽 넘김이 없을 때 표 아래에 보이는 "총 N건" (쪽 넘김 옆과 같은 글자. 2026-12-12 뉴스 6: 건수는 여기 한 곳만) */
 function TotalLine({ count }: { count: number }) {
-  return <li className="py-3 text-center text-sub text-faint">총 {count}건</li>;
+  return <li className="py-3 text-center text-sub text-muted">총 {count}건</li>;
 }
 
 /** 기사 칸 하나: 머리(제목. 건수는 2026-12-12 뉴스 6 부터 표 아래 "총 N건" 한 곳만) · 버튼 줄 · 기사 목록(넓은 화면에서는 칸 안에서 스크롤) · 출처 문구 */
@@ -1049,9 +1062,9 @@ function NewsCard(props: {
  * 기사 표의 칸: 제목(언론사) | 나라 | 구분 | 날짜 | 스크랩 (2026-12-11 UI 세부, 규제·입찰 표처럼; 뉴스 2 칸 순서, 뉴스 3 언론사를 제목 옆으로·날짜만).
  * 머리줄과 기사 줄이 같이 쓴다. 제목 칸이 남는 폭을 모두 쓴다.
  */
-const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_72px_148px_100px_88px] items-center gap-x-6 px-4"; // 2026-12-12 뉴스 6: 칸 사이 24px(32px 은 나라·구분·날짜가 너무 왼쪽이라 조금 오른쪽으로)
+const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_48px_104px_84px_88px] items-center gap-x-12 px-4"; // 2026-12-12: 칸 너비를 글자에 맞추고(나라 48·구분 104·날짜 84) 칸 사이 48px로, 나라·구분·날짜 사이 빈 칸이 비슷하게(약 70px)
 /** 구분이 없는 탭(물류)의 칸: 구분 칸을 빼고 나라를 날짜 바로 왼쪽으로. 날짜·스크랩 위치는 다른 탭과 같다 (2026-12-12 담당자 요청) */
-const ROW_GRID_NO_KIND = "grid grid-cols-[minmax(0,1fr)_72px_100px_88px] items-center gap-x-6 px-4";
+const ROW_GRID_NO_KIND = "grid grid-cols-[minmax(0,1fr)_48px_84px_88px] items-center gap-x-12 px-4";
 
 /** 표 머리줄 칸에 둘 메뉴 (없으면 칸 이름 글자만) */
 type TableHead = {
@@ -1059,7 +1072,7 @@ type TableHead = {
   kind?: React.ReactNode;
   date?: React.ReactNode;
   /** 기사 칸 앞에 붙는 작은 칸의 머리줄 글자(스크랩 탭의 "분야"). 있으면 "기사"가 그 칸 오른쪽, 기사 제목 위에 온다 */
-  lead?: string;
+  lead?: React.ReactNode;
   /** 구분 칸을 두지 않는다(분류가 없는 물류 탭) */
   noKind?: boolean;
 };
@@ -1173,7 +1186,7 @@ function ArticleItem({
         )}
         {/* 회사 품목 등 작은 표시는 제목 바로 뒤, 언론사 앞에(2026-12-12 담당자 요청: 제목 → 회사 품목 → 언론사) */}
         {badges && <span className="ml-2 flex shrink-0 items-center gap-1 self-center">{badges}</span>}
-        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-faint">{press}</span>
+        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-muted">{press}</span>
         </span>
       </span>
       <span className="truncate text-body text-ink">{country}</span>
@@ -1249,7 +1262,12 @@ function ScrapButton({ article }: { article: NewsArticle }) {
             : "text-muted hover:bg-brand-sky-pale hover:text-brand-sky focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
         }`}
       >
-        {pending ? "…" : on ? "★ 스크랩" : "☆ 스크랩"}
+        {pending ? "…" : on ? "★ 스크랩" : (
+          <>
+            ☆{/* 2026-12-12 UI 세부 뉴스 8: 스크랩 안 한 줄은 ☆만, 줄에 마우스를 올리면 "스크랩" 글자 */}
+            <span className="sm:hidden sm:group-hover:inline sm:group-focus-within:inline"> 스크랩</span>
+          </>
+        )}
       </button>
     </>
   );
@@ -1260,24 +1278,41 @@ const SCRAP_SECTIONS: ScrapSection[] = ["국내", "해외", "중국", "KOTRA"];
 const SCRAP_COUNTRY: Record<string, string> = { 국내: "한국", 해외: "해외", 중국: "중국", KOTRA: "" };
 /** 나라별 소식 탭 이름 (탭 단추와 스크랩 탭의 원래 탭 이름이 같이 쓴다) */
 const KOTRA_TAB_LABEL = "나라별 소식(KOTRA)";
-/** 스크랩 탭 '구분 ▼'의 원래 탭 이름(탭 순서대로) */
+/** 스크랩 탭 '분야 ▼'의 원래 탭 이름(탭 순서대로) */
 const SCRAP_TABS = [SECTIONS.rules.label, SECTIONS.market.label, SECTIONS.logistics.label, KOTRA_TAB_LABEL];
 
 /** 스크랩 탭: 내가 모아 둔 기사 (최근 스크랩 순). 기간과 상관없이 내가 뺄 때까지 남는다. 직원마다 따로 (2026-12-10) */
-function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tabOf: Map<string, string> }) {
+/** 스크랩한 기사의 원래 자리: 탭 이름(분야)과 그 탭 안의 구분 이름들 */
+type ScrapPlace = { tab: string; kinds: string[] };
+
+/** 지금 읽는 기간 밖이라 원래 자리를 모르는 스크랩의 구분: 정부 발표 · KOTRA 산업 대신 품목 */
+function scrapFallbackKinds(s: Scrap): string[] {
+  return [...(s.source === "gov" ? [BTN_GOV] : []), ...(s.product ? [s.product] : [])];
+}
+
+function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tabOf: Map<string, ScrapPlace> }) {
   const [section, setSection] = useState(ALL);
-  // 원래 탭(관세·규제 / 시장·수급 / 물류 / 나라별 소식(KOTRA))으로 거르기 (2026-12-12). 지금 읽는 기간 밖의 스크랩은
+  // 원래 탭(관세·규제 / 시장·수급 / 물류 / 나라별 소식(KOTRA))은 '분야 ▼'로 거르기 (2026-12-12). 지금 읽는 기간 밖의 스크랩은
   // 원래 탭을 알 수 없어 KOTRA 묶음이면 나라별 소식(KOTRA), 아니면 빈칸('전체'에서만 보임)
+  const [field, setField] = useState(ALL);
+  // 그 탭 안의 구분(정부 발표·반덤핑·관세·수출 통제 등)은 '구분 ▼'로 거르기 (2026-12-12 담당자 요청)
   const [kind, setKind] = useState(ALL);
   const [sort, setSort] = useState<DateSort>(SORT_NEW);
-  const tabName = (s: Scrap) => tabOf.get(s.link) ?? (s.section === "KOTRA" ? KOTRA_TAB_LABEL : "");
+  const tabName = (s: Scrap) => tabOf.get(s.link)?.tab ?? (s.section === "KOTRA" ? KOTRA_TAB_LABEL : "");
+  const kindsOf = (s: Scrap) => tabOf.get(s.link)?.kinds ?? scrapFallbackKinds(s);
   const searched = scraps.filter(
     (s) => !text || s.title.toLowerCase().includes(text) || (s.titleKo?.toLowerCase().includes(text) ?? false) || (s.product?.includes(text) ?? false),
   );
   // 2026-12-11 뉴스 3: 표 머리줄 '날짜 ▼'로 기사 날짜 순(기사 날짜가 없으면 스크랩한 날)
   const inSection = (s: Scrap) => section === ALL || s.section === section;
-  const inKind = (s: Scrap) => kind === ALL || tabName(s) === kind;
-  const shown = searched.filter((s) => inSection(s) && inKind(s)).sort((x, y) =>
+  const inField = (s: Scrap) => field === ALL || tabName(s) === field;
+  const inKind = (s: Scrap) => kind === ALL || kindsOf(s).includes(kind);
+  // 구분 메뉴 항목: 각 탭의 구분 단추 전부(관세·규제 → 시장·수급 순, 2026-12-12 담당자 요청). 스크랩이 없는 구분도 0건으로 보인다.
+  // 분야를 고르면 그 탭의 구분만. 물류는 구분이 없다
+  const kindNames = (Object.keys(SECTIONS) as SectionKey[])
+    .filter((k) => field === ALL || SECTIONS[k].label === field)
+    .flatMap((k) => SECTIONS[k].buttons.map((btn) => btn.name));
+  const shown = searched.filter((s) => inSection(s) && inField(s) && inKind(s)).sort((x, y) =>
     byDate(sort, x.publishedAt ?? x.scrappedAt, y.publishedAt ?? y.scrappedAt),
   );
   return (
@@ -1297,15 +1332,30 @@ function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tab
         <div>
           <ArticleTable
             head={{
-              lead: "분야",
+              lead: (
+                <HeadMenu
+                  label="분야"
+                  value={field}
+                  defaultValue={ALL}
+                  options={[
+                    { value: ALL, label: ALL, count: searched.filter((s) => inSection(s) && inKind(s)).length },
+                    ...SCRAP_TABS.map((t) => ({ value: t, label: t, count: searched.filter((s) => inSection(s) && inKind(s) && tabName(s) === t).length })),
+                  ]}
+                  // 분야를 바꾸면 구분은 전체로(다른 탭의 구분이 남아 0건이 되지 않게)
+                  onChange={(v) => {
+                    setField(v);
+                    setKind(ALL);
+                  }}
+                />
+              ),
               country: (
                 <HeadMenu
                   label="나라"
                   value={section}
                   defaultValue={ALL}
                   options={[
-                    { value: ALL, label: ALL, count: searched.filter(inKind).length },
-                    ...SCRAP_SECTIONS.map((x) => ({ value: x, label: SCRAP_COUNTRY[x] || x, count: searched.filter((s) => inKind(s) && s.section === x).length })),
+                    { value: ALL, label: ALL, count: searched.filter((s) => inField(s) && inKind(s)).length },
+                    ...SCRAP_SECTIONS.map((x) => ({ value: x, label: SCRAP_COUNTRY[x] || x, count: searched.filter((s) => inField(s) && inKind(s) && s.section === x).length })),
                   ]}
                   onChange={setSection}
                 />
@@ -1316,8 +1366,8 @@ function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tab
                   value={kind}
                   defaultValue={ALL}
                   options={[
-                    { value: ALL, label: ALL, count: searched.filter(inSection).length },
-                    ...SCRAP_TABS.map((t) => ({ value: t, label: t, count: searched.filter((s) => inSection(s) && tabName(s) === t).length })),
+                    { value: ALL, label: ALL, count: searched.filter((s) => inSection(s) && inField(s)).length },
+                    ...kindNames.map((k) => ({ value: k, label: k, count: searched.filter((s) => inSection(s) && inField(s) && kindsOf(s).includes(k)).length })),
                   ]}
                   onChange={setKind}
                 />
@@ -1331,7 +1381,7 @@ function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tab
               ) : (
                 <>
                   {shown.map((s) => (
-                    <ScrapItem key={s.link} scrap={s} tab={tabName(s)} />
+                    <ScrapItem key={s.link} scrap={s} tab={tabName(s)} kinds={kindsOf(s)} />
                   ))}
                   <TotalLine count={shown.length} />
                 </>
@@ -1344,7 +1394,7 @@ function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tab
   );
 }
 
-function ScrapItem({ scrap: s, tab }: { scrap: Scrap; tab: string }) {
+function ScrapItem({ scrap: s, tab, kinds }: { scrap: Scrap; tab: string; kinds: string[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -1352,10 +1402,9 @@ function ScrapItem({ scrap: s, tab }: { scrap: Scrap; tab: string }) {
   // 2026-12-11 표 모양: 날짜 칸은 기사 날짜, 스크랩한 날은 날짜에 마우스를 올리면
   const title = s.titleKo ?? s.title;
   const full = s.titleKo ? `${s.titleKo}\n원문: ${s.title}` : s.title;
-  // 나라 칸: 스크랩에는 기사 나라가 없어 묶음(국내·해외·중국)으로, KOTRA 는 빈칸. 구분 칸: 정부 발표 · KOTRA · 품목
+  // 나라 칸: 스크랩에는 기사 나라가 없어 묶음(국내·해외·중국)으로, KOTRA 는 빈칸.
+  // 구분 칸: 원래 탭 안의 구분(뉴스 탭 목록과 같은 글자, 2026-12-12 담당자 요청). 원래 자리를 모르면 정부 발표 · 품목
   const country = SCRAP_COUNTRY[s.section] ?? "";
-  const gov = s.source === "gov";
-  const cats = [s.section === "KOTRA" ? "KOTRA" : "", s.product ?? ""].filter(Boolean);
   return (
     <li className={`group ${ROW_GRID} min-h-11 border-b border-line-soft hover:bg-canvas`}>
       <span className="flex min-w-0 items-baseline">
@@ -1372,7 +1421,7 @@ function ScrapItem({ scrap: s, tab }: { scrap: Scrap; tab: string }) {
         >
           {title}
         </a>
-        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-faint">{s.press}</span>
+        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-muted">{s.press}</span>
         {error && (
           <span title={error} className="min-w-0 shrink truncate text-sub text-red-700">
             {error}
@@ -1380,8 +1429,8 @@ function ScrapItem({ scrap: s, tab }: { scrap: Scrap; tab: string }) {
         )}
       </span>
       <span className="truncate text-body text-ink">{country}</span>
-      <span title={[gov ? BTN_GOV : "", ...cats].filter(Boolean).join(" · ")} className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
-        <KindText gov={gov} cats={cats} />
+      <span title={kinds.join(" · ") || undefined} className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
+        <KindText gov={false} cats={kinds} />
       </span>
       <span title={`스크랩 ${formatDate(s.scrappedAt)}`} className="text-body whitespace-nowrap text-ink tabular-nums">
         {s.publishedAt ? formatDate(s.publishedAt) : "-"}

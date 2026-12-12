@@ -72,7 +72,7 @@ export function HeadMenu({
         }`}
       >
         <span className="truncate">{chosen ?? label}</span>
-        <span aria-hidden className="text-[9px] leading-none">
+        <span aria-hidden className="text-tag leading-none">
           ▼
         </span>
       </button>
