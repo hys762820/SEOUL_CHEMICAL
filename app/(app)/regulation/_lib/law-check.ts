@@ -12,7 +12,7 @@
 //   고른 판의 공포일 하루로 연혁까지(nw=1,2,3) 한 번 더 물어 시행일을 모두 모은다(effective_dates). 여럿이면 원문 기본정보 시행일자를
 //   effective_on(법 전체 시행일)으로 쓴다. 원문을 못 받으면 effective_on 은 표의 지금 값 그대로. 시행일만 바뀌면 시행일이 하나뿐인 법률만 변경 내역을 남긴다(2026-12-12).
 // - 조회에 실패했거나 못 찾은 법령은 그 법령만 판단하지 않는다(삭제로 보지 않는다).
-// - 감시 목록에서 빠진 법령은 is_active = false 만 하고 변경 내역은 남기지 않는다.
+// - 공용 DB에서 목록 차이만으로 다른 실행의 법령을 끄지 않는다. 폐지·이름 변경 근거가 있는 경우만 끈다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LawAdapter, LawKind, LawVersion } from "../_adapters/law-go-kr";
@@ -266,12 +266,10 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
     changes: [],
     skipped: fetched.failures.map((f) => f.name),
   };
-  const seen = new Set<string>();
   for (const found of fetched.found) {
     const { watch } = found;
     let { version } = found;
     const key = `${version.kind}|${version.lawKey}`;
-    seen.add(key);
     const old0 = byKey.get(key);
     if (!old0) {
       plan.insert.push(version);
@@ -326,7 +324,6 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
   for (const { watch, last } of fetched.ended ?? []) {
     const old = byKey.get(`${last.kind}|${last.lawKey}`);
     if (!old?.isActive) continue;
-    seen.add(`${last.kind}|${last.lawKey}`);
     plan.deactivate.push(old.id);
     plan.changes.push({
       source: "law",
@@ -342,12 +339,8 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
       effective_on: null,
     });
   }
-  // 감시 목록에서 빠진 법령: 이름으로 목록에 없으면 끈다(조회 실패한 법령은 이름이 목록에 있으니 건드리지 않는다).
-  const watchNames = new Set(LAW_WATCH.map((w) => `${w.kind}|${w.name}`));
-  for (const r of existing) {
-    if (!r.isActive || seen.has(`${r.kind}|${r.lawKey}`)) continue;
-    if (!watchNames.has(`${r.kind}|${r.name}`)) plan.deactivate.push(r.id);
-  }
+  // 구버전 또는 부분 수집의 감시 목록에는 새 법령이 없을 수 있다.
+  // 비활성화는 위에서 연혁으로 폐지·이름 변경을 확인한 판으로 한정한다.
   return plan;
 }
 

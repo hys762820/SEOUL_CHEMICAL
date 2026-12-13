@@ -106,7 +106,18 @@ export type MeasureRow = {
 };
 const measureKeyOf = (m: Pick<MeasureRow, "measure_type" | "measure_origin" | "hs6">) => `${m.measure_type}|${m.measure_origin}|${m.hs6}`;
 
+// 정형 고시만 번역한다. 제목이 달라지면 일반 번역 경로에 맡긴다.
+export function customsTitleKo(title: string): string | null {
+  const hit = title.normalize("NFKC").trim().match(/^輸出統計品目表及び輸入統計品目表を定める等の件の一部を改正する件\(令和(元|[1-9]\d?)年財務省告示第([1-9]\d*)号\)$/);
+  if (!hit) return null;
+  const year = 2018 + (hit[1] === "元" ? 1 : Number(hit[1]));
+  return `수출통계품목표 및 수입통계품목표의 지정 등에 관한 고시 일부개정(${year}년 재무성 고시 제${hit[2]}호)`;
+}
+
 export type CustomsDocRow = {
+  title_ko?: string;
+  title_ko_model?: string;
+  title_ko_at?: string;
   source: "jp-customs";
   country: "JP";
   doc_key: string;
@@ -173,7 +184,9 @@ export function planCustoms(opts: {
     const terms = [...d.matched_terms];
     if (baseline) terms.push(CUSTOMS_LABEL.baseline);
     if (sameEgov) terms.push(CUSTOMS_LABEL.sameEgov);
-    plan.docs.push({ ...d, source: CUSTOMS_SOURCE as "jp-customs", country: "JP", effective_on: null, matched_terms: [...new Set(terms)], first_seen_at: baseline ? at9(day, now) : now, last_seen_at: now });
+    const ko = customsTitleKo(d.title);
+    const translated = ko ? { title_ko: ko, title_ko_model: "jp-customs-template-v1", title_ko_at: now } : {};
+    plan.docs.push({ ...d, ...translated, source: CUSTOMS_SOURCE as "jp-customs", country: "JP", effective_on: null, matched_terms: [...new Set(terms)], first_seen_at: baseline ? at9(day, now) : now, last_seen_at: now });
     plan.counts.newDocs += 1;
     if (!baseline && !sameEgov) plan.counts.alerts += 1;
   };

@@ -5,8 +5,7 @@ import { failureKeys } from "./failure-streak";
 import { missingCoreItems } from "./core-watch";
 import { REGULATION_ITEMS } from "./items";
 import { parseGazetteNotice } from "./gazette-notices";
-import { mergeWatchItems, DKP } from "./item-list";
-import { itemOverseasTerms } from "./overseas-names";
+import { mergeWatchItems } from "./item-list";
 import { recoverGazetteNotices } from "./gazette";
 import { compareAttachment, fingerprint, quantityCas } from "./attachment-watch";
 import { designationNote, loadDesignationState } from "./chem-designation";
@@ -37,18 +36,13 @@ it("감사 표본 재행정예고와 규정수량 고시를 감시한다", () =>
   expect(matchNoticeLaw({ kind: "행정", title: "다른 물질의 지정고시" })).toBeNull();
   expect(LAW_WATCH.some(w => w.name === "유해화학물질의 규정수량에 관한 규정")).toBe(true);
 });
-it("MKP와 DAP가 있어도 DKP는 별도로 확인한다", () => {
-  expect(missingCoreItems(REGULATION_ITEMS)).toEqual(["DKP (CAS 7758-11-4)"]);
-  expect(missingCoreItems([...REGULATION_ITEMS, { cas: "7758-11-4" }])).toEqual([]);
-});
-
-it("DKP는 CAS와 별칭으로 감시하고 임의 HSK는 넣지 않는다", () => {
-  expect(missingCoreItems(mergeWatchItems([]))).toEqual([]);
-  expect(DKP.hsk10).toEqual([]);
-  expect(itemOverseasTerms(DKP,"en")).toContain("dipotassium hydrogen phosphate");
-  const existing = {...DKP, no: 29, custom: true};
-  expect(mergeWatchItems([existing]).filter(x => x.cas === DKP.cas)).toEqual([existing]);
-  expect(mergeWatchItems([{...existing, cas: "111-00-0"}])).toHaveLength(30);
+it("회사 기본 28개만 등록하고 MKP와 DAP를 유지한다", () => {
+  const items = mergeWatchItems([]);
+  expect(items.map(x => x.no)).toEqual(REGULATION_ITEMS.map(x => x.no));
+  expect(items).toHaveLength(28);
+  expect(items.map(x => x.nameKo)).toEqual(expect.arrayContaining(["MKP", "DAP"]));
+  expect(missingCoreItems(items)).toEqual([]);
+  expect(mergeWatchItems([{ ...items[0], no: 29, custom: true }])).toHaveLength(29);
 });
 it("과거 예고를 다시 받아도 같은 관보 번호는 한 번만 남는다", async () => {
   const old = {seqNo: "1"} as GazetteItem;

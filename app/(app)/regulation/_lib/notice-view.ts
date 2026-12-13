@@ -26,6 +26,8 @@ export type NoticeView = {
   followUp?: { date: string; no: string; effective: string | null; url: string };
   hasContent: boolean; // 예고 내용 원문이 저장돼 있는지([자세히 보기]에서 그때 읽는다)
   /** 70단계: 저장된 예고 내용에 우리 품목이 나오는지("품목 언급: 가성소다" / "품목 언급 없음"). 내용이 없으면 null(표시 없음) */
+  mentionNos?: number[];
+  mentionIds?: string[];
   mentionNote?: string | null;
 };
 

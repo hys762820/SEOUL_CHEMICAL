@@ -115,7 +115,7 @@ export const DAILY_LOOKBACK_DAYS = 30;
  */
 export const TITLE_RULE_WORDS: Readonly<Partial<Record<OverseasSource, readonly { word: string; ko: string }[]>>> = {
   "us-fr": [
-    { word: "potassium phosphate salts", ko: "인산칼륨염 품목군 · MKP와 DKP 구분 필요" },
+    { word: "potassium phosphate salts", ko: "인산칼륨염 품목군 · 개별 물질 구분 필요" },
     { word: "phosphate fertilizers", ko: "인산비료 품목군 · 적용 품목 확인 필요" },
   ],
   "vn-vanban": [

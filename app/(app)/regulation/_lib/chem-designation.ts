@@ -40,6 +40,9 @@ export { DESIGNATION_FIELD, designationShort, designationVersionOf, isDesignatio
  */
 export type Listing = { rows: number; complete: boolean; byCas: Map<string, string>; basis: Map<string, string>; file: string };
 
+export function attachmentCas(text: string) {
+  return text.normalize("NFKC").replace(/[‐‑–−]/g, "-").replace(/[ \t\r\n]*-[ \t\r\n]*/g, "-").match(CAS_RE);
+}
 const CAS_RE = /(?<![\d-])\d{2,7}-\d{2}-\d(?![\d-])/g;
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 /** 비교용으로 맞추기: 전각→반각(NFKC: ％→%, ≧ 등), 띄어쓰기 없앰, 비슷한 기호 하나로 */
@@ -71,7 +74,7 @@ export function parseListing(n: DesignationNotice, buf: Buffer, file: string): L
   let rows = 0;
   if (n.parse === "xlsx") {
     for (const r of readFirstSheet(buf)) {
-      const cas = (r[4] ?? "").match(CAS_RE);
+      const cas = attachmentCas(r[4] ?? "");
       if (!cas) continue;
       rows++;
       const pct = (v: string | undefined, label: string) => (v && v.trim() && v.trim() !== "-" ? `${label} ${v.trim()}%` : "");
@@ -90,7 +93,7 @@ export function parseListing(n: DesignationNotice, buf: Buffer, file: string): L
       const hasRule = /제한내용|금지내용/.test(head);
       for (const r of t.slice(1)) {
         const line = clean(r.join(" | "));
-        const cas = line.match(CAS_RE);
+        const cas = attachmentCas(line);
         if (!cas || !kind) continue;
         rows++;
         const name = clean(r[1] ?? "");

@@ -61,7 +61,7 @@ export function matchEvidence(r: { source: string; title: string; itemNos: reado
 export function itemEvidence(r: {source:string; title:string; itemNos:readonly number[]; matchedTerms:readonly string[]}, no:number) {
   if (!SEARCHED.has(r.source)) return null;
   const lang = r.source === "jp-egov" ? "ja" : r.source === "at-ris" ? "de" : r.source === "se-riksdag" ? "sv" : "en";
-  const cas = no === 9001 ? "7758-11-4" : REGULATION_ITEMS.find(it=>it.no===no)?.cas;
+  const cas = REGULATION_ITEMS.find(it=>it.no===no)?.cas;
   const aliases = [...overseasTerms(no,lang), ...(cas ? [cas] : [])];
   if (!aliases.length && r.itemNos.length === 1) {
     const match = matchEvidence(r);

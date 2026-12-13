@@ -70,6 +70,8 @@ export function noticeHaystack(n: NoticeView, ctx: SearchContext): SearchHaystac
     n.agency,
     n.ministry,
     n.department,
+    ...(n.mentionIds ?? []),
+    ...(n.mentionNos ?? []).flatMap(no => ctx.itemWords.get(no) ?? []),
     ...relatedWords(ctx.lawItems.get(n.lawName), ctx),
   ]);
 }

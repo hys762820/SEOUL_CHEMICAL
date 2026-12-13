@@ -33,8 +33,8 @@ it("EU 본문의 유도체와 CAS 경계를 확인한다",()=>{
 });
 
 it("품목별 근거를 분리한다",()=>{
-  const r = {source:"us-fr",title:"Dipotassium phosphate",matchedTerms:["dipotassium phosphate","phosphoric acid","공식 초록 일치: 57-13-6"],itemNos:[9001,2,4]};
-  expect(itemEvidence(r,9001)).toBe("제목 명칭 일치");
+  const r = {source:"us-fr",title:"Glycerol",matchedTerms:["glycerol","phosphoric acid","공식 초록 일치: 57-13-6"],itemNos:[19,2,4]};
+  expect(itemEvidence(r,19)).toBe("제목 명칭 일치");
   expect(itemEvidence(r,2)).toBe("초록 일치");
   expect(itemEvidence(r,4)).toBe("검색 후보");
   expect(itemEvidence(r,25)).toBe("검색 후보");
@@ -49,7 +49,7 @@ it.each(["Phosphoric acid","Glycerin","Urea","Monoammonium phosphate","Monopotas
   expect(classify(term+" for industrial use",[term])).toBe("new");
 });
 it("공통 HS, 제목 공백, 중요 규제 신호를 나누고 투명하게 표시한다",()=>{
-  expect(classify("Product list",["HS 2835.24"],"us-fr",[25,9001])).toBe("reference");
+  expect(classify("Product list",["HS 2835.24"],"us-fr",[25])).toBe("reference");
   expect(classify("")).toBe("new");
   expect(classify("食品表示基準",["リン酸"],"jp-egov")).toBe("new");
   expect(classify("Certain New Chemicals; Receipt and Status")).toBe("new");

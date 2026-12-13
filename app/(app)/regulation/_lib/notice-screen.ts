@@ -8,7 +8,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { NOTICES_TABLE } from "./law-notices";
 import type { RunRecord } from "./failure-streak";
 import { isGazetteNoticeSeq } from "./gazette-notices";
-import { noticeMentionNote } from "./item-mention";
+import { DESIGNATION_OR } from "./designation-view";
+import { noticeMentions, type DesignationRef } from "./item-mention";
 import { loadItemList } from "./item-list";
 import { LAW_WATCH, lawApplies } from "./law-watch";
 import { noticeRole, noticeState } from "./notice-view";
@@ -75,6 +76,15 @@ function toView(r: Record<string, unknown>): NoticeView {
 export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
   const out: NoticeView[] = [];
   const items = await loadItemList(db);
+  const refs: DesignationRef[] = [];
+  const { data: records, error: refError } = await db.from("regulation_changes")
+    .select("item_no,key,name_ko,after_value").eq("source", "law").or(DESIGNATION_OR)
+    .not("item_no", "is", null).like("after_value", "%고유번호%");
+  if (refError) console.warn("예고 고유번호 대조 불가", refError.code);
+  for (const r of records ?? []) {
+    const id = String(r.after_value).match(/고유번호\s*(\d{4}-\d{1,2}-\d{1,6})\)/)?.[1];
+    if (id) refs.push({ no: Number(r.item_no), law: r.name_ko, cas: r.key, id });
+  }
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db.from(NOTICES_TABLE).select(`${COLUMNS}, content_text`).order("id").range(from, from + 999);
     if (error) {
@@ -84,7 +94,7 @@ export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
     out.push(
       ...(data ?? []).map((r) => ({
         ...toView(r),
-        mentionNote: noticeMentionNote(r.content_text == null ? null : String(r.content_text), String(r.title), items),
+        ...noticeMentions(r.content_text, String(r.title), String(r.law_name), items, refs),
       })),
     );
     if (!data || data.length < 1000) break;
@@ -130,7 +140,7 @@ export async function loadNoticesPage(
   const laws = new Set(opts.query.itemLawNames);
   const hits = (await loadNotices(db))
     .filter((n) => !opts.query.applies || n.applies === opts.query.applies)
-    .filter((n) => opts.query.items.length === 0 || laws.has(n.lawName))
+    .filter((n) => opts.query.items.length === 0 || laws.has(n.lawName) || n.mentionNos?.some(no => opts.query.items.includes(no)))
     .filter((n) => !opts.match || opts.match(n));
   // 기간은 시각 값으로 비교한다(DB 글자 "+00:00" 과 기간 글자 "Z" 가 달라서, 61단계에 고침)
   const rows = hits.filter((n) => inPeriod(n.firstSeenAt, opts.range)).sort((a, b) => compareByDeadline(a, b, opts.query.sort, today));

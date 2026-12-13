@@ -166,6 +166,17 @@ describe("법령 개정·시행일 정정·폐지", () => {
   const watch = { name: "시험법", kind: "law", query: "시험법", applies: "공통 적용" } as unknown as LawWatch;
   const plan = (v: LawVersion, r = row()) => planLaws([r], { found: [{ watch, version: v }], failures: [], queried: 1 }, TODAY).changes;
 
+  it("실행 버전의 감시 목록에 없는 다른 법령은 끄지 않고 같은 판을 다시 확인하면 복구한다", () => {
+    const current = row();
+    const empty = planLaws([current], { found: [], failures: [], queried: 0 }, TODAY);
+    expect(empty.deactivate).toEqual([]);
+    const restored = planLaws([{ ...current, isActive: false }], {
+      found: [{ watch, version: ver() }], failures: [], queried: 1,
+    }, TODAY);
+    expect(restored.update).toMatchObject([{ id: current.id, changed: false }]);
+    expect(restored.changes).toEqual([]);
+  });
+
   it("같은 판이면 0, 새 판이면 개정, 시행일만 정정되면 시행일 변경", () => {
     expect(plan(ver())).toEqual([]);
     expect(plan(ver({ versionKey: "V2", promulgatedOn: "2026-12-10", promulgationNo: "101" })).map((c) => c.field)).toEqual(["개정"]);
