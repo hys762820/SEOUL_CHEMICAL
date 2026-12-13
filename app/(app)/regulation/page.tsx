@@ -136,7 +136,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   };
   // 덤핑방지관세(2026-12-04, 28단계): 관련 법령 탭 묶음과 품목 상세 한 줄에만 읽는다
   // (51단계) 관련 법령 탭을 변경 내역 탭 안으로 옮겨, 변경 내역 탭에서도 읽는다(법령 줄 상세의 묶음·감시 중인 법령 보기)
-  // (2026-12-13) 시행·대응 일정은 모든 탭의 카드·탭 숫자에 쓰여 늘 읽는다. 다른 탭은 기다리지 않고 숫자만 나중에 채운다(Suspense)
+  // (2026-12-13) 시행·대응 일정은 모든 탭의 "다가오는 일정" 카드에 쓰여 늘 읽는다. 다른 탭은 기다리지 않고 숫자만 나중에 채운다(Suspense)
   const antidumpingLoad = loadAntidumpingView(db, today);
   const lawLoad = Promise.all([loadLawView(db), loadNotices(db)]);
   const scheduleLoad: Promise<ScheduleData | null> = Promise.all([lawLoad, antidumpingLoad])
@@ -226,7 +226,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         checks={checks}
         schedule={scheduleLoad}
       />
-      <Tabs view={view} schedule={scheduleLoad} />
+      <Tabs view={view} />
       {view.tab === "items" && <NoticeBanners banners={banners} />}
       {view.tab === "schedule" && <ScheduleTab data={await scheduleLoad} view={view} today={today} />}
       {view.tab === "changes" && (

@@ -1,4 +1,4 @@
-// 시행·대응 일정 탭·카드·탭 숫자가 같이 쓰는 일정 읽기(2026-12-13). 읽기만 한다.
+// 시행·대응 일정 탭과 "다가오는 일정" 카드가 같이 쓰는 일정 읽기(2026-12-13). 읽기만 한다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { OVERSEAS_COUNTRIES, noticeHref, parseView, viewHref } from "../_components/view";

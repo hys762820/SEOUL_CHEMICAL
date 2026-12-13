@@ -119,7 +119,7 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
       : isMfds
       ? `${isImpfoodField(c.field) ? "등록" : "게시"} ${dotDate(c.revisedOn)}`
       : isLaw
-        ? `시행 ${dotDate(c.effectiveOn)}`
+        ? c.effectiveOn ? `시행 ${dotDate(c.effectiveOn)}` : "시행일 미확인"
         : `적용 ${dotDate(c.revisedOn)}`;
   return {
     isLaw,

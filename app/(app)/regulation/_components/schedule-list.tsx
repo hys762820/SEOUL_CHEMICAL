@@ -41,7 +41,7 @@ export function ScheduleList({ items, view, terms }: { items: ScheduleItem[]; vi
 
   return (
     <section id={LIST_ANCHOR} aria-label="일정 목록" data-list-box className={`flex min-w-0 scroll-mt-4 flex-col rounded-card border ${MD_BORDER} bg-white shadow-card ${MD_FIT_HEIGHT}`}>
-      <div data-list-head className={`flex items-center justify-between gap-2 rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-body font-bold text-ink`}>
+      <div data-list-head className={`flex items-center justify-between gap-2 rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2.5 text-body font-semibold text-muted`}>
         <h2 className="min-w-0 truncate tabular-nums">
           {head} · {shown.length}건
         </h2>
@@ -78,7 +78,7 @@ export function ScheduleList({ items, view, terms }: { items: ScheduleItem[]; vi
 
 function Row({ item: i, terms }: { item: ScheduleItem; terms: readonly string[] }) {
   // 줄 높이·쪽 넘김 줄 높이는 고정: 날짜를 고를 때마다 한 쪽 줄 수를 다시 재서 한 번 더 읽지 않게(fit-frame.tsx)
-  const box = "grid grid-cols-[42px_76px_minmax(0,1fr)_12px] min-h-[50px] items-center gap-x-2 px-4 py-1";
+  const box = "grid grid-cols-[42px_76px_minmax(0,1fr)_12px] min-h-[50px] items-center gap-x-2 px-4 py-2";
   const link = `relative ${box} hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky`;
   const body = (
     <>
@@ -91,11 +91,11 @@ function Row({ item: i, terms }: { item: ScheduleItem; terms: readonly string[] 
       <span className="min-w-0">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className={`shrink-0 rounded-sm px-1.5 text-tag leading-[18px] font-semibold ${TAG[i.tone]}`}>{i.tag}</span>
-          <span title={i.title} className="min-w-0 truncate text-body leading-snug font-bold text-ink">
+          <span title={i.title} className="min-w-0 truncate text-body leading-normal font-normal text-ink">
             <Marked text={i.title} terms={terms} />
           </span>
         </span>
-        <span title={i.sub} className="block truncate text-sub leading-snug text-muted">
+        <span title={i.sub} className="block truncate text-sub leading-normal text-muted">
           <Marked text={i.sub} terms={terms} />
         </span>
       </span>

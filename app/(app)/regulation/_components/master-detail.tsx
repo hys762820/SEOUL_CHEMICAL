@@ -11,8 +11,9 @@ import { Marked, markNode } from "./marked";
 //   오른쪽 상세가 길면 오른쪽 상자 안에서만 스크롤(다른 줄을 고르면 맨 위). 머리줄 메뉴가 상자 밖으로 펼쳐져야 해서 왼쪽 상자는 넘침을 자르지 않는다.
 //   (2026-12-08) 오른쪽 상자는 relative: 안쪽 링크의 sr-only(absolute) 글자가 상자 밖 페이지 기준으로 놓여 바깥 페이지가 빈 공간만큼 더 스크롤되던 것을 막는다.
 // - 좁은 화면: 높이 고정 없이 10줄, 오른쪽 상자 없이 한 줄씩 쌓고, 고른 줄(주소에 ?sel= 이 있을 때) 바로 아래에 상세.
-// - 상자: 흰 바탕, 1px 테두리 #dfe4ee, 모서리 6px. 머리줄: 옅은 회색 #f3f5f9, 13px 굵게, 아래 1px 선.
-//   줄: 위아래 6px(2026-12-12 11px에서 줄임, 노트북 화면에서 7줄) · 좌우 16px, 줄 사이 1px 옅은 선, 세로 가운데. 마우스를 올리면 아주 옅은 바탕. 고른 줄은 옅은 하늘색 #e8f4fb 만(왼쪽 띠 없음).
+// - 상자: 흰 바탕, 1px 테두리 #dfe4ee, 모서리 6px. 머리줄: 옅은 회색 #f3f5f9, 회색 글자 600, 아래 1px 선.
+//   줄(2026-12-13): 위아래 8px · 좌우 16px · 최소 높이 50px · 줄 간격 1.5, 이름·품목은 보통 굵기(팀 굵기 규칙에 500이 없어 400). 변경 내역이 좁아 칸이 위아래로 쌓일 때만 위아래 6px.
+//   줄 사이 1px 옅은 선, 세로 가운데. 마우스를 올리면 아주 옅은 바탕. 고른 줄은 옅은 하늘색 #e8f4fb 만(왼쪽 띠 없음).
 
 export const MD_BORDER = "border-[#dfe4ee]";
 export const MD_HEAD_BG = "bg-[#f3f5f9]";
@@ -24,9 +25,9 @@ export const MD_FILTER_ON = "text-[#1c6f99]";
 
 /** 왼쪽 표 칸: 품목 | 이름 + 작은 줄 | 날짜(오른쪽). 넓은 화면만 칸으로 나누고 좁은 화면은 쌓는다 */
 export const MD_COLS = "grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-0.5 md:max-xl:gap-x-2 md:grid-cols-[min(88px,22%)_minmax(0,1fr)_fit-content(39%)] md:items-center";
-// 변경 내역 전용. 작은 폭에서는 품목과 날짜를 위아래로 두고 이름·구분은 나란히 유지한다.
-const CHANGE_COLS = "grid grid-cols-[minmax(0,1fr)_min(32%,110px)] items-center gap-x-2 gap-y-0.5 @min-[430px]:grid-cols-[min(17%,88px)_minmax(0,1fr)_min(19%,104px)_112px] @min-[570px]:gap-x-4";
-const WIDE_CELL = "col-span-2 @min-[430px]:col-span-1";
+// 변경 내역 전용(2026-12-13): 품목 | 이름 | 구분 | 날짜. 1280px 화면에서도 한 줄로 나란히 두고, 휴대폰처럼 더 좁을 때만 품목과 날짜를 위아래로 쌓는다.
+const CHANGE_COLS = "grid grid-cols-[minmax(0,1fr)_min(32%,110px)] items-center gap-x-2 gap-y-0.5 @min-[380px]:grid-cols-[74px_minmax(0,1fr)_56px_102px] @min-[450px]:grid-cols-[74px_minmax(0,1fr)_var(--md-cat,78px)_var(--md-date,102px)] @min-[570px]:gap-x-4";
+const WIDE_CELL = "col-span-2 @min-[380px]:col-span-1";
 
 /** 품목 칸이 없는 표(알림 받는 사람): 이름 + 작은 줄 | 오른쪽 */
 export const MD_COLS_2 = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5";
@@ -41,7 +42,7 @@ export type MasterRow = {
    * 마우스를 올리면 전체 이름("글루콘산소다, 인산, …")이 뜬다. 없거나 하나면 item 글자 그대로 한 줄
    */
   itemNames?: string[];
-  title: string; // 이름(굵게, 한 줄로 자르고 전체는 title)
+  title: string; // 이름(한 줄로 자르고 전체는 title. 변경 내역은 긴 이름만 두 줄까지)
   titleLang?: string;
   sub?: ReactNode; // 이름 아래 작은 회색 한 줄
   date?: ReactNode; // 오른쪽 날짜(공간이 부족하면 줄바꿈)
@@ -58,6 +59,7 @@ export function MasterDetail({
   label,
   above,
   categoryColumn = false,
+  dateBadge = false,
   noItem = false,
   size,
   page,
@@ -74,6 +76,7 @@ export function MasterDetail({
   label: string; // 화면 읽기 프로그램용 목록 이름
   above?: ReactNode; // 왼쪽 상자 머리줄 위(조건 칩 등)
   categoryColumn?: boolean; // 변경 내역의 보조 문구를 별도 구분 열에 표시
+  dateBadge?: boolean; // 날짜 옆에 D-N 배지가 붙는 목록(변경 내역): 1440px 화면에서 날짜 칸을 넓히고 구분 칸을 줄인다
   noItem?: boolean; // 품목 칸 없이 두 칸(알림 받는 사람)
   size: number; // 지금 한 쪽 줄 수(?size=)
   page: number; // 지금 쪽(줄 수가 바뀌면 보던 첫 줄이 든 쪽으로)
@@ -84,7 +87,7 @@ export function MasterDetail({
         id={LIST_ANCHOR}
         aria-label={label}
         data-list-box
-        className={`${categoryColumn ? "@container" : ""} flex min-w-0 scroll-mt-4 flex-col overflow-visible rounded-card shadow-card border ${MD_BORDER} bg-white ${MD_FIT_HEIGHT}`}
+        className={`${categoryColumn ? "@container" : ""} ${dateBadge ? "[--md-cat:56px] [--md-date:144px]" : ""} flex min-w-0 scroll-mt-4 flex-col overflow-visible rounded-card shadow-card border ${MD_BORDER} bg-white ${MD_FIT_HEIGHT}`}
       >
         {above && <div data-list-above>{above}</div>}
         {head}
@@ -102,31 +105,31 @@ export function MasterDetail({
                       scroll={false}
                       data-row
                       aria-current={on ? "true" : undefined}
-                      className={`${categoryColumn ? CHANGE_COLS : noItem ? MD_COLS_2 : MD_COLS} px-4 py-1.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                      className={`${categoryColumn ? `${CHANGE_COLS} py-1.5 @min-[380px]:py-2` : `${noItem ? MD_COLS_2 : MD_COLS} py-2`} min-h-[50px] px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
                         on ? MD_SELECTED_BG : "hover:bg-canvas"
                       }`}
                     >
                       {!noItem &&
                         (r.itemNames && r.itemNames.length > 1 ? (
                           <span className={categoryColumn ? `min-w-0 ${WIDE_CELL}` : "min-w-0"} title={r.itemNames.join(", ")}>
-                            <span className="block truncate text-body leading-snug font-semibold text-brand-navy">{markNode(r.itemNames[0], highlight)}</span>
-                            <span className="block text-sub leading-snug text-muted">외 {r.itemNames.length - 1}개</span>
+                            <span className="block truncate text-body leading-normal font-normal text-ink">{markNode(r.itemNames[0], highlight)}</span>
+                            <span className="block text-sub leading-normal text-muted">외 {r.itemNames.length - 1}개</span>
                           </span>
                         ) : (
-                          <span title={typeof r.item === "string" ? r.item : undefined} className={`min-w-0 truncate text-body font-semibold text-brand-navy ${categoryColumn ? WIDE_CELL : ""}`}>{markNode(r.item, highlight)}</span>
+                          <span title={typeof r.item === "string" ? r.item : undefined} className={`min-w-0 truncate text-body leading-normal font-normal text-ink ${categoryColumn ? WIDE_CELL : ""}`}>{markNode(r.item, highlight)}</span>
                         ))}
                       <span className="min-w-0">
-                        <span lang={r.titleLang} title={r.title} className="block truncate text-body leading-snug font-bold text-ink">
+                        <span lang={r.titleLang} title={r.title} className={`${categoryColumn ? "line-clamp-2 break-keep [overflow-wrap:anywhere]" : "block truncate"} text-body leading-normal font-normal text-ink`}>
                           <Marked text={r.title} terms={highlight} />
                         </span>
-                        {!categoryColumn && r.sub && <span title={typeof r.sub === "string" ? r.sub : undefined} className="block truncate text-sub leading-snug text-muted">{markNode(r.sub, highlight)}</span>}
+                        {!categoryColumn && r.sub && <span title={typeof r.sub === "string" ? r.sub : undefined} className="block truncate text-sub leading-normal text-muted">{markNode(r.sub, highlight)}</span>}
                       </span>
                       {categoryColumn && (
-                        <span className="min-w-0 break-keep text-sub leading-snug text-muted [overflow-wrap:anywhere]">
+                        <span className="min-w-0 break-keep text-sub leading-normal text-muted [overflow-wrap:anywhere]">
                           {markNode(r.sub, highlight)}
                         </span>
                       )}
-                      {r.date ? <span className={`${categoryColumn ? WIDE_CELL : ""} min-w-0 text-body text-ink tabular-nums ${noItem ? "text-right whitespace-nowrap" : "break-keep [overflow-wrap:anywhere] md:text-right"}`}>{r.date}</span> : <span />}
+                      {r.date ? <span className={`${categoryColumn ? WIDE_CELL : ""} min-w-0 ${categoryColumn ? "text-sub" : "text-body"} text-ink tabular-nums ${noItem ? "text-right whitespace-nowrap" : "break-keep [overflow-wrap:anywhere] md:text-right"}`}>{r.date}</span> : <span />}
                     </Link>
                     {/* 좁은 화면: 고른 줄 바로 아래 상세 */}
                     {r.key === mobileOpenKey && <div className="border-t border-line-soft bg-white px-4 py-4 [overflow-wrap:anywhere] md:hidden">{detail}</div>}
@@ -165,7 +168,7 @@ function anchorOf(rows: MasterRow[], explicitKey: string | null, size: number, p
 /** 머리줄: 품목 | 이름 | 날짜 칸 이름(거르기 단추가 들어간다) */
 export function MasterHead({ item, title, category, date, noItem = false }: { category?: ReactNode; item?: ReactNode; title: ReactNode; date?: ReactNode; noItem?: boolean }) {
   return (
-    <div data-list-head className={`${category ? CHANGE_COLS : noItem ? MD_COLS_2 : MD_COLS} rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-body font-bold text-ink`}>
+    <div data-list-head className={`${category ? CHANGE_COLS : noItem ? MD_COLS_2 : MD_COLS} rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2.5 text-body font-semibold text-muted`}>
       {!noItem && <div className={category ? `min-w-0 ${WIDE_CELL}` : "min-w-0"}>{item}</div>}
       <div className="min-w-0">{title}</div>
       {category && <div className="min-w-0">{category}</div>}
@@ -215,7 +218,7 @@ export function DateBoxes({ boxes }: { boxes: { label: string; value: ReactNode;
     <div className="mb-4 flex flex-wrap gap-2">
       {boxes.map((b) => (
         <div key={b.label} className="min-w-[120px] rounded-md bg-canvas px-3 py-2">
-          <p className="text-sub font-semibold text-muted">{b.label}</p>
+          <p className="text-sub font-normal text-muted">{b.label}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body font-semibold text-ink tabular-nums">
             {b.value}
             {b.badge}
@@ -236,12 +239,12 @@ export function SummaryBoxes({ boxes, wideLast = false }: { boxes: { label: stri
       {boxes.map((b) => (
         <div key={b.label} className="min-w-0 rounded-md bg-canvas px-3 py-2 [overflow-wrap:anywhere]">
           {b.labelExtra ? (
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sub font-semibold text-muted">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sub font-normal text-muted">
               <p>{b.label}</p>
               {b.labelExtra}
             </div>
           ) : (
-            <p className="text-sub font-semibold text-muted">{b.label}</p>
+            <p className="text-sub font-normal text-muted">{b.label}</p>
           )}
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body font-semibold text-ink tabular-nums">
             {b.value}

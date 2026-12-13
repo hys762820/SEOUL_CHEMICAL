@@ -70,7 +70,7 @@ import type { AppliesCode, ListKind, ViewState } from "./view";
 // - 법령 줄 상세 아래에 그 법령 묶음(법률·시행령·시행규칙)의 지금 판·시행일·예고·국회 법률안(law-group-row.tsx LawGroupDetail),
 //   덤핑방지관세 규칙·무역위원회 공고 줄은 덤핑방지관세 묶음(antidumping-row.tsx AntidumpingDetail).
 // - "감시 중인 법령"(?watch=1, 옛 ?tab=laws): 예전 관련 법령 목록 그대로(laws-tab.tsx, 곧 시행 거르기·정렬·묶음 상세) + "← 변경 내역" 링크.
-// 구분 드롭다운은 규제·법령 오른쪽 열에 둔다. 시행일과 공포·발령일은 같은 크기로 표시한다.
+// 구분 드롭다운은 규제·법령 오른쪽 열에 둔다. 법령 줄 날짜 칸은 두 줄: "시행 YYYY-MM-DD"(30일 안이면 D-N 배지) / 작은 회색 "공포(고시는 발령) YYYY-MM-DD"(2026-12-13).
 //   상세 "판 비교"에 같은 법령의 판들. 메일 링크(하루 목록)로 지난 판을 열면 펼친 채. 감시 법령 묶음은 "이 법령 묶음" 접는 칸 안.
 // (2026-12-08, 61단계) 검색창: 표 위 줄 바로 위(search-row.tsx). 거르기는 서버(page.tsx 가 목록 읽기에 search-text.ts 함수를 넘김).
 //   표 상자 맨 위 "‘단어’ 검색 결과 N건 ×"·"기간 밖에 N건 더 있어요", 걸린 글자는 굵게(master-detail.tsx highlight).
@@ -234,7 +234,7 @@ export function ChangesTab({
           items={items}
         />
       }
-      title={<span className="sr-only">규제·법령</span>}
+      title="규제·법령"
       category={
         <HeaderMenu
           head
@@ -354,7 +354,6 @@ export function ChangesTab({
   }
 
   if (noticeMode) {
-    const attention = notices.attention;
     const list = notices.rows;
     const sel = list.find((n) => String(n.id) === view.sel) ?? list[0] ?? null;
     const rows: MasterRow[] = list.map((n: NoticeView) => ({
@@ -369,12 +368,6 @@ export function ChangesTab({
     return (
       <div>
         {toolbar}
-        {attention && (attention.due > 0 || attention.unknown > 0) && (
-          <div className="flex flex-wrap gap-3 py-2 text-sub text-brand-navy">
-            {attention.due > 0 && <a className="underline" href={viewHref(view, { sel: String(attention.dueId) })}>오늘부터 7일 이내 마감 {attention.due}건 · 가장 가까운 예고 보기</a>}
-            {attention.unknown > 0 && <a className="underline" href={viewHref(view, { sel: String(attention.unknownId) })}>마감일 원문 확인 {attention.unknown}건</a>}
-          </div>
-        )}
         <MasterDetail
           categoryColumn
         size={view.size}
@@ -419,7 +412,7 @@ export function ChangesTab({
       itemNames: lawRelated ? itemNamesOf(relatedFor(c)) : undefined,
       title: info.name,
       sub: `${info.kind} · ${info.role}`,
-      date: info.lawDates ? <LawDates {...info.lawDates} /> : info.dateMain,
+      date: info.lawDates ? <LawDates {...info.lawDates} today={today} /> : info.dateMain,
     };
   });
   // 상세 "판 비교"에 넘길 판들(법령 "개정" 줄만, 최근 판 먼저)
@@ -482,6 +475,7 @@ export function ChangesTab({
       {toolbar}
       <MasterDetail
         categoryColumn
+        dateBadge
         size={view.size}
         page={page}
         label="규제·법령 변경 내역"
@@ -527,14 +521,19 @@ function noticeListDate(n: NoticeView, today: string) {
   return `${state.kind === "open" ? "마감" : "종료"} ${dotDate(n.endsOn)}`;
 }
 
-/** 목록은 날짜만 표시한다. 남은 일수는 상세와 일정에서 확인한다. */
-function LawDates({ effectiveOn, promulgatedOn, word }: { effectiveOn: string | null; promulgatedOn: string | null; word: string }) {
+/** 법령 줄 날짜 칸. 시행이 오늘부터 30일 안이면 날짜 옆에 D-N(칸이 좁으면 날짜 바로 아래) */
+function LawDates({ effectiveOn, promulgatedOn, word, today }: { effectiveOn: string | null; promulgatedOn: string | null; word: string; today: string }) {
+  const days = effectiveOn ? Math.round((Date.parse(effectiveOn.slice(0, 10)) - Date.parse(today)) / 86_400_000) : null;
   return (
-    <span className="block text-sub">
-      {effectiveOn && <span className="block leading-snug">시행 {dotDate(effectiveOn)}</span>}
-      {!effectiveOn && <span className="block leading-snug text-muted">시행일 미확인</span>}
+    <span className="block leading-snug">
+      <span className="flex flex-wrap items-center gap-x-1 md:justify-end">
+        <span className="whitespace-nowrap">{effectiveOn ? `시행 ${dotDate(effectiveOn)}` : "시행일 미확인"}</span>
+        {days != null && days >= 0 && days <= 30 && (
+          <span className="rounded-full bg-brand-navy px-1.5 text-tag leading-4 font-semibold whitespace-nowrap text-white">{days === 0 ? "오늘" : `D-${days}`}</span>
+        )}
+      </span>
       {promulgatedOn && (
-        <span className="block leading-snug text-muted">
+        <span className="block whitespace-nowrap text-muted">
           {word} {dotDate(promulgatedOn)}
         </span>
       )}

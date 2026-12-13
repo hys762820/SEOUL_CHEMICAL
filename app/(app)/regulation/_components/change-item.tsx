@@ -395,7 +395,7 @@ function RevisionReason({ detail }: { detail: ChangeDetail }) {
       {detail.reason && (
         <>
           <p className="mb-1 font-bold text-brand-navy">{detail.reason.title}</p>
-          <p className="whitespace-pre-wrap">{detail.reason.lines.join("\n")}</p>
+          <p className="leading-relaxed whitespace-pre-wrap">{detail.reason.lines.join("\n")}</p>
         </>
       )}
       {detail.reasonFailed && <p>원문을 불러오지 못했습니다. 위 원문 링크에서 보세요.</p>}
@@ -582,7 +582,7 @@ function BeforeAfter({ c, labels }: { c: ChangeRow; labels?: { before: string; a
     value == null ? null : (
       <div className={`rounded-card border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
         <p className="mb-0.5 text-tag font-semibold text-ink">{label}</p>
-        <p className="whitespace-pre-wrap text-ink">{prettyDates(versionLines(value))}</p>
+        <p className="leading-relaxed whitespace-pre-wrap text-ink">{prettyDates(versionLines(value))}</p>
       </div>
     );
   const both = (

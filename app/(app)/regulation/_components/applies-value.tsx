@@ -30,5 +30,5 @@ export function BadgeExtra({ applies, label, tip }: { applies: Applies; label: s
 }
 
 export function ShortValue({ text }: { text: string }) {
-  return <span className="block min-w-0 font-semibold text-balance break-keep text-ink">{text}</span>;
+  return <span className="block min-w-0 leading-relaxed font-semibold text-balance break-keep text-ink">{text}</span>;
 }

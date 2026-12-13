@@ -1,7 +1,4 @@
 import Link from "next/link";
-import { Suspense } from "react";
-import type { ScheduleData } from "../_lib/schedule-load";
-import { inRange } from "../_lib/schedule-view";
 import { viewHref } from "./view";
 import type { Tab, ViewState } from "./view";
 import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
@@ -15,19 +12,7 @@ const TABS: { tab: Tab; label: string }[] = [
   { tab: "recipients", label: "알림 받는 사람" },
 ];
 
-/** 탭 이름 옆 7일 이내 일정 수(남색 동그라미). 0건이거나 읽지 못했으면 없음 */
-async function SoonCount({ schedule }: { schedule: Promise<ScheduleData | null> }) {
-  const n = (await schedule)?.items.filter((i) => inRange(i.days, 7)).length ?? 0;
-  if (n === 0) return null;
-  return (
-    <span aria-label={`7일 이내 ${n}건`} className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand-navy px-1 text-tag leading-none font-semibold text-white tabular-nums">
-      {n}
-    </span>
-  );
-}
-
-/** schedule: 일정 읽기(page.tsx). 화면이 기다리지 않게 건수만 나중에 채운다 */
-export function Tabs({ view, schedule }: { view: ViewState; schedule: Promise<ScheduleData | null> }) {
+export function Tabs({ view }: { view: ViewState }) {
   return (
     <nav className={`mb-4 ${TAB_LIST}`}>
       {TABS.map((t) => {
@@ -43,11 +28,6 @@ export function Tabs({ view, schedule }: { view: ViewState; schedule: Promise<Sc
             aria-current={active ? "page" : undefined}
           >
             {t.label}
-            {t.tab === "schedule" && (
-              <Suspense fallback={null}>
-                <SoonCount schedule={schedule} />
-              </Suspense>
-            )}
           </Link>
         );
       })}

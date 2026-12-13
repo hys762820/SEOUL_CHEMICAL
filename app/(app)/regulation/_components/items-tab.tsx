@@ -133,7 +133,7 @@ export function ItemsTab({
             )}
             <div
               data-list-head
-              className={`flex items-center justify-between gap-2 border-b ${view.q.trim() ? "" : "rounded-t-card"} ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-body font-bold text-ink`}
+              className={`flex items-center justify-between gap-2 border-b ${view.q.trim() ? "" : "rounded-t-card"} ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2.5 text-body font-semibold text-muted`}
             >
               <span>품목</span>
               <span className="text-sub font-semibold whitespace-nowrap text-muted">수입요건 · 위험 · 반덤핑</span>
@@ -160,7 +160,7 @@ export function ItemsTab({
                       >
                         <span className="w-6 shrink-0 text-right text-body text-ink tabular-nums">{d.item.no}</span>
                         <span className="min-w-0 flex-1">
-                          <span title={d.item.nameKo} className="block truncate text-body leading-snug font-bold text-ink">
+                          <span title={d.item.nameKo} className="block truncate text-body leading-normal font-normal text-ink">
                             <Marked text={d.item.nameKo} terms={terms} />
                           </span>
                           {/* CAS와 상태를 함께 표시하고, 칸이 좁으면 배지 단위로 줄을 나눈다 */}

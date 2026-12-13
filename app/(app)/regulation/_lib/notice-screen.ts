@@ -103,7 +103,7 @@ export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
 }
 
 /** outside = 검색(?q=)이 있을 때만: 검색에는 걸리지만 기간 밖이라 빠진 예고 수(61단계) */
-export type NoticesPage = { rows: NoticeView[]; total: number; page: number; pageCount: number; pageSize: number; attention?: { due: number; unknown: number; dueId?: number; unknownId?: number }; outside?: number };
+export type NoticesPage = { rows: NoticeView[]; total: number; page: number; pageCount: number; pageSize: number; outside?: number };
 
 /**
  * 예고 목록 정렬(2026-12-05: 정렬 기준 = 날짜 칸 "의견 마감"). new = 마감 가까운 순(기본), old = 마감 먼 순(예전 ?sort=old).
@@ -157,14 +157,8 @@ export async function loadNoticesPage(
     if (error) console.warn("후속 공포·발령 조회 실패", error.code);
     else for (const n of closed) n.followUp = nextPublication(n, data ?? [], today);
   }
-  const due = rows.filter((n) => {
-    const state = noticeState(n, today);
-    return state.kind === "open" && state.dDay <= 7;
-  }).sort((a, b) => compareByDeadline(a, b, "new", today));
-  const unknown = rows.filter((n) => noticeState(n, today).kind === "check");
   return {
     rows: visible,
-    attention: { due: due.length, unknown: unknown.length, dueId: due[0]?.id, unknownId: unknown[0]?.id },
     total,
     page,
     pageCount,
