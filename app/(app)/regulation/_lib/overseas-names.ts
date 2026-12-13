@@ -128,7 +128,8 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     enCheck: "같음: 한국환경공단 \"Sodium tripolyphosphate\"",
   },
   14: { // 글루콘산소다
-    en: "sodium D-gluconate", zh: "葡萄糖酸钠", ja: "グルコン酸ナトリウム", vi: "", de: "Natriumgluconat", sv: "",
+    // 베트남 검색명 근거: QCVN 4-14:2010/BYT, 부록 11 (527-07-1)
+    en: "sodium D-gluconate", zh: "葡萄糖酸钠", ja: "グルコン酸ナトリウム", vi: "Natri gluconat", de: "Natriumgluconat", sv: "",
     source: "Wikidata Q264552 (CAS 527-07-1, 2026-12-02)",
     enCheck: "같음: 한국환경공단 \"Sodium D-gluconate\"",
   },
@@ -174,7 +175,8 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     enCheck: "같음: 한국환경공단 \"Formic acid sodium salt; Sodium formate\"",
   },
   23: { // MAP
-    en: "monobasic ammonium phosphate", zh: "磷酸二氢铵", ja: "リン酸二水素アンモニウム", vi: "", de: "Ammoniumdihydrogenphosphat", sv: "",
+    // 베트남 검색명 근거: QCVN 106:2025/BNNMT, MAP NH4H2PO4 (PubChem CID 24402, 7722-76-1)
+    en: "monobasic ammonium phosphate", zh: "磷酸二氢铵", ja: "リン酸二水素アンモニウム", vi: "Monoamoni phosphat", de: "Ammoniumdihydrogenphosphat", sv: "",
     source: "Wikidata Q419087 (CAS 7722-76-1, 2026-12-02)",
     enCheck: "다름: 한국환경공단 \"Ammonium dihydrogenorthophosphate\"",
     enAlt: ["Ammonium dihydrogenorthophosphate", "monoammonium phosphate", "ammonium dihydrogen phosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
@@ -192,23 +194,26 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     enAlt: ["Phosphoric acid monopotassium salt","Potassium dihydrogen orthophosphate", "monopotassium phosphate", "potassium dihydrogen phosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
   },
   26: { // CMC
-    // 영어만 2026-12-09(86단계) 담당자가 정한 이름(Wikidata 항목이 2개라 다른 언어는 비워 둔다)
+    // 영어만 2026-12-09(86단계) 담당자가 정한 이름(Wikidata 항목이 2개라 언어별로 별도 확인)
     // 일본어는 2026-12-10(88단계) 담당자 결정. 다른 표기는 JA_ALT
-    en: "sodium carboxymethyl cellulose", zh: "", ja: "カルボキシメチルセルロースナトリウム", vi: "", de: "", sv: "",
+    // 베트남 검색명 근거: QCVN 4-21:2011/BYT (9004-32-4)
+    en: "sodium carboxymethyl cellulose", zh: "", ja: "カルボキシメチルセルロースナトリウム", vi: "Natri carboxymethyl cellulose", de: "", sv: "",
     source: "비움: Wikidata 항목 2개(Q21012207, Q72515598) (CAS 9004-32-4, 2026-12-02). 영어는 2026-12-09 담당자 결정",
     enCheck: "한국환경공단 \"Cellulose, carboxymethyl ether, sodium salt\"",
     enAlt: ["carboxymethyl cellulose"], enAltSource: "2026-12-09 담당자 결정(86단계)",
   },
   27: { // 포도당
-    // 영어만 2026-12-09(86단계) 담당자가 정한 이름(Wikidata 항목이 2개라 다른 언어는 비워 둔다)
+    // 영어만 2026-12-09(86단계) 담당자가 정한 이름(Wikidata 항목이 2개라 언어별로 별도 확인)
     // 일본어는 2026-12-10(88단계) 담당자 결정(예: ぶどう糖·グルコース). 다른 표기는 JA_ALT
-    en: "glucose", zh: "", ja: "ぶどう糖", vi: "", de: "", sv: "",
+    // 베트남 검색명 근거: nifc.gov.vn/chi-tiet-mau-chuan-chat-chuan?id=119 (50-99-7)
+    en: "glucose", zh: "", ja: "ぶどう糖", vi: "Glucose", de: "", sv: "",
     source: "비움: Wikidata 항목 2개(Q37525, Q21036645) (CAS 50-99-7, 2026-12-02). 영어는 2026-12-09 담당자 결정",
     enCheck: "한국환경공단 \"D-Glucose; dextrose, glucolin, glucose\"",
     enAlt: ["dextrose"], enAltSource: "2026-12-09 담당자 결정(86단계, 한국환경공단 영문명에도 있음)",
   },
   28: { // HPMC
-    en: "hypromellose", zh: "羟丙甲纤维素", ja: "ヒプロメロース", vi: "", de: "Hydroxypropylmethylcellulose", sv: "hydroxipropylmetylcellulosa",
+    // 베트남 검색명 근거: heza.gov.vn 공개 환경 자료 Magnetec 30쪽 (9004-65-3)
+    en: "hypromellose", zh: "羟丙甲纤维素", ja: "ヒプロメロース", vi: "Hydroxypropyl methylcellulose", de: "Hydroxypropylmethylcellulose", sv: "hydroxipropylmetylcellulosa",
     source: "Wikidata Q423846 (CAS 9004-65-3, 2026-12-02)",
     enCheck: "다름: 한국환경공단 \"Cellulose, 2-hydroxypropyl methyl ester; Hydroxypropyl methyl cellulose\"",
     enAlt: ["Cellulose, 2-hydroxypropyl methyl ester","Hydroxypropyl methyl cellulose"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
