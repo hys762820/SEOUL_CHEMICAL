@@ -127,6 +127,10 @@ export type RouteSnapshot = {
 /** 같은 노선인지 볼 때 쓰는 열쇠 (견적번호 순서) */
 export const stopKeyOf = (stops: { quoteNos: string[] }[]) => stops.map((s) => s.quoteNos.join("+")).join("/");
 
+/** 보낸 링크의 열쇠: 사무실이 [빼기]로 뺀 곳(seq)은 뺀다. 확정 노선 열쇠(뺀 곳 제외)와 맞춰 보기 위해 */
+export const liveStopKeyOf = (stops: { seq: number; quoteNos: string[] }[], cancelled: ReadonlySet<number> | undefined) =>
+  stopKeyOf(cancelled?.size ? stops.filter((s) => !cancelled.has(s.seq)) : stops);
+
 /**
  * 다시 보낼 때 무엇이 바뀌었나 (기사님 문자에 적는다). 예: "A-1 빠짐 · A-2 추가 · 순서 바뀜"
  * 배송지는 견적번호(없으면 아파트 이름)로 같은 곳인지 본다.

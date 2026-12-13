@@ -180,6 +180,13 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
 
   // 확정 노선: 바뀐 날짜는 통째로 바꾼다
   for (const [date, list] of Object.entries(c.locks)) {
+    // 관리자 모드 [빼기] 표시는 화면이 아직 모를 수 있다 (다른 창에서 뺌). 같은 기사 · 운행의 같은 견적이면 표시를 남긴다
+    const before = must<{ truck_id: string; trip_no: number; stops: LockedTrip["stops"] | null }[]>(
+      await db.from("quote_delivery_locks").select("truck_id, trip_no, stops").eq("delivery_date", date),
+      "확정 운행 읽기",
+    );
+    const cut = new Set(before.flatMap((r) => (r.stops ?? []).filter((x) => x.cancelled).flatMap((x) => x.keys.map((k) => `${r.truck_id}#${r.trip_no}#${k}`))));
+    const wasCut = (l: LockedTrip, keys: string[]) => keys.some((k) => cut.has(`${l.truckId}#${l.tripNo}#${k}`));
     must(await db.from("quote_delivery_locks").delete().eq("delivery_date", date), "확정 운행 지우기");
     if (list.length)
       must(
@@ -191,7 +198,12 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
             driver_name: l.driverName,
             capacity_kg: l.capacityKg,
             region_id: l.regionId,
-            stops: l.stops.map((s) => ({ keys: s.keys.filter(isQuoteNo), pieceKg: s.pieceKg, ...(s.lateOk ? { lateOk: String(s.lateOk).slice(0, 60) } : {}) })),
+            stops: l.stops.map((s) => ({
+              keys: s.keys.filter(isQuoteNo),
+              pieceKg: s.pieceKg,
+              ...(s.lateOk ? { lateOk: String(s.lateOk).slice(0, 60) } : {}),
+              ...(s.cancelled || wasCut(l, s.keys) ? { cancelled: true as const } : {}),
+            })),
             start_min: l.startMin != null && l.startMin >= 0 && l.startMin < 1440 ? Math.round(l.startMin) : null,
             depot_pick: typeof l.depotPick === "string" && l.depotPick.trim() ? l.depotPick.trim().slice(0, 100) : null,
             updated_at: now,

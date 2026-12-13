@@ -64,6 +64,7 @@ export function ListBuilder({
   locked,
   sentOf = () => false,
   pendingOf = () => false,
+  returnedOf = () => null,
   noDate,
   onAdd,
   onRemove,
@@ -90,6 +91,8 @@ export function ListBuilder({
   sentOf?: (s: Stop) => boolean;
   /** 아직 불러오는 중인 곳 (위치를 찾는 중) */
   pendingOf?: (s: Stop) => boolean;
+  /** 관리자 모드 [빼기]로 대기 목록에 돌아온 곳: 뺀 날짜 (YYYY-MM-DD), 아니면 null */
+  returnedOf?: (s: Stop) => string | null;
   /** 배차 날짜를 아직 안 골랐으면 넣기를 막는다 */
   noDate: boolean;
   onAdd: (list: Stop[]) => void;
@@ -316,6 +319,11 @@ export function ListBuilder({
                         <div className={`flex flex-wrap items-center gap-1.5 ${isIn ? "opacity-50" : ""}`}>
                           <OrderDate u={u} />
                           {u?.urgent && <span className={badge.blocked}>긴급 {u.days}일</span>}
+                          {returnedOf(s) && (
+                            <span className={badge.differ} title="출발 뒤 일정이 바뀌어 관리자 모드에서 뺀 곳입니다. 배차 이력에는 '빠짐'으로 남아 있습니다.">
+                              빠짐에서 돌아옴 ({md(returnedOf(s)!)})
+                            </span>
+                          )}
                           {/* 관공서는 아래 [관공서 ✓] 버튼이 보여 주므로 여기서는 지하·독차만 */}
                           <SoloTag stop={s} hideGov />
                           <NewAreaTag stop={s} />

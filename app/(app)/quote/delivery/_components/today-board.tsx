@@ -302,12 +302,18 @@ export function TodayBoard({
     });
   }
 
-  /** [빼기]: 일정이 바뀐 곳. 기사 화면에 '빠짐 · 안 가도 됩니다', 진행 기록은 그대로 */
+  /** [빼기]: 일정이 바뀐 곳. 기사 화면에 '빠짐 · 안 가도 됩니다', 진행 기록은 그대로, 그곳은 배차 대기 목록으로 돌아간다 */
   function cancelStop(l: OfficeLinkView, seq: number, apt: string) {
-    if (!window.confirm(`${apt}을(를) 이 운행에서 뺄까요?\n\n기사님 화면에 "빠짐 · 일정이 바뀌어 이 곳은 안 가도 됩니다"로 바로 보입니다.\n지금까지 진행 기록은 그대로 남습니다.`)) return;
+    if (
+      !window.confirm(
+        `${apt}을(를) 이 운행에서 뺄까요?\n\n기사님 화면에 "빠짐 · 일정이 바뀌어 이 곳은 안 가도 됩니다"로 바로 보입니다.\n이 곳은 배차 대기 목록으로 돌아가 다른 날 다시 배차할 수 있습니다.\n배차 이력에는 '빠짐'으로 남습니다.\n\n이미 실은 물건은 창고로 되돌려야 하는지 따로 챙겨 주세요.`,
+      )
+    )
+      return;
     void run(async () => {
       const r = await officePress(l.token, "fail", seq, `${CANCEL_MARK}일정 변경 (사무실)`);
       if (!r.ok) setNotice(r.error);
+      else setNotice(r.notice ?? `${apt}: 뺐습니다. 배차 대기 목록으로 돌아갔습니다.`);
     });
   }
 

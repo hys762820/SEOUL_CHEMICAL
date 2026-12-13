@@ -28,11 +28,84 @@ const td = "border border-line px-2 py-1.5";
 /** 근교 묶기로 고를 수 있는 거리 (km). 회의: 근교 3~15km */
 const SPAN_OPTIONS = [3, 5, 10, 15];
 
+type PlanMainProps = Parameters<typeof PlanMain>[0];
+
+/**
+ * 배차 계획 탭 (2026-12-13 사용자 요청: [다음: 배차 계획]을 누르면 바로 출고 창고 · 기사님 고르기가 보이게).
+ * 도로 거리표(TMAP)를 받는 동안에도 창고 · 기사님을 먼저 고른다. 계획(plan)은 거리표를 받은 뒤 생긴다.
+ * 고르는 화면은 계획이 생겨도 같은 자리에 그대로 둔다 (고르던 체크가 사라지지 않게).
+ */
+export function PlanView({
+  plan,
+  waiting,
+  lockedDriver,
+  ...props
+}: Omit<PlanMainProps, "plan"> & {
+  /** 아직 거리표를 받는 중이면 null */
+  plan: Plan | null;
+  /** 계획이 없을 때 보이는 줄 (도로 거리 받는 중 · [계획 보기]) */
+  waiting: React.ReactNode;
+  /** 확정 운행이 있는 기사 (계획이 없을 때 쓴다) */
+  lockedDriver: (id: string) => boolean;
+}) {
+  const depotTable = (compact: boolean) => (
+    <LineDepotsTable
+      stops={props.depotStops}
+      depots={props.depots}
+      map={props.lineDepots}
+      auto={props.lineAuto}
+      locked={props.depotLocked}
+      onPick={props.onLineDepots}
+      onDepotsChanged={props.onDepotsChanged}
+      compact={compact}
+      open={false}
+    />
+  );
+  // ① 출고 창고 + 오늘 나오는 기사님 고르기. 고르기 전에는 이것만 보인다
+  if (!props.driversPicked) {
+    const depotBlock = !props.depots.length ? "창고를 먼저 등록하세요 (출고 창고 → 창고 관리)" : props.depotMissing > 0 ? `출고 창고를 안 고른 곳 ${props.depotMissing}곳` : null;
+    return (
+      <div className="flex flex-col gap-4">
+        {depotTable(false)}
+        <PickDrivers
+          drivers={props.drivers}
+          locked={(id) => (plan ? !!plan.locked[id] : lockedDriver(id))}
+          fromLast={props.pickedFromLast}
+          govCount={props.depotStops.filter((s) => s.gov).length}
+          need={
+            plan
+              ? {
+                  small: plan.recommend.drivers,
+                  big: Math.ceil(plan.trips.filter((t) => t.solo === "관공서").length / Math.max(1, props.tripsPerTruck)),
+                  stops: props.depotStops.length,
+                  kg: plan.totalKg,
+                  trips: plan.trips.length,
+                }
+              : null
+          }
+          dateLabel={props.dateLabel}
+          blocked={depotBlock}
+          onConfirm={props.onConfirmPick}
+        />
+        {plan ? null : waiting}
+      </div>
+    );
+  }
+  // 기사님은 골랐는데 거리표를 아직 받는 중
+  if (!plan)
+    return (
+      <div className="flex flex-col gap-4">
+        {depotTable(true)}
+        {waiting}
+      </div>
+    );
+  return <PlanMain {...props} plan={plan} />;
+}
+
 /**
  * 배차 계획: 오늘 배송 합계(권역은 보기용) → 추천 → 기사·규칙 조정 → [이 계획으로 배차]
  */
-
-export function PlanView({
+function PlanMain({
   plan,
   stopById,
   dateLabel,
@@ -41,9 +114,7 @@ export function PlanView({
   drivers,
   onDriversChange,
   onAutoFit,
-  driversPicked,
-  pickedFromLast,
-  onConfirmPick,
+  // driversPicked · pickedFromLast · onConfirmPick 은 고르기 화면(PlanView)이 쓴다
   onRepick,
   maxStops,
   onMaxStops,
@@ -301,31 +372,7 @@ export function PlanView({
     <LineDepotsTable stops={depotStops} depots={depots} map={lineDepots} auto={lineAuto} locked={depotLocked} onPick={onLineDepots} onDepotsChanged={onDepotsChanged} compact={compact} open={depotOpen} />
   );
 
-  // ① 오늘 나오는 기사님을 먼저 고른다. 고르기 전에는 이것만 보인다
-  if (!driversPicked) {
-    return (
-      <div className="flex flex-col gap-4">
-        {depotTableOf(false)}
-        <PickDrivers
-          drivers={drivers}
-          locked={(id) => !!lockedOf(id)}
-          fromLast={pickedFromLast}
-          govCount={depotStops.filter((s) => s.gov).length}
-          need={{
-            small: rec.drivers,
-            big: Math.ceil(plan.trips.filter((t) => t.solo === "관공서").length / Math.max(1, tripsPerTruck)),
-            stops: depotStops.length,
-            kg: plan.totalKg,
-            trips: plan.trips.length,
-          }}
-          dateLabel={dateLabel}
-          blocked={depotBlock}
-          onConfirm={onConfirmPick}
-        />
-      </div>
-    );
-  }
-
+  // ① 출고 창고 · 기사님 고르기는 PlanView 가 먼저 보인다 (driversPicked 가 false 면 여기 오지 않음)
   return (
     <div className="flex flex-col gap-4">
       {/* ① 출고 창고: 품목마다 창고 (다 골라야 배차) */}
@@ -875,8 +922,8 @@ function PickDrivers({
   blocked,
   onConfirm,
 }: {
-  /** 오늘 필요한 기사님 (어림): 5톤 기준 추천 인원(plan.recommend) + 관공서 큰 차. 고르기 전에 보여 준다 */
-  need: { small: number; big: number; stops: number; kg: number; trips: number };
+  /** 오늘 필요한 기사님 (어림): 5톤 기준 추천 인원(plan.recommend) + 관공서 큰 차. 고르기 전에 보여 준다. null = 도로 거리를 받는 중이라 아직 모름 */
+  need: { small: number; big: number; stops: number; kg: number; trips: number } | null;
   drivers: Driver[];
   locked: (id: string) => boolean;
   fromLast: boolean;
@@ -929,7 +976,8 @@ function PickDrivers({
       <h2 className={sectionTitle}>{dateLabel}에 나오는 기사님</h2>
       {/* 한 줄: 왼쪽 오늘 필요 인원 · 오른쪽 기사 관리 링크 */}
       <div className="mb-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        {need.trips > 0 && (
+        {!need && <p className="m-0 text-body text-muted">필요 인원은 도로 거리를 받은 뒤 나와요</p>}
+        {need && need.trips > 0 && (
           <p className="m-0 text-body text-ink">
             오늘 필요: <b>5톤 기사님 {need.small}명</b>
             {need.big > 0 && (
@@ -945,6 +993,14 @@ function PickDrivers({
           const picked = list.filter((d) => on.has(d.id) || locked(d.id));
           const big = picked.filter((d) => isBigTruck(tons[d.id] ?? d.capacityKg)).length;
           const small = picked.length - big;
+          // 필요 인원을 아직 모르면(도로 거리 받는 중) 고른 수만
+          if (!need)
+            return (
+              <span className="text-body tabular-nums">
+                <span className="mr-2 text-line">|</span>
+                고른 기사님 <b>{picked.length}명</b>
+              </span>
+            );
           const short = Math.max(0, need.small - small) + Math.max(0, need.big - big);
           const extra = Math.max(0, small - need.small) + Math.max(0, big - need.big);
           return (

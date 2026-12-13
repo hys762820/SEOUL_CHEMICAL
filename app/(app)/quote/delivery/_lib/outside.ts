@@ -5,7 +5,7 @@
 import { tripLabel } from "./trip-label";
 import { formatDate } from "../../../../../lib/shared/date-format";
 import { stopKeys } from "./confirmations";
-import type { LockedTrip, Locks } from "./locks";
+import { cancelledDates, liveStops, type LockedTrip, type Locks } from "./locks";
 import type { OutsideChange, StoreSnapshot } from "./store";
 import type { RoutedVehicle, Stop } from "./types";
 
@@ -41,7 +41,10 @@ export function findAffected(p: {
   const { change, before, after } = p;
   const quotes = [...new Set([...change.dates, ...change.windows, ...change.contacts])];
   const out: Affected[] = [];
+  // 관리자 모드 [빼기]로 대기 목록에 돌아간 곳: 배송일이 지워진 것이 정상이라 알리지 않는다
+  const cut = cancelledDates(after.locks);
   for (const q of quotes) {
+    if (cut[q] && !after.dates[q]) continue;
     const s = p.stops.find((x) => stopKeys(x).includes(q));
     if (!s) continue;
     let inRoute: Affected["inRoute"] = null;
@@ -54,7 +57,7 @@ export function findAffected(p: {
     }
     let inLock: Affected["inLock"] = null;
     for (const [date, list] of Object.entries(p.locks)) {
-      const l: LockedTrip | undefined = list.find((x) => x.stops.some((y) => y.keys.includes(q)));
+      const l: LockedTrip | undefined = list.find((x) => liveStops(x).some((y) => y.keys.includes(q)));
       if (l) {
         inLock = { date, truckId: l.truckId, tripNo: l.tripNo, label: `${md(date)} ${l.driverName} ${l.tripNo}번째 운행 (확정)` };
         break;

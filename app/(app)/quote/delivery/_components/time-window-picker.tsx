@@ -193,7 +193,7 @@ function TimeGrid({
       setFrom(t);
       setTo(null);
       setStep("to");
-      onChange({ from: t, to: null });
+      // 첫 칸은 기억만 한다. 저장은 둘째 칸이나 [적용]에서 (Esc·바깥 누르면 취소)
       return;
     }
     setTo(t);
@@ -305,7 +305,12 @@ function TimeGrid({
         >
           지우기
         </button>
-        <button type="button" className="h-8 cursor-pointer rounded-md bg-brand-navy px-4 text-body font-bold text-white hover:bg-brand-navy-hover" onClick={() => (typedFrom || typedTo ? applyTyped() : onDone())}>
+        <button type="button" className="h-8 cursor-pointer rounded-md bg-brand-navy px-4 text-body font-bold text-white hover:bg-brand-navy-hover" onClick={() => {
+            if (typedFrom || typedTo) return applyTyped();
+            // 시작 칸만 눌렀으면 '그 시간부터'로 저장
+            if (step === "to" && from != null) onChange({ from, to: null });
+            onDone();
+          }}>
           적용
         </button>
       </div>
