@@ -29,6 +29,7 @@ import type { ListItem } from "./_lib/item-list";
 import { alertingStreaks, failureStreaks, loadRecentRuns } from "./_lib/failure-streak";
 import type { FailureStreak, RunRecord } from "./_lib/failure-streak";
 import { failureNotice, safeItem } from "./_lib/failure-cause";
+import { FAILURE_NOTICE_ON } from "./_lib/failure-notice";
 import { FailurePopup } from "./_components/failure-popup";
 import type { PopupFailure } from "./_components/failure-popup";
 import { ChangesTab } from "./_components/changes-tab";
@@ -55,7 +56,7 @@ import { itemWordsMap, searchTerms } from "./_lib/list-search";
 import { changeHaystack, matcher, noticeHaystack, overseasHaystack } from "./_components/search-text";
 import type { SearchContext } from "./_components/search-text";
 
-// 규제 화면: 안내 띠 → 요약 카드 4개(국내 변경·위험물·HS 코드 변경·새 해외 문서·다가오는 일정, 제목 줄 오른쪽에 기준·확인 시각) → 탭(변경 내역 / 시행·대응 일정 / 현재 적용 규제 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
+// 규제 화면: 안내 띠 → 요약 카드 4개(국내 변경·위험물·HS 코드 변경·새 해외 문서·다가오는 일정, 제목 줄 오른쪽에 기준·확인 시각) → 탭(변경 내역 / 해외 규제 / 시행·대응 일정 / 현재 적용 규제 / 알림 받는 사람) → 출처·안내 두 줄.
 // 탭 화면은 "왼쪽 표 + 오른쪽 상세"(2026-12-05, _components/master-detail.tsx). 고른 줄은 ?sel= 이고, 그 줄의 상세까지 여기(서버)서 그려 보낸다.
 // 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
 // 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
@@ -301,7 +302,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         />
       )}
       {view.tab === "recipients" && <RecipientsTab recipients={recipients} />}
-      <FailurePopup failures={popupFailures(streaks, items)} today={today} />
+      {/* 이관 전까지 꺼 둠(failure-notice.ts) */}
+      {FAILURE_NOTICE_ON && <FailurePopup failures={popupFailures(streaks, items)} today={today} />}
       {/* 맨 아래 출처(모든 탭 같은 한 줄 + 참고용 안내 + 펼치면 국내·해외 출처·라이선스, site-sources.tsx) */}
       <SiteSources auAccessedOn={overseasSummary.auAccessedOn ?? today} billCheckedOn={await loadBillCheckedOn(db)} />
     </>

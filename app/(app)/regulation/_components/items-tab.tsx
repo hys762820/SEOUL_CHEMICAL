@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MD_BORDER, MD_FIT_HEIGHT, MD_HEAD_BG, MD_SELECTED_BG } from "./master-detail";
+import { FIT_LINK, FIT_ROW, MD_BORDER, MD_FIT_HEIGHT, MD_HEAD_BG, MD_SELECTED_BG, fitList } from "./master-detail";
 import { FitFrame } from "./fit-frame";
 import { LIST_ANCHOR, Pager } from "./pager";
 import { RowKeys } from "./row-keys";
@@ -24,10 +24,10 @@ import { searchTerms } from "../_lib/list-search";
 // 목록 보기: 왼쪽 품목 목록(링크, 키보드로 고름, 높이는 오른쪽 상세 아래 끝에 맞춤(최소 480px), 그 안에서만 스크롤) + 오른쪽 상세. 고른 품목은 주소 ?item=번호(없거나 검색 결과에 없으면 첫 품목,
 //   검색 결과가 1개면 그 품목). 변경 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
 // 한눈에 보기: 품목 × 법령 표(items-grid.tsx).
-// 오른쪽 상세는 item-detail.tsx(한눈에 칸 5개 등). 왼쪽 목록은 품목 | HS 코드 | CAS 번호 세 칸(2026-12-13, 예전 번호·점 3개·범례는 없앰).
+// 오른쪽 상세는 item-detail.tsx(한눈에 칸 5개 등). 왼쪽 목록은 품목 | CAS 번호 두 칸(2026-12-13, HS 코드는 상세에만. 예전 번호·점 3개·범례는 없앰).
 
-/** 왼쪽 목록 칸: 품목 | HS 코드 | CAS 번호 */
-const ITEM_COLS = "grid grid-cols-[minmax(0,1fr)_86px_82px] items-center gap-x-2";
+/** 왼쪽 목록 칸: 품목 | CAS 번호(HS 코드는 상세의 이름 아래 줄) */
+const ITEM_COLS = "grid grid-cols-[minmax(0,1fr)_96px] items-center gap-x-2";
 
 const hsMissing = (d: ItemDetail) => d.slots.some((s) => s.enabled && !s.inHsList);
 
@@ -136,22 +136,20 @@ export function ItemsTab({
               className={`${ITEM_COLS} border-b ${view.q.trim() ? "" : "rounded-t-card"} ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2.5 text-body font-semibold text-muted`}
             >
               <span>품목</span>
-              <span>HS 코드</span>
               <span>CAS 번호</span>
             </div>
             <RowKeys className="flex-1 md:min-h-0 md:overflow-y-auto">
-              <ul className="divide-y divide-line-soft">
+              <ul data-fit-list className={`divide-y divide-line-soft ${fitList(pageItems.length, view.size)}`}>
                 {pageItems.map((d) => {
                   const on = selected?.item.no === d.item.no;
-                  const codes = d.slots.filter((x) => x.enabled).map((x) => x.code);
                   return (
-                    <li key={d.item.no}>
+                    <li key={d.item.no} className={FIT_ROW}>
                       <Link
                         href={viewHref(view, { item: d.item.no, page })}
                         scroll={false}
                         data-row
                         aria-current={on ? "true" : undefined}
-                        className={`${ITEM_COLS} min-h-[50px] px-4 py-[11px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                        className={`${ITEM_COLS} ${FIT_LINK} min-h-[50px] px-4 py-[11px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
                           on ? MD_SELECTED_BG : "hover:bg-canvas"
                         }`}
                       >
@@ -167,10 +165,6 @@ export function ItemsTab({
                               {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
                             </span>
                           )}
-                        </span>
-                        <span title={codes.join(", ") || undefined} className="min-w-0 text-body leading-normal text-ink tabular-nums">
-                          {codes.length ? <Marked text={codes[0]} terms={terms} /> : "-"}
-                          {codes.length > 1 && <span className="block text-sub text-muted">외 {codes.length - 1}개</span>}
                         </span>
                         <span className="min-w-0 text-body leading-normal text-ink tabular-nums">{d.item.cas ? <Marked text={d.item.cas} terms={terms} /> : "-"}</span>
                       </Link>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { inRange, nearestFirst, type ScheduleItem, type ScheduleTone } from "../_lib/schedule-view";
 import { DdayBadge } from "./dday-badge";
 import { Marked } from "./marked";
-import { MD_BORDER, MD_FIT_HEIGHT, MD_HEAD_BG } from "./master-detail";
+import { FIT_ROW, MD_BORDER, MD_FIT_HEIGHT, MD_HEAD_BG, fitList } from "./master-detail";
 import { LIST_ANCHOR, Pager } from "./pager";
 import { SearchEmpty } from "./search-row";
 import { viewHref } from "./view";
@@ -59,13 +59,15 @@ export function ScheduleList({ items, view, terms }: { items: ScheduleItem[]; vi
       {rows.length === 0 ? (
         <div className="flex-1 px-4 py-10 text-center text-body text-ink">{terms.length ? <SearchEmpty view={view} /> : view.day ? "이날은 일정이 없습니다." : "이 기간에 일정이 없습니다."}</div>
       ) : (
-        <ul className="flex-1 divide-y divide-line-soft md:min-h-0 md:overflow-y-auto">
-          {rows.map((i) => (
-            <li key={i.id}>
-              <Row item={i} terms={terms} />
-            </li>
-          ))}
-        </ul>
+        <div className="flex-1 md:min-h-0 md:overflow-y-auto">
+          <ul data-fit-list className={`divide-y divide-line-soft ${fitList(rows.length, view.size)}`}>
+            {rows.map((i) => (
+              <li key={i.id} className={FIT_ROW}>
+                <Row item={i} terms={terms} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {shown.length > 0 && (
         <div data-list-foot className="flex min-h-[57px] flex-col justify-center border-t border-line-soft px-4 py-3">
@@ -78,7 +80,7 @@ export function ScheduleList({ items, view, terms }: { items: ScheduleItem[]; vi
 
 function Row({ item: i, terms }: { item: ScheduleItem; terms: readonly string[] }) {
   // 줄 높이·쪽 넘김 줄 높이는 고정: 날짜를 고를 때마다 한 쪽 줄 수를 다시 재서 한 번 더 읽지 않게(fit-frame.tsx)
-  const box = "grid grid-cols-[42px_76px_minmax(0,1fr)_12px] min-h-[50px] items-center gap-x-2 px-4 py-2";
+  const box = "md:grow grid grid-cols-[42px_76px_minmax(0,1fr)_12px] min-h-[50px] items-center gap-x-2 px-4 py-2";
   const link = `relative ${box} hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky`;
   const body = (
     <>

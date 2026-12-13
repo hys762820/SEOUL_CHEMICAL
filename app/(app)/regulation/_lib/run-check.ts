@@ -75,6 +75,7 @@ import { QUOTA_TABLE_LABEL, TARIFF_QUOTA_LAW, loadQuotaHits, quotaChangeNotice, 
 import { DESIGNATION_RUN_SOURCE, checkDesignations, designationNote, loadDesignationState, newDesignationChanges } from "./chem-designation";
 import { loadLawItems } from "./law-items";
 import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
+import { FAILURE_NOTICE_ON } from "./failure-notice";
 import { TELL_AGAIN_DAYS, failureId, failuresToTell, type ToldFailure } from "./failure-mail";
 import { failureNotice, safeItem } from "./failure-cause";
 import { getLawmakingAdapter, LawmakingAccessError, noticePageUrl } from "../_adapters/lawmaking";
@@ -868,8 +869,10 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       }
     }
     const oldestRunDay = pastRuns.length ? seoulDate(new Date(Math.min(...pastRuns.map((r) => Date.parse(r.startedAt))))) : null;
-    const tellStreaks = failuresToTell(streaks, told, seoulDate(startedAt), oldestRunDay);
-    if (tellStreaks.length < streaks.length) log(`이미 메일로 알린 장애 ${streaks.length - tellStreaks.length}곳은 이번 메일에서 뺐습니다(${TELL_AGAIN_DAYS}일마다 한 번).`);
+    // 이관 전까지 실패 부분을 메일에 넣지 않는다(failure-notice.ts). 넣지 않았으니 알린 것으로도 남기지 않는다
+    const tellStreaks = FAILURE_NOTICE_ON ? failuresToTell(streaks, told, seoulDate(startedAt), oldestRunDay) : [];
+    if (!FAILURE_NOTICE_ON) log("수집 실패 알림이 꺼져 있어 메일에 넣지 않습니다.");
+    else if (tellStreaks.length < streaks.length) log(`이미 메일로 알린 장애 ${streaks.length - tellStreaks.length}곳은 이번 메일에서 뺐습니다(${TELL_AGAIN_DAYS}일마다 한 번).`);
     const alertFailures: AlertFailure[] = tellStreaks.map((st) => ({
       ...failureNotice(st, itemLabel(st.key)),
       days: st.days,

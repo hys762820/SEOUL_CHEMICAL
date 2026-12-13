@@ -15,6 +15,7 @@ import type { ViewState } from "../_components/view";
 import { seoulDate } from "./alert";
 import { loadAntidumpingView } from "./antidumping-screen";
 import { AD_GROUP_NAME, adDaysLeft, adPeriod } from "./antidumping-view";
+import { FAILURE_NOTICE_ON } from "./failure-notice";
 import { alertingStreaks, loadRecentRuns } from "./failure-streak";
 import { loadItemList, loadRemovedNames } from "./item-list";
 import { allAlertsOff, lawAlertsOff, noticeAlertsOff } from "./alert-scope";
@@ -72,7 +73,7 @@ export async function getRegulationSummary(): Promise<RegulationSummary> {
   const off = alertsOffItemNos(settings);
   const [summary, overseas] = await Promise.all([loadSummary(db, off, today, lawItems), loadOverseasSummary(db, today, off)]);
   const base = parseView({});
-  const streaks = alertingStreaks(runs);
+  const streaks = FAILURE_NOTICE_ON ? alertingStreaks(runs) : []; // 이관 전까지 꺼 둠(failure-notice.ts)
   return {
     cards: SCREEN_CARD_LINKS.map((c) => ({
       key: c.key,

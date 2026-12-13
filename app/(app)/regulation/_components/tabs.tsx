@@ -6,9 +6,9 @@ import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
 // 탭 5개. 하위 주소 대신 ?tab=... 으로 나눈다. 관련 법령 탭은 2026-12-07(51단계) 변경 내역 탭 안 "감시 중인 법령" 보기로 옮겼다(옛 ?tab=laws 도 그리로).
 const TABS: { tab: Tab; label: string }[] = [
   { tab: "changes", label: "변경 내역" },
+  { tab: "overseas", label: "해외 규제" },
   { tab: "schedule", label: "시행·대응 일정" },
   { tab: "items", label: "현재 적용 규제" },
-  { tab: "overseas", label: "해외 규제" },
   { tab: "recipients", label: "알림 받는 사람" },
 ];
 

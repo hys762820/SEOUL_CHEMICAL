@@ -21,6 +21,13 @@ export const MD_HEAD_BG = "bg-[#f3f5f9]";
 export const MD_SELECTED_BG = "bg-[#e8f4fb]";
 /** 넓은 화면 두 상자 높이(fit-frame.tsx 가 재서 --md-h 로 준다. 재기 전에는 600px) */
 export const MD_FIT_HEIGHT = "md:h-[var(--md-h,600px)]";
+/**
+ * 줄이 꽉 찬 쪽은 남는 높이를 줄마다 고르게 나눠 쪽 넘김까지 채운다(2026-12-13). 한 줄이 더 들어가지 못해 남는 높이라 줄마다 몇 px 씩만 늘어난다.
+ * 마지막 쪽처럼 줄이 적으면 원래 높이 그대로. ul 에 fitList, li 에 FIT_ROW, 줄 링크에 FIT_LINK 를 쓰고 ul 에 data-fit-list 를 단다(fit-frame.tsx 가 원래 높이를 잴 때 씀)
+ */
+export const fitList = (rows: number, size: number) => (rows >= size ? "md:flex md:min-h-full md:flex-col" : "");
+export const FIT_ROW = "md:flex md:flex-auto md:flex-col";
+export const FIT_LINK = "md:grow";
 /** 머리줄 거르기가 걸렸을 때 글자 색 */
 export const MD_FILTER_ON = "text-[#1c6f99]";
 
@@ -89,17 +96,17 @@ export function MasterDetail({
           <div className="flex-1 px-4 py-10 text-center text-body text-ink">{empty}</div>
         ) : (
           <RowKeys className="flex-1 md:min-h-0 md:overflow-y-auto">
-            <ul className="divide-y divide-line-soft">
+            <ul data-fit-list className={`divide-y divide-line-soft ${fitList(rows.length, size)}`}>
               {rows.map((r) => {
                 const on = r.key === selectedKey;
                 return (
-                  <li key={r.key}>
+                  <li key={r.key} className={FIT_ROW}>
                     <Link
                       href={r.href}
                       scroll={false}
                       data-row
                       aria-current={on ? "true" : undefined}
-                      className={`${categoryColumn ? `${CHANGE_COLS} py-1.5 @min-[380px]:py-2` : `${MD_COLS} py-2`} min-h-[50px] px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                      className={`${categoryColumn ? `${CHANGE_COLS} py-1.5 @min-[380px]:py-2` : `${MD_COLS} py-2`} ${FIT_LINK} min-h-[50px] px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
                         on ? MD_SELECTED_BG : "hover:bg-canvas"
                       }`}
                     >
