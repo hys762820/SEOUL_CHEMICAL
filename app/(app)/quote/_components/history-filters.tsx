@@ -216,17 +216,14 @@ export function HistoryFilters({
         }}
       >
         {/* 통합 검색: 팀 공용 검색칸(2026-12-13 검색칸 통일). 왼쪽 회색 선 돋보기(2026-12-05 담당자 요청), 값이 있으면 다른 거르기 칸처럼 남색.
-            0.3초 멈추면 찾는다. 한글을 조합하는 동안은 글자만 바꾸고 찾지 않는다. ✕·Esc로 지우면 바로 푼다. */}
+            0.3초 멈추면 찾는다(한글 조합 중이어도). ✕·Esc로 지우면 바로 푼다. */}
         <SearchField
           className="flex-[1_1_200px]"
           ariaLabel="통합 검색"
           placeholder="견적번호, 거래처명, 전화번호, 주소, 품목, 담당자"
           value={values.q ?? ""}
           highlight={Boolean(values.q)}
-          onChange={(q, composing) => {
-            if (composing) setValues({ ...values, q });
-            else change({ ...values, q }, q ? 300 : 0);
-          }}
+          onChange={(q) => change({ ...values, q }, q ? 300 : 0)}
         />
         {/* 접수일 기간을 직접 고르는 칸. 연도나 달력으로 고른 뒤 '조회'를 눌러야 반영한다. 빠른 선택(1주~전체)은 단계 카드 위 줄에 있다. */}
         <span className="flex flex-wrap items-center gap-1.5 text-sub font-semibold whitespace-nowrap text-muted">

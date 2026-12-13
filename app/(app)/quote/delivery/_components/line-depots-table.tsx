@@ -54,9 +54,13 @@ export function LineDepotsTable({
   const missing = all.filter((x) => !x.depot && !locked(x.s.id));
   const [win, setWin] = useState(false);
   // 창고 관리 창: 바깥을 눌러도 닫지 않는다(고치던 이름·주소가 사라지지 않게). Esc·[닫기]로 닫는다(2026-12-13).
+  // 입력칸·선택 상자 안에서 누른 Esc는 닫지 않는다(쓰던 내용이 사라지지 않게, 2026-12-13 PR 검토).
   useEffect(() => {
     if (!win) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setWin(false);
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key === "Escape" && !t?.closest("input, textarea, select, [contenteditable=true]")) setWin(false);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [win]);

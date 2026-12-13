@@ -6,7 +6,7 @@
 // - 안내 글은 실제로 찾는 항목만 "○○·○○ 찾기".
 // 찾는 방식은 자료가 있는 곳에 따라 둘:
 // - ServerSearchField: 서버(DB)에 다시 묻는 곳. 입력을 멈추고 0.3초 뒤나 Enter에 주소(?q=)를 바꾼다.
-//   한글을 조합하는 동안은 기다린다. 주소는 부르는 화면이 만든 "검색어만 뺀 주소"(baseHref, 쪽은 처음으로)에 q 만 붙인다.
+//   한글을 조합하는 중에도 멈추면 0.3초 뒤에 찾는다(마지막 글자가 조합 중으로 남아 찾지 않던 문제, 2026-12-13 PR 검토). 주소는 부르는 화면이 만든 "검색어만 뺀 주소"(baseHref, 쪽은 처음으로)에 q 만 붙인다.
 //   (규제 search-box.tsx 2026-12-08의 동작을 그대로 옮김)
 // - SearchField: 이미 받은 목록을 거르는 곳. 치는 대로 onChange를 부르고 주소에는 남기지 않는다.
 // 기상 탭은 아직 적용하지 않았다(추후).
@@ -16,7 +16,9 @@ import { useRouter } from "next/navigation";
 
 type Size = "md" | "lg";
 
-const BOX = "relative inline-flex w-full items-center";
+const BOX = "relative inline-flex items-center";
+/** 부르는 쪽이 폭(w-…)을 주면 그 폭, 안 주면 줄 끝까지. 늘 w-full을 붙이면 Tailwind 순서상 w-full이 이겨 w-56 등이 무시됐다(2026-12-13) */
+const boxClass = (className: string) => `${BOX} ${/(^|\s)w-/.test(className) ? "" : "w-full"} ${className}`;
 const INPUT_BASE =
   "w-full min-w-0 rounded-lg border pr-8 pl-8 text-body outline-none placeholder:text-faint focus:border-brand-sky focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky [&::-webkit-search-cancel-button]:hidden";
 const SIZE: Record<Size, string> = { md: "h-8", lg: "h-10" };
@@ -126,7 +128,7 @@ export function ServerSearchField({
   };
 
   return (
-    <span className={`${BOX} ${className}`}>
+    <span className={boxClass(className)}>
       <SearchIcon />
       <input
         type="search"
@@ -137,11 +139,10 @@ export function ServerSearchField({
         enterKeyHint="search"
         onChange={(e) => {
           setText(e.target.value);
-          if (!composing.current) later(e.target.value);
+          later(e.target.value);
         }}
         onCompositionStart={() => {
           composing.current = true;
-          if (timer.current) clearTimeout(timer.current);
         }}
         onCompositionEnd={(e) => {
           composing.current = false;
@@ -191,7 +192,7 @@ export function SearchField({
 }) {
   const composing = useRef(false);
   return (
-    <span className={`${BOX} ${className}`} title={title}>
+    <span className={boxClass(className)} title={title}>
       <SearchIcon />
       <input
         type="search"
