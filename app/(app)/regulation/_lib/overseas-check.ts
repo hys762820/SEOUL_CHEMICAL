@@ -36,6 +36,7 @@
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
 import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList, isBroadTerms } from "./chem-broad";
+import { checkVietnamDate } from "./vn-effective-check";
 import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoBodyTitle, loadCongbaoLastId, loadVanbanRows, vanbanDateFromGazette, vanbanPatchFromAnnex, planCongbaoBackfill } from "./vn-congbao";
 import { HS6_ONLY_LABEL, bodyNoneTerms, enWordIn, euBodyHits, isHsTerm } from "./body-read";
 import { congbaoListPage, normDocNo } from "../_adapters/overseas/vn-congbao/parse";
@@ -1083,7 +1084,7 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
 async function compareAndSave(
   db: SupabaseClient,
   run: SiteRun,
-  opts: { dryRun: boolean; loadHistory: boolean; since: string; seenAt: string; firstSearch: Set<number>; partialItems: boolean },
+  opts: { dryRun: boolean; loadHistory: boolean; since: string; seenAt: string; firstSearch: Set<number>; partialItems: boolean; crossCheck?: boolean },
 ): Promise<void> {
   const source = run.site.source;
   const { dryRun, loadHistory, since, seenAt, firstSearch, partialItems } = opts;
@@ -1113,7 +1114,7 @@ async function compareAndSave(
       const row = vanban.get(normDocNo(congbaoNumberOf(d.docType)));
       if (!row) return true;
       const date = vanbanDateFromGazette(row, d.docType, d.effectiveOn);
-      if (date) vanbanDates.set(row.id, vanbanDates.has(row.id) && vanbanDates.get(row.id) !== date ? null : date);
+      if (date && !opts.crossCheck) vanbanDates.set(row.id, vanbanDates.has(row.id) && vanbanDates.get(row.id) !== date ? null : date);
       const patch = vanbanPatchFromAnnex(row, d);
       if (patch) vanbanPatches.push({ id: row.id, patch });
       return false;
@@ -1186,7 +1187,7 @@ async function compareAndSave(
   // 9단계: 베트남 전자관보는 기존 시행일을 지우거나 덮지 않는다(빈 칸만, 목록에서 읽은 올바른 날짜로). 처음 본 날은 그대로라 카드·메일에 다시 오르지 않는다
   const congbaoEff = (row: ExistingRow, d: OverseasDoc): Record<string, unknown> => congbaoEffectivePatch(row.effective_on, d);
   const effFill =
-    source === "vn-congbao" && !loadHistory ? congbaoEffectiveFill(run.found, existing, new Set([...back, ...revised].map((d) => d.docKey))) : [];
+    source === "vn-congbao" && !loadHistory && !opts.crossCheck ? congbaoEffectiveFill(run.found, existing, new Set([...back, ...revised].map((d) => d.docKey))) : [];
   if (source === "vn-congbao") run.effectiveFilled = effFill.length;
   if (dryRun) return;
 
@@ -1264,7 +1265,8 @@ async function compareAndSave(
       const row = existing.get(d.docKey)!;
       const { error } = await db
         .from(OVERSEAS_TABLE)
-        .update({ last_seen_at: seenAt, published_on: d.publishedOn, ...effectiveCols(d) })
+        .update({ last_seen_at: seenAt, published_on: d.publishedOn,
+          ...(source === "vn-vanban" && row.effective_on ? {} : effectiveCols(d)) })
         .eq("id", row.id);
       if (error) throw new Error(`공포일이 바뀐 줄 고치기 실패: ${error.message}`);
     }
@@ -1823,7 +1825,32 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         else {
           // 2026-12-12: 사이트 수집 상한은 수집 시작부터 재므로, 다른 사이트를 기다린 뒤 여기서 묻는 시행일·본문이 늘 시간 초과가 될 수 있었다. 이 단계만의 시간을 새로 준다
           if (timeLimit != null) run.client.startPhase(Math.min(SAVE_PHASE_LIMIT_MS, timeLimit - (Date.now() - t0)));
-          await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt, firstSearch, partialItems });
+          // 두 출처가 함께 성공한 정기 실행에서만 기존 문서의 빈 날짜를 교차 확인한다.
+          const portal = run.site.source === "vn-congbao" && !loadHistory && !partialItems
+            ? runs.find(r => r.site.source === "vn-vanban") : undefined;
+          const crossCheck = !!portal && [portal, run].every(r => r.mode === "real" && !r.skippedReason
+            && !r.timeSkipped && !r.siteTimedOut && !r.errors.length && !r.client.stopped && !r.client.capReached);
+          const recent = crossCheck ? [...run.found] : [];
+          await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt, firstSearch, partialItems, crossCheck: !!portal && run.mode === "real" });
+          if (portal && crossCheck && !outOfTime()) {
+            const budget = Math.min(SAVE_PHASE_LIMIT_MS, timeLimit == null ? Infinity : timeLimit - (Date.now() - t0));
+            portal.client.startPhase(budget);
+            run.client.startPhase(budget);
+            const before = portal.client.calls;
+            const start = Date.now();
+            try {
+              const note = await checkVietnamDate(db, OVERSEAS_TABLE, portal.client, run.client, today, opts.dryRun, recent);
+              if (note) run.effectiveNote = [run.effectiveNote, note].filter(Boolean).join("; ");
+            } catch {
+              run.errors.push("베트남 시행일 교차 조회 실패");
+            } finally {
+              run.calls = run.client.calls;
+              run.retries = run.client.retries;
+              run.seconds += Math.round((Date.now() - start) / 100) / 10;
+              if (portal.client.calls > before) run.effectiveNote = [run.effectiveNote,
+                `정부 포털 추가 요청 ${portal.client.calls - before}회`].filter(Boolean).join("; ");
+            }
+          }
         }
       } catch (e) {
         run.errors.push(`DB: ${errText(e)}`);

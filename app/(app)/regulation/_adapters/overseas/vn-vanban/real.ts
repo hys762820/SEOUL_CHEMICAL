@@ -83,7 +83,8 @@ export function isConsolidated(docType: string): boolean {
   return /VBHN/i.test(docType);
 }
 
-export function createVnVanbanReal(): OverseasSiteAdapter {
+// 시행일 대조에만 사용. 일반 품목 검색은 기존 제목 일치 조건을 유지한다.
+export function createVnVanbanReal(byNumber = false): OverseasSiteAdapter {
   let form: Promise<FormState> | null = null;
   return {
     source: "vn-vanban",
@@ -112,7 +113,7 @@ export function createVnVanbanReal(): OverseasSiteAdapter {
             for (const d of parseRows(await res.text())) {
               // 제목에 검색어가 단어 단위로 있을 때만(사이트 검색은 글자 일부도 맞춘다)
               // 통합본(VBHN)은 뺀다
-              if (d.publishedOn && d.publishedOn >= since && !docs.has(d.docKey) && !isConsolidated(d.docType) && viTitleHas(d.title, term)) docs.set(d.docKey, d);
+              if (d.publishedOn && d.publishedOn >= since && !docs.has(d.docKey) && !isConsolidated(d.docType) && (byNumber ? d.docType.trim().toUpperCase() === term.toUpperCase() : viTitleHas(d.title, term))) docs.set(d.docKey, d);
             }
             break;
           } catch (e) {
