@@ -3,7 +3,7 @@
 //   숫자가 다를 수 있어 메일 맨 위에 기준을 한 줄로 적는다. 바뀐 게 없으면 null.
 // - 칸 순서(화면 카드 이름 그대로): 1. 국내 변경 · 2. 위험물·유해화학물질 지정 · 3. HS 코드 변경 · 4. 새 해외 문서. 0건 칸도 "변경 0건"으로 남긴다.
 //   한 줄은 한 칸에만 넣는다(화면 카드는 2·3번 줄도 국내 변경에 함께 센다). 칸마다 우선순위순 10줄(긴급은 모두 표시), 나머지는 "외 N건은 규제 화면에서 보기".
-// - 문장은 DB 칸 값을 정해진 틀에 끼운다(AI 를 쓰지 않음). 해외 원문 제목은 넣지 않는다(번역 제목도 넣지 않음).
+// - 문장은 DB 칸 값을 정해진 틀에 끼운다(AI 를 쓰지 않음). 해외 문서는 전달받은 표시 제목을 사용한다.
 // - [자세히 보기] = 규제 화면의 그 줄(?sel=)을 그 줄의 구분·날짜 하루로 좁힌 주소(view.ts viewHref). 줄 번호를 모르면(dry-run) 그 구분 목록.
 //   사이트 주소: REGULATION_SITE_URL → VERCEL_PROJECT_PRODUCTION_URL(https://) → http://localhost:3000(alertSiteUrl).
 // - 오래 불러오지 못한 출처(3일 이상)와 확인할 것은 4칸 뒤에. 요청 주소, 키, DB 주소, 오류 원문, 메일 주소는 넣지 않는다.
@@ -83,7 +83,7 @@ export function lawCauseKey(c: Pick<Change, "name_ko" | "after_value">): string 
 
 type Section = 1 | 2 | 3 | 4;
 /** 한 줄: 칸, 문장, [자세히 보기] 주소, 제목에 쓸 짧은 말과 우선순위(작을수록 먼저) */
-type MailLine = { priority: Priority; section: Section; text: string; href: string; short: string; rank: number };
+type MailLine = { priority: Priority; section: Section; text: string; href: string; short: string; rank: number; title?: string; meta?: string; country?: string; deadline?: string };
 
 const SECTION_TITLE: Record<Section, string> = {
   1: SCREEN_CARD_LINKS.find((c) => c.key === "domestic")!.title,
@@ -322,6 +322,9 @@ export function buildRegulationAlert(opts: {
       priority: priority({ target: "notice", due: n.endsOn, canceled: n.note === "취소됨", corrected: Boolean(n.note) }, date),
       section: 1,
       text: `${n.kind}예고${n.note ? ` ${n.note}` : ""}: ${n.title}.${items ? ` '${items}'에 관련된 예고입니다.` : ""}${due ? ` ${due}` : ""}`,
+      title: n.title,
+      deadline: n.note === "취소됨" ? undefined : n.endsOn ?? undefined,
+      meta: [n.kind + "예고", n.note, due.replace(/ \(.*\)$/, ""), items].filter(Boolean).join(" · "),
       href: changeLink("changes", "notice", n),
       short: `${n.kind}예고${n.note ? ` ${n.note}` : ""}`,
       rank: 5,
@@ -335,6 +338,10 @@ export function buildRegulationAlert(opts: {
       section: 4,
       // 111단계: 화학물질 전반 줄은 화면과 같은 말로
       text: `${o.country} - ${o.kind || "문서"} · ${o.title}${o.due && !o.withdrawn ? ` (${o.comment ? "의견 마감" : "시행"} ${o.due})` : ""}: ${items ? `${items} 관련 문서가 새로 나왔습니다.` : o.allChem ? "화학물질 전반에 적용되는 문서가 새로 나왔습니다(우리 품목 이름은 없음, 참고)." : "우리 품목 없이 규제 단어로 걸린 문서가 새로 나왔습니다."}`,
+      title: o.title,
+      country: o.country,
+      meta: [o.kind, o.withdrawn ? "철회" : o.due && `${o.comment ? "의견 마감" : "시행"} ${o.due}`,
+        items || (o.allChem ? "화학물질 전반 · 품목명 없음" : "관련 품목 확인 필요")].filter(Boolean).join(" · "),
       href: changeLink("overseas", null, o),
       short: `${o.country} 새 해외 문서`,
       rank: 4,
@@ -343,7 +350,10 @@ export function buildRegulationAlert(opts: {
 
   // 검토 등급과 가까운 기한 우선. 동률이면 기존 문서 종류별 순서를 유지한다.
   lines.sort((a, b) => comparePriority(a.priority, b.priority) || a.rank - b.rank);
-  for (const l of lines) l.text = `[${l.priority.level} · ${l.priority.reason}] ${l.text}`;
+  for (const l of lines) {
+    l.title ||= l.text;
+    l.text = `[${l.priority.level} · ${l.priority.reason}] ${l.text}`;
+  }
   const top = lines[0];
   const subject = `[규제 알림] ${koDay(date)} · [${top.priority.level}] ${top.short}${lines.length > 1 ? ` 외 ${lines.length - 1}건` : ""}`;
 
@@ -357,6 +367,12 @@ export function buildRegulationAlert(opts: {
     return { s, title: SECTION_TITLE[s], head, shown: list.slice(0, limit), rest: list.length - limit, moreHref: link(more.link) };
   });
   const urgent = lines.filter((l) => l.priority.level === "긴급").length;
+  const upcoming = lines.filter(l => l.deadline && l.priority.level === "긴급");
+  const nearest = upcoming[0];
+  const summary = nearest?.deadline
+    ? `7일 이내 의견 마감 ${upcoming.length}건이 있습니다. 가장 빠른 마감은 ${nearest.priority.days === 0 ? "오늘 " : nearest.priority.days === 1 ? "내일 " : ""}${koDay(nearest.deadline)}입니다.`
+    : `이번 수집에서 규제 변경 ${lines.length}건을 확인했습니다.`;
+  const detailed = (l: MailLine) => /[?&]sel=/.test(l.href);
   const basis = `${urgent ? "긴급 " + urgent + "건 · " : ""}이번 수집에서 확인한 변경입니다. 등급은 검토 우선순위입니다.`;
   const failureLines = failures.map((f) => `${streakSentence(f.label, f.itemLabel, f.days)} (처음 실패 ${f.firstDay})`);
   const home = `${site}/regulation`;
@@ -366,7 +382,7 @@ export function buildRegulationAlert(opts: {
   for (const sec of sections) {
     text.push("");
     text.push(`${sec.s}. ${sec.title} - ${sec.head}`);
-    for (const l of sec.shown) text.push(` · ${l.text}  [자세히 보기] ${l.href}`);
+    for (const l of sec.shown) text.push(` · ${l.text}  [${detailed(l) ? "자세히 보기" : "목록 보기"}] ${l.href}`);
     if (sec.rest > 0) text.push(` 외 ${sec.rest}건은 규제 화면에서 보기: ${sec.moreHref}`);
   }
   if (failureLines.length > 0) {
@@ -380,22 +396,39 @@ export function buildRegulationAlert(opts: {
   }
   text.push("", "공식 원문 기준이며 참고용입니다.", `[규제 화면 열기] ${home}`);
 
-  // ---- HTML 본문(남색·하늘색만, 빨간색 없음) ----
-  const a = (href: string, label: string) => `<a href="${esc(href)}" style="color:${SKY};font-weight:600;text-decoration:none;white-space:nowrap">${esc(label)}</a>`;
-  const html: string[] = [];
-  html.push(`<div style="font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:14px;line-height:1.6;color:#1b1f2a;max-width:720px">`);
-  html.push(`<h2 style="margin:0 0 4px;color:${NAVY};font-size:20px">규제 변경 알림 (${esc(koDay(date))})</h2>`);
-  html.push(`<p style="margin:0 0 12px;color:#5f6783;font-size:13px">${esc(basis)}</p>`);
+  const html = [`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Pretendard;src:local("Pretendard Variable"),url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/variable/woff2/PretendardVariable.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@media(max-width:550px){.pad{padding-left:16px!important;padding-right:16px!important}.headline{font-size:24px!important}.row{font-size:14px!important}}
+</style></head><body style="margin:0;background:#eff3f8">
+<div style="font-family:Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:${NAVY};line-height:1.5;max-width:660px;margin:20px auto;background:white;border-radius:14px;overflow:hidden">
+<div class="pad" style="padding:26px 32px;background:${NAVY};color:white;border-bottom:5px solid #1C96CC">
+<span style="float:right;font-size:13px">${esc(date.slice(0,4))}년 ${esc(koDay(date))}</span>
+<b style="font-size:14px">SEOUL <span style="color:#71d2fe">CHEMICAL</span></b>
+<h1 class="headline" style="font-size:29px;margin:20px 0 5px">오늘의 규제 알림</h1>
+<div style="font-size:14px">${esc(summary)}</div></div>
+<div class="pad" style="padding:1px 32px 26px;font-size:14px">`];
   for (const sec of sections) {
-    html.push(
-      `<h3 style="margin:16px 0 6px;padding:6px 10px;border-left:4px solid ${NAVY};background:#eef3f8;color:${NAVY};font-size:15px">${sec.s}. ${esc(sec.title)} <span style="font-weight:600">- ${esc(sec.head)}</span></h3>`,
-    );
-    if (sec.shown.length) {
-      html.push(`<ul style="margin:0;padding-left:20px">`);
-      for (const l of sec.shown) html.push(`<li style="margin:4px 0">${esc(l.text)} ${a(l.href, "[자세히 보기]")}</li>`);
-      html.push("</ul>");
+    if (!sec.shown.length) continue;
+    const count = sec.shown.length + Math.max(0, sec.rest);
+    const title = sec.s === 4 ? "새 해외 규제 문서"
+      : sec.s === 1 && upcoming.length === count ? "긴급 확인 · 국내 예고" : sec.title;
+    html.push(`<h2 style="font-size:18px;margin:26px 0 0;padding-bottom:9px;border-bottom:2px solid ${NAVY}"><span style="float:right">${count}건</span>${esc(title)}</h2>`);
+    for (const l of sec.shown) {
+      const { level, days, reason } = l.priority;
+      const urgentRow = level === "긴급";
+      const badge = l.country || (urgentRow ? days ? `D-${days}` : "오늘" : level);
+      const colors = urgentRow && days <= 1 ? "background:#ffede8;color:#ac3823"
+        : l.country ? "background:#eef2fa;color:#344975" : "background:#e3f5ff;color:#096e9e";
+      const meta = [l.meta, (!l.meta || l.country || !urgentRow) && `${level} · ${reason}`,
+        !detailed(l) && "목록 보기"].filter(Boolean).join(" · ");
+      html.push(`<a class="row" href="${esc(l.href)}" style="display:table;width:100%;table-layout:fixed;color:${NAVY};text-decoration:none;font-size:16px;border-bottom:1px solid #dfe5ef">
+<span style="display:table-cell;width:64px;vertical-align:middle"><b style="display:block;text-align:center;font-size:13px;padding:5px 0;border-radius:6px;${colors}">${esc(badge)}</b></span>
+<span style="display:table-cell;padding:15px 10px;vertical-align:middle;overflow-wrap:anywhere"><strong>${esc(l.title || l.text)}</strong>
+<span style="display:block;color:#596982;font-size:13px;margin-top:4px">${esc(meta)}</span></span>
+<span style="display:table-cell;width:18px;vertical-align:middle;text-align:right;color:${SKY};font-size:24px">›</span></a>`);
     }
-    if (sec.rest > 0) html.push(`<p style="margin:4px 0 0 20px">외 ${sec.rest}건은 ${a(sec.moreHref, "규제 화면에서 보기")}</p>`);
+    if (sec.rest > 0) html.push(`<p><a href="${esc(sec.moreHref)}">외 ${sec.rest}건 목록 보기</a></p>`);
   }
   if (failureLines.length > 0) {
     html.push(`<h3 style="margin:16px 0 6px;color:${NAVY};font-size:15px">오래 불러오지 못한 출처</h3><ul style="margin:0;padding-left:20px">`);
@@ -407,11 +440,8 @@ export function buildRegulationAlert(opts: {
     for (const n of notices) html.push(`<li>${esc(n)}</li>`);
     html.push("</ul>");
   }
-  html.push(`<p style="margin:20px 0 8px;color:#5f6783;font-size:13px">공식 원문 기준이며 참고용입니다.</p>`);
-  html.push(
-    `<p style="margin:0"><a href="${esc(home)}" style="display:inline-block;padding:8px 16px;border-radius:6px;background:${NAVY};color:#ffffff;font-weight:700;text-decoration:none">규제 화면 열기</a></p>`,
-  );
-  html.push("</div>");
+  html.push(`<a href="${esc(home)}" style="display:block;text-align:center;margin-top:26px;padding:14px;border-radius:7px;background:${NAVY};color:white;font-weight:700;text-decoration:none">규제 대시보드 열기　→</a></div>
+<div style="text-align:center;color:#596982;background:#f8fafc;padding:17px;font-size:12px">등급은 검토 우선순위입니다. 적용 여부는 공식 원문에서 확인해 주세요.</div></div></body></html>`);
 
   return { to, subject, text: text.join("\n"), html: html.join("\n") };
 }

@@ -43,4 +43,16 @@ describe("검토 우선순위", () => {
     expect(mail.html).toContain("&lt;문서&gt;");
     expect(mail.text).toContain("의견 마감 오늘");
   });
+  it("상세 링크가 제목과 화살표를 포함하고 번호가 없으면 목록임을 알린다", () => {
+    const mail = buildRegulationAlert({ ...base, lawNotices: [
+      { ...notice("상세 예고", date), id: 57, day: date }, notice("목록 예고", null),
+    ] })!;
+    const rows = mail.html.split("</a>");
+    expect(rows[0]).toContain("&amp;sel=57");
+    expect(rows[0]).toContain("상세 예고");
+    expect(rows[0]).toContain("›");
+    expect(rows[0]).not.toContain("목록 보기");
+    expect(rows[1]).toContain("목록 보기");
+    expect(mail.html).not.toContain("새 해외 규제 문서");
+  });
 });

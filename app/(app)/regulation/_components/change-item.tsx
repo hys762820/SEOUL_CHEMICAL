@@ -137,7 +137,7 @@ export type VersionItem = { row: ChangeRow; url: string | null; compareUrl: stri
 
 /**
  * 고른 변경 내역 한 줄의 오른쪽 상세. 위에서 아래(2026-12-12):
- *   태그 줄·제목 → 한눈에 보는 칸(공포·시행·적용 여부) → 관련 품목 칩 → 원문 링크 한 줄 → 접는 칸(제개정 이유 / 판 비교 / 법령 묶음, 기본 닫힘) → 출처.
+ *   태그 줄·제목과 법령 원문 → 한눈에 보는 칸(공포·시행·적용 여부) → 관련 품목 칩 → 원문 링크 한 줄 → 접는 칸(제개정 이유 / 판 비교 / 법령 묶음, 기본 닫힘) → 출처.
  * 법령 "개정" 줄이 아닌 줄(규제 값·지정 고시·법률안 등)은 바뀐 내용이 본문이라 접지 않고 원문 링크 아래에 둔다.
  */
 export function ChangeDetailBody({
@@ -173,6 +173,7 @@ export function ChangeDetailBody({
   const links = [...(sourceLink ? [sourceLink] : []), ...(detail?.ok ? detail.links : [])].filter(
     (l, i, all) => all.findIndex((x) => x.url === l.url) === i,
   );
+  const titleLink = info.isLaw ? sourceLink : null;
   // 규제 줄의 관련 품목 = 그 품목 하나
   // 유해화학물질 지정 고시 줄(50단계 3)은 법령 줄이지만 품목 하나에 걸린다
   const desig = isDesignationField(c.field);
@@ -249,12 +250,15 @@ export function ChangeDetailBody({
           ) : null
         }
       />
-      <DetailTitle title={info.name} />
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <DetailTitle title={info.name} />
+        {titleLink && <DetailLinks links={[titleLink]} />}
+      </div>
       <SummaryBoxes boxes={boxes} />
       <div className="mb-3">
         <RelatedTags related={shownRelated} view={view} max={8} extra={reasons ? <InfoTip label="관련 품목" text={reasons} /> : null} />
       </div>
-      <DetailLinks links={links} />
+      <DetailLinks links={titleLink ? links.slice(1) : links} />
 
       {pending && <p className="mb-4 text-ink">원문을 불러오는 중…</p>}
       {failed && <p className="mb-4 text-ink">원문을 불러오지 못했습니다.</p>}
@@ -333,12 +337,13 @@ export function ChangeDetailBody({
       {/* 시행 전인 개정: 지금 적용되는 판과 앞으로 바뀔 판을 접지 않고 같이 보인다(1.5단계) */}
       {versions.length > 0 && phase.kind === "before" && detail?.ok && (
         <DetailSection title="지금 기준과 앞으로 바뀔 기준">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3">
             <dt className="text-muted">현재 적용</dt>
-            <dd>{detail.inForce ? `${prettyDates(detail.inForce.replace(/^지금 시행 중:\s*/, ""))} (저장된 개정 이력 기준)` : "저장된 이력에서 지금 시행 중인 판을 찾지 못했습니다. 원문에서 확인해 주세요."}</dd>
+            <dd className="whitespace-pre-line">{detail.inForce ? `${prettyDates(detail.inForce.replace(/^지금 시행 중:\s*/, "")).replace(" / 시행 ", "\n시행 ")} (저장된 개정 이력 기준)` : "저장된 이력에서 지금 시행 중인 판을 찾지 못했습니다. 원문에서 확인해 주세요."}</dd>
             <dt className="text-muted">{effLabel === "폐지 예정" ? effLabel : "바뀔 기준"}</dt>
             <dd>
-              {info.versionWord} {dotDate(info.promulgatedOn)} · {dotDate(c.effectiveOn)} 시행(D-{phase.dDay}), 아직 효력 없음
+              <div>{info.versionWord} {dotDate(info.promulgatedOn)}</div>
+              시행 {dotDate(c.effectiveOn)} (D-{phase.dDay}), 아직 효력 없음
               {(c.effectiveDates?.length ?? 0) > 1 && ` · 일부 조항은 시행일이 다름(${c.effectiveDates.map((d) => dotDate(d)).join(", ")})`}
             </dd>
           </dl>
@@ -346,12 +351,12 @@ export function ChangeDetailBody({
       )}
 
       {detail?.ok && (detail.reason || detail.reasonFailed) && (
-        <Fold label="제개정 이유">
+        <Fold heading label="제개정 이유">
           <RevisionReason detail={detail} />
         </Fold>
       )}
       {versions.length > 0 && (
-        <Fold label="판 비교" defaultOpen={openVersion}>
+        <Fold heading label="판 비교" defaultOpen={openVersion}>
           <VersionList
             versions={versions}
             mainId={c.id}
@@ -363,7 +368,7 @@ export function ChangeDetailBody({
           />
         </Fold>
       )}
-      {groupFold && <Fold label={groupFold.label}>{groupFold.node}</Fold>}
+      {groupFold && <Fold heading label={groupFold.label}>{groupFold.node}</Fold>}
 
       {detail?.ok && <DetailSource>출처 {detail.sourceName}</DetailSource>}
     </article>
