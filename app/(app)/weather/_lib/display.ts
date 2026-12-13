@@ -24,3 +24,16 @@ export function slotText(ymd: string, pm: boolean): string {
   const iso = /^\d{8}$/.test(ymd) ? `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}` : null;
   return `${formatDateWeekday(iso)} ${pm ? "오후" : "오전"}`;
 }
+
+/**
+ * 눈 강수확률 색 (UI세부-기상4, 2026-12-13): 0% 옅은 회색 → 100% 짙은 파랑으로 이어진다. 지도 칸과 지도 범례 띠가 같이 쓴다.
+ * 대설 특보도 따로 칠하지 않고 확률대로 칠한다(특보는 지도 이름 옆 동그라미로 구분). 그림 색일 뿐이고 알림 판단(60% · 70% · 특보)과는 관계없다.
+ */
+const RAMP0 = [241, 244, 248],
+  RAMP1 = [24, 58, 140];
+export function rampColor(p: number): string {
+  const t = Math.max(0, Math.min(100, p)) / 100;
+  return `rgb(${RAMP0.map((a, i) => Math.round(a + (RAMP1[i] - a) * t)).join(",")})`;
+}
+/** 이 확률부터 칸 색이 짙어 이름표를 흰 글자로 쓴다 */
+export const RAMP_DARK = 65;

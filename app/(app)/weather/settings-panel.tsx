@@ -22,7 +22,7 @@ function setP(o: Settings, p: string, v: unknown): Settings {
  * 알림 설정: 안내 문구 · 발송 규칙 (메일 연동 탭은 사용자 요청으로 뺐다, 2026-12-06).
  * 저장하면 DB에 남아 모든 직원이 같은 설정을 쓴다(바꾼 사람·시각 기록). 대설 기준은 기상청 특보를 따르므로 설정 항목이 없다.
  */
-export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab; onClose?: () => void }) {
+export function SettingsPanel({ initialTab }: { initialTab: SettingsTab }) {
   const W = useWeather();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const stage: StageId = 1; // 알림 단계는 ① 예비 안내 하나
@@ -84,16 +84,13 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
     setSaving(true);
     await W.saveSettings(D);
     setSaving(false);
-    onClose?.();
   };
   const reset = () => {
     setD(clone(SET_DEF));
     W.toast("기본 문구·규칙으로 되돌렸습니다 (저장해야 적용)");
   };
-  const cancel = () => {
-    if (onClose) onClose();
-    else setD(clone(W.settings));
-  };
+  /** 저장하지 않은 내용을 지우고 저장된 설정으로 */
+  const cancel = () => setD(clone(W.settings));
 
   let form: React.ReactNode;
   if (tab === "tpl")
@@ -164,30 +161,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
     );
   return (
     <>
-      {/* 제목·설명 줄은 창(지도 화면의 톱니 버튼)으로 열 때만. 설정 페이지에는 페이지 제목이 따로 있어 뺀다 */}
-      {onClose ? (
-        <div className="set-h">
-          <div>
-            {/* 4안 (2026-12-08): 굵은 '알림 설정' (아이콘·'기상알림 ›'은 사용자 요청으로 뺐다) */}
-            <h3 id="setTitle" className="set-title">
-              <b>알림 설정</b>
-            </h3>
-            {/* 안내 문장(모든 직원 반영)은 사용자 요청으로 뺐다 (2026-12-06). 읽기 전용 경고만 남긴다 */}
-            {W.readOnly && <p>저장소 연결 안 됨 · 읽기 전용</p>}
-          </div>
-          <button className="x" aria-label="닫기" onClick={onClose}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        </div>
-      ) : (
-        W.readOnly && (
-          <div className="set-h">
-            <p>저장소 연결 안 됨 · 읽기 전용</p>
-          </div>
-        )
-      )}
       <div className="set-tabs">
         {(
           [
@@ -250,7 +223,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
         <button className="btn btn-ghost" onClick={reset} disabled={W.readOnly}>
           기본값으로 되돌리기
         </button>
-        <span style={{ flex: 1 }} />
         <button className="btn btn-ghost" onClick={cancel}>
           취소
         </button>

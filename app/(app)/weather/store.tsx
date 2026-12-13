@@ -119,7 +119,6 @@ function useWeatherState(data: WeatherData) {
   const [qDone, setQDone] = useState<Set<number>>(() => new Set());
   /** 묶음마다 고른 채널 등을 기억해, 앞뒤로 오가도 그대로 보이게 */
   const [qStates, setQStates] = useState<Record<number, ModalState>>({});
-  const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
   const [toastMsg, setToastMsg] = useState<{ msg: string; n: number } | null>(null);
   const [localFilters, setLocalFilters] = useState<Record<BundleKey, FilterRow>>({});
   const [hiddenAlerts, setHiddenAlerts] = useState<Set<number>>(() => new Set());
@@ -781,7 +780,6 @@ function useWeatherState(data: WeatherData) {
     queueIdx: qIdx,
     queueDone: qDone,
     goQueue,
-    settingsOpen,
     toastMsg,
     hiddenAlerts,
     busy,
@@ -793,7 +791,6 @@ function useWeatherState(data: WeatherData) {
     setBstage,
     setDrawer,
     setModal,
-    setSettingsOpen,
     select,
     selectBundle,
     filterOf,
