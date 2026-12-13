@@ -8,6 +8,8 @@
 // [확정 풀기]는 배차 결과 탭에만 둔다.
 // 출고지시서는 여기서만 뽑는다 (확정 노선만): 위 [출고지시서 출력](전부) · 기사 줄 [출력](그 기사 노선만). 노선마다 한 쪽.
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { tripLabel } from "../_lib/trip-label";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +22,7 @@ import { formatDateWeekday } from "@/lib/shared/date-format";
 import { sendStateOf, type LinkLite } from "../_lib/send-progress";
 import { formatKg } from "../_lib/stops";
 import type { RoutedVehicle, Stop } from "../_lib/types";
+import { buttonClass } from "@/lib/shared/button-style";
 import { badge, btn, sectionTitle, rowToggle } from "./ui";
 import { parseWon, splitFreight, won } from "../_lib/freight";
 import { loadFreight, saveFreight } from "../actions";
@@ -308,7 +311,7 @@ ${how}`)) return;
             <button type="button" className={btn.secondary} onClick={() => onPrint(rows.map((r) => r.v))}>
               출고지시서 보내기 (운행 {rows.length}개)
             </button>
-            <button type="button" className={`${btn.secondary} text-red-700`} disabled={bulk || sending} onClick={() => onCancel(null, `${md(date)} 전체`)}>
+            <button type="button" className={buttonClass("md", "danger")} disabled={bulk || sending} onClick={() => onCancel(null, `${md(date)} 전체`)}>
               전체 확정 취소
             </button>
             {sentN === rows.length && date === today && (
@@ -409,14 +412,14 @@ ${how}`)) return;
                   {g.truckId && freight && (
                     <FreightInput key={`${date}|${g.truckId}|${freight[g.truckId] ?? ""}`} name={g.name} value={freight[g.truckId] ?? null} onSave={(n) => putFreight(g.truckId!, n)} />
                   )}
-                  <button type="button" className={`${btn.secondary} h-9 px-3 py-0 text-body`} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 운행만 출고지시서 인쇄·팩스·이메일 (운행마다 한 쪽)`}>
+                  <button type="button" className={btn.secondary} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 운행만 출고지시서 인쇄·팩스·이메일 (운행마다 한 쪽)`}>
                     출고지시서
                   </button>
                   {/* 이 기사님 한 명에게만 문자 (다 끝난 기사는 안 보임) */}
                   {!allDone && g.truckId && (
                     <button
                       type="button"
-                      className={`${btn.secondary} h-9 px-3 py-0 text-body`}
+                      className={btn.secondary}
                       disabled={sending || bulk}
                       onClick={() => void sendOne(g)}
                       title={realSend ? `${g.name} 기사님 휴대폰으로 링크 문자 보내기` : "모의 발송 (실제 문자는 안 나감)"}
@@ -430,7 +433,7 @@ ${how}`)) return;
                   ) : need ? (
                     <button
                       type="button"
-                      className={`${btn.secondary} h-9 w-[156px] border-brand-navy px-0 py-0 text-body font-bold`}
+                      className={`${buttonClass("md", "outline")} min-w-[156px] !h-9`}
                       disabled={sending || bulk}
                       onClick={() => void copyDriver(g)}
                     >
@@ -592,7 +595,12 @@ function FreightInput({ name, value, onSave }: { name: string; value: number | n
         }}
       />
       원
-      {msg && <span className="font-semibold text-red-700">{msg}</span>}
+      {msg && (
+        <span className={NOTICE_ERROR}>
+          <WarnIcon />
+          <span>{msg}</span>
+        </span>
+      )}
     </label>
   );
 }

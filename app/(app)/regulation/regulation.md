@@ -1202,7 +1202,7 @@ node --env-file-if-exists=.env.local "app/(app)/regulation/_lib/recover-domestic
     품목▼·기간·구분 등 거르기와 같이 걸리고, 쪽 넘김은 검색 결과 기준. 검색어를 바꾸면 1쪽·첫 줄로.
   - 같은 뜻 말(`list-search.ts` SYNONYM_GROUPS): 반덤핑 = 덤핑방지 = anti-dumping, 상계관세 = countervailing, 세이프가드 = 긴급수입제한 = safeguard.
     검색 단어 하나가 묶음 안 말이면 묶음 안 아무 말이 있어도 걸림(AND 그대로, 굵게도 같이). 품목 이름(가성소다 = 수산화나트륨, 소다회 = 탄산나트륨)은 품목 다른 이름으로 이미 걸려 넣지 않음.
-  - 입력: 엔터 또는 입력을 멈추고 0.3초 뒤에 주소를 바꾼다. 한글 조합 중에는 적용하지 않는다. 칸 오른쪽 ×·Esc 로 지움.
+  - 입력: 엔터 또는 입력을 멈추고 0.3초 뒤에 주소를 바꾼다. 한글 조합 중이어도 멈추면 0.3초 뒤에 적용한다(2026-12-13, 마지막 글자가 조합 중으로 남아 찾지 않던 문제). 칸 오른쪽 ×·Esc 로 지움.
   - 결과: 표 상자 맨 위 "‘단어’ 검색 결과 N건 ×", 기간 때문에 빠진 줄이 있으면 "기간 밖에 N건 더 있어요 · 전체 기간에서 찾기"(기간이 있는 목록만).
     0건이면 표 안에 "찾는 내용이 없어요. 다른 단어로 찾아보세요."(+ 기간 밖 링크). 목록의 걸린 글자는 가장 굵게(font-black, 색은 그대로, `marked.tsx`).
     목록 줄에 안 보이는 글자(품목 CAS·다른 이름, 전후 값 등)로 걸린 줄은 굵은 글자 없이 나온다.
@@ -1643,9 +1643,12 @@ node --env-file-if-exists=.env.local "app/(app)/regulation/_lib/recover-domestic
 | `notice-parts.tsx` | 입법예고·행정예고 조각: 상태 배지, 접힌 줄 "예고 중 · 의견 마감 D-N", 펼친 곳 예고 칸, 변경 내역 "예고" 줄, [자세히 보기] (클라이언트) |
 | `antidumping-row.tsx` | 관련 법령 탭 "덤핑방지관세 부과 규칙" 묶음 한 줄과 펼침, 부과 기간 배지 (클라이언트) |
 | `overseas-tab.tsx` | 해외 규제 탭(나라 버튼, 품목 체크 목록, 기간, 표, 페이지, 출처·라이선스 문구) |
-| `search-box.tsx`, `search-row.tsx`, `search-text.ts`, `marked.tsx` | 검색창(61단계): 칸(클라이언트, 엔터·0.3초·한글 조합 중 안 함), 탭 위 자리·결과 줄·0건 글, 목록마다 찾는 글자 모으기, 걸린 글자 굵게 |
+| `search-box.tsx`, `search-row.tsx`, `search-text.ts`, `marked.tsx` | 검색창(61단계): 칸(클라이언트, 엔터·0.3초, 한글 조합 중에도), 탭 위 자리·결과 줄·0건 글, 목록마다 찾는 글자 모으기, 걸린 글자 굵게 | 2026-12-13 검색칸 통일: 칸 동작을 팀 공용 검색칸(`lib/shared/ui/search-field.tsx` ServerSearchField)으로 옮김(왼쪽 돋보기가 생긴 것 말고는 같음).
 
 색은 `globals.css`의 색 이름만 쓴다(조건 칩의 옅은 남색은 `brand-navy`에 투명도를 준 것). 빨간색이 없어서 '확인 필요'와 조회 실패 팝업은 가장 진한 `brand-navy`를 쓴다.
+동작 단추(적용·추가·저장·삭제·다시 해 보기 등)는 공용 `buttonClass`(`lib/shared/button-style.ts`)를 쓴다(2026-12-13). 대부분 md(32px), HS 목록 [저장]만 lg. 받는 사람 [삭제]는 빨간색 대신 회색 테두리(secondary). 처리 중 글자는 "추가 중…".
+알림 받는 사람 켜기·끄기·삭제의 실패 한 줄은 공용 모양(`lib/shared/notice-style.ts NOTICE_ERROR_NAVY` + ⚠, 2026-12-13): 남색 그대로. 받는 사람 [삭제]는 지금도 묻지 않고 지운다(바꾸지 않음).
+머리 메뉴(`header-menu.tsx`)·품목 거르기(`item-multi-select.tsx`)의 펼친 창은 공용 모양(`lib/shared/filter-style.ts FILTER_PANEL`: 그림자 하나, 품목 창 여백 8, 2026-12-13). 머리 글자·하늘색 #1c6f99·[전체 해제][적용]은 그대로.
 코드 미리 보기의 "요건 없음" 노란 경고만 공용 `layout.tsx`의 "로그인 생략 중" 표시와 같은 노란색(`#e0a100`, `#fff7e0`, `#7a5200`)을 쓴다.
 
 `_lib/`

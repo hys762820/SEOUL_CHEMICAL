@@ -1,5 +1,8 @@
 "use client";
 
+import { FILTER_PANEL, filterTrigger } from "@/lib/shared/filter-style";
+import { ChevronIcon } from "@/lib/shared/ui/chevron-icon";
+import { buttonClass } from "@/lib/shared/button-style";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -93,15 +96,13 @@ export function ChoicePicker({ groups, path, baseQuery, firstBoundQuery }: Props
             setDraft(now());
             setOpen(!open);
           }}
-          className="flex h-8 min-w-[170px] items-center justify-between gap-3 rounded-md border border-line bg-white px-2.5 text-body font-bold text-ink"
+          className={filterTrigger(Boolean(label))}
         >
           {label || "전체"}
-          <span aria-hidden className="text-tag text-faint">
-            ▼
-          </span>
+          <ChevronIcon className={label ? "" : "text-faint"} />
         </button>
         {open && (
-          <div className="absolute top-9 left-0 z-20 w-max max-w-[92vw] rounded-lg border border-line bg-white p-2 shadow-lg">
+          <div className={`absolute top-9 left-0 z-20 w-max max-w-[92vw] p-2 ${FILTER_PANEL}`}>
             <div className="flex gap-2">
               {groups.map((group, index) => (
                 <div key={group.key} className={`min-w-[140px] ${index > 0 ? "border-l border-line-soft pl-2" : ""}`}>
@@ -134,10 +135,10 @@ export function ChoicePicker({ groups, path, baseQuery, firstBoundQuery }: Props
               ))}
             </div>
             <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-line-soft px-1 pt-2">
-              <button type="button" onClick={() => setOpen(false)} className="text-sub font-semibold text-muted underline">
+              <button type="button" onClick={() => setOpen(false)} className={buttonClass("sm", "secondary")}>
                 취소
               </button>
-              <button type="button" onClick={apply} className="h-8 rounded-md bg-brand-navy px-3 text-body font-bold text-white hover:bg-brand-navy-hover">
+              <button type="button" onClick={apply} className={buttonClass("md", "primary")}>
                 적용
               </button>
             </div>

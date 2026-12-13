@@ -1,5 +1,6 @@
 "use client";
 
+import { DIALOG_OVERLAY, DIALOG_PANEL, DIALOG_PAD, DIALOG_TITLE } from "@/lib/shared/dialog-style";
 import { LineDepotsTable } from "./line-depots-table";
 import type { LineAuto, LineDepots } from "../_lib/line-depots";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -16,6 +17,7 @@ const REST_PRESETS = [30, 60, 90];
 import { formatKg } from "../_lib/stops";
 import { truckSpecOf } from "../_adapters/route/tmap";
 import type { Stop } from "../_lib/types";
+import { buttonClass } from "@/lib/shared/button-style";
 import { badge, btn, DEPART_OPTIONS, END_OPTIONS, input, sectionTitle } from "./ui";
 
 const isContract = (d: Pick<Driver, "employment">) => d.employment === "contract";
@@ -409,7 +411,7 @@ export function PlanView({
           </div>
             {fix.twice.length > 0 && (
               // 기사님 2번 돌기를 한 번에 적용. 용달은 사무실이 불러야 해서 버튼으로 켜지 않는다
-              <button type="button" className={`${btn.primary} h-11 shrink-0 px-5 text-body`} onClick={() => fix.twice.forEach((d) => onTripsOf(d.id, 2))}>
+              <button type="button" className={`${buttonClass("lg", "primary")} shrink-0`} onClick={() => fix.twice.forEach((d) => onTripsOf(d.id, 2))}>
                 해결하기
               </button>
             )}
@@ -805,15 +807,15 @@ export function PlanView({
         </div>
 
         {warnOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setWarnOpen(false)}>
+          <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} onClick={() => setWarnOpen(false)}>
             <div
               role="alertdialog"
               aria-modal="true"
               aria-labelledby="warn-title"
-              className="w-full max-w-[520px] rounded-xl bg-white p-6 shadow-2xl"
+              className={`w-full max-w-[520px] ${DIALOG_PANEL} ${DIALOG_PAD}`}
               onClick={(e) => e.stopPropagation()}
             >
-              <h3 id="warn-title" className="flex items-center gap-2 text-card font-bold text-red-700">
+              <h3 id="warn-title" className={`flex items-center gap-2 ${DIALOG_TITLE} text-red-700`}>
                 못 가는 곳이 {leftStops.size}곳 있습니다
               </h3>
               <p className="mt-2 text-body text-ink">

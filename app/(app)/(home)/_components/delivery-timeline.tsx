@@ -64,8 +64,8 @@ export function DeliveryTimeline({ stops, href }: { stops: DeliveryStop[]; href:
         <span className="group/legend relative flex items-center">
           <button type="button" aria-label="점 색 설명" className="grid size-5 cursor-help place-items-center rounded-full text-[#a3adbf] hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 11v5M12 8h.01" />
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 16v-4M12 8h.01" />
             </svg>
           </button>
           <span

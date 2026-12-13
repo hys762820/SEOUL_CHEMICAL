@@ -5,6 +5,7 @@
 // 표(넓은 화면)와 카드(좁은 화면)에 같은 체크 칸이 있으므로 지금 보이는 칸만 센다.
 // 버튼은 목록 위 도구 줄에 작게 둔다(smallButtonClass).
 
+import { buttonClass as sharedButtonClass } from "@/lib/shared/button-style";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { DateInput } from "./date-input";
 import { downloadFile } from "./download-link";
@@ -100,8 +101,8 @@ export function DeleteSelected() {
   return (
     // '선택'을 눌렀을 때만 보인다. 버튼의 inline-flex 가 hidden 을 이기지 않게 바깥 상자로 숨긴다.
     <span className="hidden group-data-[selecting=true]/list:inline-flex">
-      <button type="button" className={`${smallButtonClass} text-red-700 hover:text-red-700`} disabled={count === 0 || deleting} onClick={remove}>
-        {deleting ? "삭제 중" : `선택 삭제${count ? ` ${count}건` : ""}`}
+      <button type="button" className={sharedButtonClass("md", "danger")} disabled={count === 0 || deleting} onClick={remove}>
+        {deleting ? "삭제 중…" : `선택 삭제${count ? ` ${count}건` : ""}`}
       </button>
     </span>
   );
@@ -155,7 +156,7 @@ export function BulkProgress() {
       ))}
       {staged.count > 0 && (
         <button type="button" className={smallPrimaryButtonClass} disabled={staged.saving} onClick={() => void save()}>
-          {staged.saving ? "저장 중" : `저장 ${staged.count}건`}
+          {staged.saving ? "저장 중…" : `저장 ${staged.count}건`}
         </button>
       )}
     </span>

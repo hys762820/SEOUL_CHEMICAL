@@ -3,6 +3,7 @@
 // 접수 화면의 입력 칸 모양
 
 import { useState } from "react";
+import { buttonClass as sharedButtonClass } from "@/lib/shared/button-style";
 import { formatPhone, parseDateInput, phoneDigits } from "../_lib/format";
 import { CalendarIcon, CalendarPopover } from "./date-input";
 import { Combo } from "./combo";
@@ -14,39 +15,36 @@ export const inputClass = `${blockClass} h-11`;
 export const textareaClass = `${blockClass} py-2.5`;
 
 /**
- * 접수및견적의 모든 버튼은 같은 규격(높이 40px, 글자 13.5px 굵게)을 쓴다. 색만 세 가지다.
- * primary: 가장 중요한 동작(저장 등), secondary: 그다음 동작, plain: 나머지.
+ * 접수및견적의 버튼. 팀 공용 버튼 규격(lib/shared/button-style.ts, UI 통일 2026-12-13)을 쓴다. 이름은 예전 그대로 둔다.
+ * 기본(높이 40px): primary 가장 중요한 동작(저장 등), secondary 그다음 동작(남색 테두리), plain 나머지(회색 테두리).
  */
-const buttonBase =
-  "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-4 text-body font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
-export const buttonClass = `${buttonBase} border-line bg-white text-ink hover:bg-brand-sky-pale hover:text-brand-navy`;
-export const secondaryButtonClass = `${buttonBase} border-brand-navy bg-white text-brand-navy hover:bg-brand-sky-pale`;
-export const primaryButtonClass = `${buttonBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
+export const buttonClass = sharedButtonClass("lg", "secondary");
+export const secondaryButtonClass = sharedButtonClass("lg", "outline");
+export const primaryButtonClass = sharedButtonClass("lg", "primary");
 
 /**
- * 예외: 눈에 덜 띄어야 하는 곳만 쓰는 작은 버튼(높이 32px, 글자 12.5px). 2026-12-03 담당자 요청.
+ * 예외: 눈에 덜 띄어야 하는 곳만 쓰는 작은 버튼(높이 32px). 2026-12-03 담당자 요청. 공용 규격의 기본 크기와 같다.
  * 쓰는 곳: 이력관리 목록 위 도구 줄('선택'과 고른 뒤의 동작), 견적서 기본값의 직인 버튼(이미지 고르기·지우기),
  *   이력관리 위 불러오기·내보내기, 접수 상세 위 엑셀·견적서 내려받기·수정·취소·수정 저장(2026-12-05 담당자 요청, '이력관리 목록' 버튼과 같은 크기).
+ * plain 은 글자가 회색(눈에 덜 띄게, 예전 그대로).
  */
-const smallBase =
-  "inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2.5 text-body font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
-export const smallButtonClass = `${smallBase} border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy`;
-export const smallPrimaryButtonClass = `${smallBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
-export const smallSecondaryButtonClass = `${smallBase} border-brand-navy bg-white text-brand-navy hover:bg-brand-sky-pale`;
+export const smallButtonClass = sharedButtonClass("md", "quiet");
+export const smallPrimaryButtonClass = sharedButtonClass("md", "primary");
+export const smallSecondaryButtonClass = sharedButtonClass("md", "outline");
 
 /**
- * 화면 제목 줄·도구 줄 버튼(높이 35px, 글자 13.75px). 이력관리 화면(1.1배)의 작은 버튼이 실제로 보이는 크기와 같다.
+ * 화면 제목 줄·도구 줄 버튼(높이 35px). 이력관리 화면(1.1배)의 작은 버튼이 실제로 보이는 크기와 같다.
  * 2026-12-05 담당자 요청: 접수·견적서·접수 상세·불러오기 화면의 위쪽 버튼을 이력관리 위 버튼과 같은 크기로.
  * (이력관리 목록 화면 안에서는 화면이 1.1배라 small* 를 그대로 쓴다)
+ * 공용 규격의 예외(1.1배 보정값). 확대를 없애면 small* 로 합친다. 모양(모서리 8px, 흐림 50% 등)은 공용 규격과 같게.
  */
 const headBase =
-  "inline-flex h-[35px] cursor-pointer items-center justify-center gap-1 rounded-[9px] border px-[11px] text-body font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
+  "inline-flex h-[35px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-[11px] text-body font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-progress aria-busy:opacity-50";
 export const headButtonClass = `${headBase} border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy`;
 export const headPrimaryButtonClass = `${headBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
 export const headSecondaryButtonClass = `${headBase} border-brand-navy bg-white text-brand-navy hover:bg-brand-sky-pale`;
-/** 이력관리 '선택'처럼 늘 보이지만 눈에 띄지 않아야 하는 버튼(높이 28px, 글자 12px) */
-export const tinyButtonClass =
-  "inline-flex h-7 cursor-pointer items-center justify-center rounded-md border border-line bg-white px-2 text-sub font-bold whitespace-nowrap text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
+/** 이력관리 '선택'처럼 늘 보이지만 눈에 띄지 않아야 하는 버튼(높이 28px, 글자 회색). 공용 규격의 작은 보조 */
+export const tinyButtonClass = sharedButtonClass("sm", "secondary");
 
 /** 눌러서 고르는 블록. 고른 것을 다시 누르면 해제된다. */
 export function Choices<T extends string>({

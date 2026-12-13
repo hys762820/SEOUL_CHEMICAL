@@ -23,6 +23,7 @@ import {
 
 /** 팝업을 바로 닫으면 안 되는 일: 올리기·확인 / 저장 / 저장 마무리(멈출 수 없음) */
 export type HsBusy = "upload" | "save" | "finish";
+import { buttonClass } from "@/lib/shared/button-style";
 
 const BUCKET = "regulation-hs-files";
 const MAX = 20 * 1024 * 1024;
@@ -185,7 +186,7 @@ export function RegulationHsPanel({ onBusy }: { onBusy: (busy: HsBusy | null) =>
             disabled={busy}
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className="rounded-md border border-brand-navy px-2.5 py-0.5 text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white disabled:opacity-40"
+            className={buttonClass("md", "outline")}
           >
             {open ? "닫기" : "새 파일 올리기"}
           </button>
@@ -224,7 +225,7 @@ export function RegulationHsPanel({ onBusy }: { onBusy: (busy: HsBusy | null) =>
               type="button"
               onClick={doCheck}
               disabled={!file || busy}
-              className="rounded-md border border-brand-navy px-3 py-1 text-body font-semibold text-brand-navy hover:bg-canvas disabled:opacity-40"
+              className={buttonClass("md", "outline")}
             >
               확인
             </button>
@@ -237,7 +238,7 @@ export function RegulationHsPanel({ onBusy }: { onBusy: (busy: HsBusy | null) =>
               type="button"
               onClick={doSave}
               disabled={!canSave || busy}
-              className="rounded-md bg-brand-navy px-4 py-1.5 text-body font-bold text-white hover:bg-brand-navy-hover disabled:opacity-40"
+              className={buttonClass("lg", "primary")}
             >
               저장
             </button>

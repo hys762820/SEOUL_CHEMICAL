@@ -35,8 +35,10 @@ export function Snow({ preview = false }: { preview?: boolean }) {
         title="강설 예보 화면으로(예시)"
         className="group inline-flex items-center gap-1.5 text-body whitespace-nowrap max-[720px]:hidden"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1c96cc" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-          <path d="M12 2v20M4.2 6.5l15.6 11M19.8 6.5 4.2 17.5M9.5 3.8 12 6l2.5-2.2M9.5 20.2 12 18l2.5 2.2" />
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1c96cc" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m10 20-1.25-2.5L6 18M10 4 8.75 6.5 6 6M14 20l1.25-2.5L18 18M14 4l1.25 2.5L18 6" />
+          <path d="m17 21-3-6h-4M17 3l-3 6 1.5 3M2 12h6.5L10 9M20 10l-1.5 2 1.5 2" />
+          <path d="M22 12h-6.5L14 15M4 10l1.5 2L4 14M7 21l3-6-1.5-3M7 3l3 6h4" />
         </svg>
         <b className="font-bold text-brand-sky">눈 예보</b>
         <span className="font-semibold text-ink tabular-nums underline-offset-2 group-hover:underline">예시 지역 80%</span>

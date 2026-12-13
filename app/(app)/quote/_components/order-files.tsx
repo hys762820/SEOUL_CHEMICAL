@@ -5,6 +5,7 @@
 // (서버를 거치지 않아 큰 파일도 올라간다). 여는 주소는 1분 동안만 열린다.
 // 파일 이름이나 '미리보기'를 누르면 팝업 창에서 바로 본다(PDF는 문서 보기, 사진은 그림).
 
+import { buttonClass as sharedButtonClass } from "@/lib/shared/button-style";
 import { createClient } from "@supabase/supabase-js";
 import { useRef, useState, useTransition } from "react";
 import { formatDateTime } from "@/lib/shared/date-format";
@@ -164,7 +165,7 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
                   <button type="button" className={smallButtonClass} disabled={busy} onClick={() => open(file, "download")}>
                     내려받기
                   </button>
-                  <button type="button" className={`${smallButtonClass} text-red-700 hover:text-red-700`} disabled={busy} onClick={() => remove(file)}>
+                  <button type="button" className={sharedButtonClass("md", "danger")} disabled={busy} onClick={() => remove(file)}>
                     삭제
                   </button>
                 </span>

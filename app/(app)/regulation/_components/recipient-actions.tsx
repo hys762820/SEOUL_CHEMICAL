@@ -2,8 +2,11 @@
 
 // 알림 받는 사람의 받기 스위치·삭제 단추. 실패하면 오류 화면으로 넘어가지 않고 그 줄에 한국어 한 문장을 보인다(원문은 서버 로그에만).
 
+import { NOTICE_ERROR_NAVY } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { useOptimistic, useState, useTransition } from "react";
 import { deleteRecipientAction, setRecipientEnabledAction } from "../_lib/actions";
+import { buttonClass } from "@/lib/shared/button-style";
 
 /** 환경설정 Switch(settings-button.tsx)와 같은 색·크기. 누르면 바로 바뀌어 보이고, 저장에 실패하면 되돌아온다 */
 export function RecipientSwitch({ id, name, enabled, onError }: { id: number; name: string; enabled: boolean; onError: (message: string) => void }) {
@@ -49,11 +52,11 @@ export function RecipientDeleteButton({ id, name }: { id: number; name: string }
               setConfirming(false);
             })
           }
-          className="cursor-pointer rounded-md bg-brand-navy px-2.5 py-1 font-semibold text-white hover:bg-brand-navy-hover disabled:opacity-60"
+          className={buttonClass("sm", "primary")}
         >
           {pending ? "지우는 중" : "지우기"}
         </button>
-        <button type="button" autoFocus disabled={pending} onClick={() => setConfirming(false)} className="cursor-pointer rounded-md px-2 py-1 font-semibold text-muted hover:bg-line-soft">
+        <button type="button" autoFocus disabled={pending} onClick={() => setConfirming(false)} className={buttonClass("sm", "secondary")}>
           취소
         </button>
       </span>
@@ -66,13 +69,14 @@ export function RecipientDeleteButton({ id, name }: { id: number; name: string }
           setMsg("");
           setConfirming(true);
         }}
-        className="cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 text-body text-ink hover:border-brand-navy hover:text-brand-navy"
+        className={buttonClass("md", "secondary")}
       >
         삭제
       </button>
       {msg && (
-        <span role="status" className="text-body font-semibold text-brand-navy">
-          {msg}
+        <span role="status" className={NOTICE_ERROR_NAVY}>
+          <WarnIcon />
+          <span>{msg}</span>
         </span>
       )}
     </span>

@@ -4,6 +4,8 @@
 //   받은 공고에서 찾기(API 안 부름) / 조달청 물품 목록에서 찾기(API 1회) / 번호로 추가(조달청 목록에서 번호를 확인한 뒤 추가).
 // 추가하면 bid_items 에 바로 들어가 다음 정각 수집부터 반영된다. 이름은 조달청이 정한 세부품명으로 들어간다.
 
+import { NOTICE_ERROR, NOTICE_OK } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import { addBidItemAction, checkBidItemNoAction, searchBidItemsAction } from "../_lib/actions";
@@ -140,8 +142,13 @@ export function BidAddPanel({ have, onSaved }: { have: ItemRow[]; onSaved: () =>
       )}
       {note && <p className="text-sub text-muted">{note}</p>}
       {mode !== "number" && found && found.length > 0 && <p className="text-sub text-muted">이름이 같아도 다른 품목이 있으니 번호와 설명을 보고 고르세요.</p>}
-      {error && <p role="alert" className="text-body font-semibold text-red-700">{error}</p>}
-      {done && <p role="status" className="text-body font-semibold text-[#2c6b3f]">{done}</p>}
+      {error && (
+        <p role="alert" className={NOTICE_ERROR}>
+          <WarnIcon />
+          <span>{error}</span>
+        </p>
+      )}
+      {done && <p role="status" className={NOTICE_OK}>{done}</p>}
     </div>
   );
 }
