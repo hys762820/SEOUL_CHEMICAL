@@ -47,3 +47,14 @@ export function rateRowsFromTables(tables: string[][][]): RateRow[] | null {
   }
   return null;
 }
+
+/** 문서 본문 글자: 문단마다 한 줄(빈 줄 뺌) */
+export function readHwpxLines(buf: Buffer): string[] {
+  const files = unzip(buf);
+  return [...files.keys()]
+    .filter((k) => /Contents\/section\d+\.xml$/.test(k))
+    .sort()
+    .flatMap((k) => files.get(k)!.toString("utf8").split("</hp:p>"))
+    .map((p) => dec([...p.matchAll(/<hp:t>([\s\S]*?)<\/hp:t>/g)].map((m) => m[1].replace(/<[^>]+>/g, "")).join("")).replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}

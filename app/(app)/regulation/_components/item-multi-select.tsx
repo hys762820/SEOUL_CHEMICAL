@@ -94,7 +94,7 @@ export function ItemMultiSelect({
         title={current ? `품목: ${current}` : undefined}
         className={
           head
-            ? `inline-flex max-w-full items-center gap-1 rounded text-left whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-ink"}`
+            ? `inline-flex max-w-full items-center gap-1 rounded text-left whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-muted"}`
             : `inline-flex max-w-full items-center gap-0.5 rounded px-0.5 text-left whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
                 current ? "font-bold text-brand-navy" : ""
               }`

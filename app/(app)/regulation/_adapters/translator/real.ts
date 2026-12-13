@@ -48,14 +48,16 @@ export function createClaudeTranslator(model: string): TitleTranslator {
   return {
     mode: "real",
     model,
-    async translateBatch(titles: string[]): Promise<(string | null)[]> {
+    async translateBatch(titles: string[], retryQuality = false): Promise<(string | null)[]> {
       if (titles.length === 0) return [];
       let response: Anthropic.Message;
       try {
         response = await client.messages.create({
           model,
           max_tokens: 16000,
-          system: SYSTEM,
+          system: retryQuality
+            ? SYSTEM + "\nRetry only the supplied titles. Transliterate names in Hangul. Use no Chinese characters or copied original titles. Preserve identifiers and numbers."
+            : SYSTEM,
           output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
           messages: [
             {

@@ -9,11 +9,11 @@
 // - 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않는다.
 // 로그와 결과에는 키, DB 주소 같은 비밀 값을 넣지 않는다(요청 주소는 키를 가린 것만 쓴다).
 
-import { ABORTED_ERROR, DOMESTIC_MAIL_LIMIT_MS, DOMESTIC_STEP_LIMIT_MS, DOMESTIC_TIME_SKIP_NOTE, checkRunNote, closeStaleRuns, finishCheckRun, loadLastMail, loadMissedChanges, loadMissedNotices, startCheckRun, type MissedRow, type StepTime } from "./check-run-record";
+import { ABORTED_ERROR, DOMESTIC_MAIL_LIMIT_MS, DOMESTIC_STEP_LIMIT_MS, DOMESTIC_TIME_SKIP_NOTE, checkRunNote, closeStaleRuns, finishCheckRun, loadLastMail, loadToldFailures, loadMissedChanges, loadMissedNotices, startCheckRun, type MissedRow, type StepTime } from "./check-run-record";
 import { NO_RECIPIENT_NOTE, planNotify, sentOutcome } from "./alert-outcome";
-import { changeAlertsOn } from "./change-items";
+import { changeAlertsOff, noticeAlertsOff } from "./alert-scope";
 import { getFoodAdditiveAdapter } from "../_adapters/food-additive";
-import { FOOD_LABEL, FOOD_RUN_SOURCE, runFoodStep } from "./food-additive";
+import { FOOD_LABEL, FOOD_RUN_SOURCE, newFoodItemCas, runFoodStep } from "./food-additive";
 import { getCustomsRequirementsAdapter } from "../_adapters/customs-requirements";
 import { collectRetries } from "../_adapters/data-go-kr/common";
 import type { RetryEvent } from "../_adapters/data-go-kr/common";
@@ -23,6 +23,7 @@ import { getKecoGhsAdapter } from "../_adapters/keco-ghs";
 import { getKoshaMsdsAdapter } from "../_adapters/kosha-msds";
 import { getMofImdgAdapter } from "../_adapters/mof-imdg";
 import { getNfaHazmatAdapter } from "../_adapters/nfa-hazmat";
+import { recoverGazetteNotices } from "./gazette";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { alertSiteUrl, buildRegulationAlert, getAlertRecipients, lawCauseKey, seoulDate } from "./alert";
@@ -34,6 +35,7 @@ import type { AlertOverseasDoc } from "./alert";
 import { getAlertRecipientEmails } from "./recipients";
 import type { AlertFailure } from "./alert";
 import { buildChemBaseline, CHEM_SOURCE_LIST } from "./chem-baseline";
+import { customsAllBlank, guardBlanks } from "./collect-guard";
 import type { ChemBaseline, ChemSource } from "./chem-baseline";
 import { buildCustomsBaseline } from "./customs-baseline";
 import type { CustomsBaseline } from "./customs-baseline";
@@ -73,6 +75,9 @@ import { QUOTA_TABLE_LABEL, TARIFF_QUOTA_LAW, loadQuotaHits, quotaChangeNotice, 
 import { DESIGNATION_RUN_SOURCE, checkDesignations, designationNote, loadDesignationState, newDesignationChanges } from "./chem-designation";
 import { loadLawItems } from "./law-items";
 import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
+import { FAILURE_NOTICE_ON } from "./failure-notice";
+import { TELL_AGAIN_DAYS, failureId, failuresToTell, type ToldFailure } from "./failure-mail";
+import { failureNotice, safeItem } from "./failure-cause";
 import { getLawmakingAdapter, LawmakingAccessError, noticePageUrl } from "../_adapters/lawmaking";
 import type { AlertLawNotice } from "./alert";
 import { fetchDailyNotices, planNotices, saveNotices } from "./law-notices";
@@ -172,7 +177,7 @@ const CHEM_SOURCES = CHEM_SOURCE_LIST;
 export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResult> {
   const log = opts.log ?? console.log;
   const startedAt = new Date();
-  const rec: CheckRecorder = { startedAt, t0: Date.now(), id: null, steps: [], lanes: [], mailNote: "", mailedUpTo: null, mailedNoticesUpTo: null, extra: "" };
+  const rec: CheckRecorder = { startedAt, t0: Date.now(), id: null, steps: [], lanes: [], mailNote: "", mailedUpTo: null, mailedNoticesUpTo: null, toldFailures: [], extra: "" };
   const writing = !(opts.dryRun ?? false) && getCustomsRequirementsAdapter().source === "real";
   const db = writing ? createSupabaseAdminClient() : null;
   if (db) {
@@ -194,7 +199,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 }
 
-type CheckRecorder = { startedAt: Date; t0: number; id: number | null; steps: StepTime[]; lanes: { name: string; seconds: number }[]; mailNote: string; mailedUpTo: number | null; mailedNoticesUpTo: number | null; extra: string };
+type CheckRecorder = { startedAt: Date; t0: number; id: number | null; steps: StepTime[]; lanes: { name: string; seconds: number }[]; mailNote: string; mailedUpTo: number | null; mailedNoticesUpTo: number | null; toldFailures: string[]; extra: string };
 
 const secSince = (t: number) => Math.round((Date.now() - t) / 100) / 10;
 
@@ -217,7 +222,7 @@ async function endCheckRun(db: SupabaseClient | null, rec: CheckRecorder, fatal:
   // 113단계: 단계는 묶음이 끝난 차례가 아니라 예전 순서로, 묶음 시간도 같이
   const steps = [...rec.steps].sort((x, y) => stepOrder(x.name) - stepOrder(y.name));
   const lanes = [...rec.lanes].sort((x, y) => x.name.localeCompare(y.name));
-  const note = checkRunNote({ steps, lanes, totalSeconds: secSince(rec.t0), mailNote: rec.mailNote, mailedUpTo: rec.mailedUpTo, mailedNoticesUpTo: rec.mailedNoticesUpTo, extra: rec.extra });
+  const note = checkRunNote({ steps, lanes, totalSeconds: secSince(rec.t0), mailNote: rec.mailNote, mailedUpTo: rec.mailedUpTo, mailedNoticesUpTo: rec.mailedNoticesUpTo, toldFailures: rec.toldFailures, extra: rec.extra });
   const error = [fatal ? `멈춤: ${fatal}` : "", failed.length ? `실패한 단계: ${failed.join(", ")}` : "", skippedNames.length ? `${DOMESTIC_TIME_SKIP_NOTE}: ${skippedNames.join(", ")}` : ""]
     .filter(Boolean)
     .join("\n");
@@ -385,9 +390,9 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       markLawDone();
     }
   });
-  // ---- 국회 법률안(열린국회정보, 30단계). 키가 없으면 샘플(기록 안 함)이라 시간 부족으로 건너뛸 때도 기록하지 않는다 ----
+  // ---- 국회 법률안(열린국회정보, 30단계). 인증 누락과 시간 초과도 운영 기록에 남긴다 ----
   const laneC = runLane("C 국회", async (lg) => {
-    const bills = await step("국회 법률안", () => runBillsStep({ db, dryRun, startedAt, log: lg, progress: opts.progress }), () => skipped<BillsStepResult>(false), (r) => r.success, lg);
+    const bills = await step("국회 법률안", () => runBillsStep({ db, dryRun, startedAt, log: lg, progress: opts.progress }), () => skipped<BillsStepResult>(writing), (r) => r.success, lg);
     await recordStep(BILL_RUN_SOURCE, bills, bills.found, db && bills.mode === "real", lg);
     return bills;
   });
@@ -607,8 +612,26 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   }
 
   // ---- 4. 비교 ----
+  // 2026-12-12: 조회는 성공했는데 어제까지 있던 값이 비어 온 것은 삭제·비해당으로 바꾸지 않는다(collect-guard.ts). 지난 값을 지키고 실패로 기록한다
+  const guard = guardBlanks(existingChem, chemFacts, chem.blanks);
+  chemFacts = guard.facts;
+  for (const f of guard.failures) {
+    log(`  비어 옴 ${f.source} ${f.no}. ${f.nameKo}: ${f.error}`);
+    chem.failures.push(f);
+    failedSources.add(f.source);
+  }
+  if (customs.failures.length === 0 && customsAllBlank(existingCustoms, customsFacts)) {
+    const error = "조회는 됐지만 모든 코드의 요건이 비어 있음(지난 값을 그대로 둠)";
+    log(`  비어 옴 세관장확인: ${error}`);
+    customs.failures.push(...[...new Set(existingCustoms.filter((f) => f.isActive).map((f) => f.keyValue))].map((hsCode) => ({ hsCode, items: [], error })));
+    failedSources.add("customs");
+    unseenSources.add("customs");
+  }
   const c1 = check.planTable("regulation_customs_requirements", existingCustoms, customsFacts, unseenSources);
-  const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, unseenSources);
+  // 품목을 더한 뒤 처음 받은 식품첨가물 기준은 기준으로만(변경 내역·메일에 넣지 않음)
+  const newFoodCas = newFoodItemCas(items, food.lastSuccess);
+  const isNewFood = (f: Fact) => f.source === "F" && newFoodCas.has(f.keyValue);
+  const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, unseenSources, isNewFood, guard.held);
   // 위험물 지정·해제(49단계): 품목의 국내·해상 위험물 여부가 바뀌면 한 줄 더(hazmat-view.ts). 맨 앞에 둔다
   const failedCas = new Set(chem.failures.map((f) => `${f.cas}|${f.source}`));
   const hz = check.hazmatChanges(existingChem, chemFacts, c2.plan, failedCas);
@@ -638,6 +661,8 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     for (const s of t.baselineOnlySources) {
       log(`  ${s}: 처음 붙인 출처 → 기준 저장 ${t.insert.filter((f) => f.source === s).length}줄 (변경 내역은 남기지 않음)`);
     }
+    const newFood = [...t.insert, ...t.reactivate.map((r) => r.fact)].filter(isNewFood);
+    if (newFood.length) log(`  F: 더한 뒤 처음 받은 품목(${[...new Set(newFood.map((f) => `${f.itemNo}. ${f.nameKo}`))].join(", ")}) → 기준 저장 ${newFood.length}줄 (변경 내역은 남기지 않음)`);
     // 49단계: MSDS UN 번호로 찾은 해상 위험물 줄(처음 한 번은 기준 저장만)
     const msdsE = t.insert.filter((f) => f.source === "E" && (f.compare.notice_info ?? "").includes("MSDS"));
     if (msdsE.length && !changes.some((c) => c.source === "E" && c.change_type === "추가")) {
@@ -774,8 +799,8 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   } finally {
     markGazetteDone();
   }
-  // ---- 입법예고·행정예고 (국민참여입법센터). 관보 뒤(관보가 넣은 예고 줄을 채움). 운영에서는 IP 때문에 못 받는 날이 많아 시간 부족으로 건너뛸 때 기록하지 않는다 ----
-  const noticeStep = await step("입법예고", () => runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress }), () => skipped<NoticeStepResult>(false), (r) => r.success);
+  // ---- 입법예고·행정예고 (국민참여입법센터). 관보 뒤(관보가 넣은 예고 줄을 채움). 관보 성공과 별도로 기록한다 ----
+  const noticeStep = await step("입법예고", () => runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress }), () => skipped<NoticeStepResult>(writing), (r) => r.success);
   await recordStep(NOTICE_RUN_SOURCE, noticeStep, noticeStep.found, db && noticeStep.mode === "real");
   rec.lanes.push({ name: "A 공공데이터포털", seconds: secSince(tLaneA) });
   // 다른 묶음 기다리기(각 단계는 오류를 밖으로 던지지 않는다)
@@ -789,7 +814,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   // 할당관세 규정(50단계, 53단계 고침): 우리 품목 대상·세율이 앞 판과 달라진 개정만 변경 내역에 남고(runLawStep),
   // 그때만 메일 "■ 확인할 것"에 새 판 우리 품목과 바뀐 것을 한 줄
   if (law.quotaFailure) {
-    notices.push(`${law.quotaFailure} (실패 출처 목록에도 남깁니다)`);
+    notices.push(`${law.quotaFailureNotice ?? law.quotaFailure} (실패 출처 목록에도 남깁니다)`);
     noteParts.push("할당관세 규정 별표 확인 실패");
   }
   if (law.quotaNotice) {
@@ -805,8 +830,8 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   // 다시 시도·실패 기록·"못 가져온 출처는 기준을 그대로 둔다" 규칙은 그대로다.
   const runAt = startedAt.toISOString();
   const thisRun: RunRecord[] = [
-    { source: COLLECTION_SOURCE.customs, startedAt: runAt, success: customs.failures.length === 0, error: customs.failures.map((f) => `${f.hsCode}: -`).join("\n") || null },
-    { source: COLLECTION_SOURCE.chem, startedAt: runAt, success: chem.failures.length === 0, error: chem.failures.map((f) => `${f.source} ${f.cas}: -`).join("\n") || null },
+    { source: COLLECTION_SOURCE.customs, startedAt: runAt, success: customs.failures.length === 0, error: customs.failures.map((f) => `${f.hsCode}: ${f.error}`).join("\n") || null },
+    { source: COLLECTION_SOURCE.chem, startedAt: runAt, success: chem.failures.length === 0, error: chem.failures.map((f) => `${f.source} ${f.cas}: ${f.error}`).join("\n") || null },
     ...(law.mode === "real" ? [{ source: COLLECTION_SOURCE.law, startedAt: runAt, success: law.success, error: law.errorText ?? null }] : []),
   ];
   let pastRuns: RunRecord[] = [];
@@ -821,7 +846,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   log("");
   log("== 연속 실패");
   log(`${FAILURE_STREAK_ALERT}일 이상 연속 실패: ${streaks.length}곳`);
-  for (const st of streaks) log(`  ${st.label}${st.key ? ` ${st.key}` : ""}: ${st.days}일째 (처음 ${st.firstDay})`);
+  for (const st of streaks) log(`  ${st.label}${st.key ? ` ${st.key}` : ""}: ${st.days}일째 (처음 ${st.firstDay}) 원인 ${st.cause}`);
 
   // ---- 6. 알림 메일 ----
   const notification: RunResult["notification"] = { sent: false, mode: null, recipients: 0 };
@@ -832,11 +857,24 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     const itemLabel = (key: string) => {
       if (!key) return "";
       const hit = items.find((it) => it.cas === key || it.hsk10.some((h) => h.code === key));
-      return hit ? `${hit.no}. ${hit.nameKo}` : key;
+      return hit ? `${hit.no}. ${hit.nameKo}` : safeItem(key);
     };
-    const alertFailures: AlertFailure[] = streaks.map((st) => ({
-      label: st.label,
-      itemLabel: itemLabel(st.key),
+    // 2026-12-13: 이미 메일로 알린 장애(같은 출처·품목·원인)는 7일 동안 다시 넣지 않는다(failure-mail.ts). 기록을 못 읽으면 거르지 않고 넣는다
+    let told: ToldFailure[] = [];
+    if (db && streaks.length > 0) {
+      try {
+        told = await loadToldFailures(db, startedAt);
+      } catch (e) {
+        log(`주의: 이미 알린 장애를 읽지 못해 모두 넣습니다: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    const oldestRunDay = pastRuns.length ? seoulDate(new Date(Math.min(...pastRuns.map((r) => Date.parse(r.startedAt))))) : null;
+    // 이관 전까지 실패 부분을 메일에 넣지 않는다(failure-notice.ts). 넣지 않았으니 알린 것으로도 남기지 않는다
+    const tellStreaks = FAILURE_NOTICE_ON ? failuresToTell(streaks, told, seoulDate(startedAt), oldestRunDay) : [];
+    if (!FAILURE_NOTICE_ON) log("수집 실패 알림이 꺼져 있어 메일에 넣지 않습니다.");
+    else if (tellStreaks.length < streaks.length) log(`이미 메일로 알린 장애 ${streaks.length - tellStreaks.length}곳은 이번 메일에서 뺐습니다(${TELL_AGAIN_DAYS}일마다 한 번).`);
+    const alertFailures: AlertFailure[] = tellStreaks.map((st) => ({
+      ...failureNotice(st, itemLabel(st.key)),
       days: st.days,
       firstDay: st.firstDay,
     }));
@@ -844,7 +882,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     // dry-run이어도 표는 읽기만 한다. 샘플 실행(db 없음)은 환경 변수 주소만.
     const recipients = await getAlertRecipientEmails(db, getAlertRecipients());
     const to = recipients.emails;
-    // 알림 꺼진 품목의 변경 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
+    // 알림 꺼진 품목의 변경 내역은 메일과 화면에서 뺀다(기록은 그대로).
     // 111단계: 품목이 여럿인 줄(반덤핑·관보 반덤핑·매점매석)은 그중 하나라도 알림이 켜져 있으면 넣는다(change-items.ts, 모두 꺼졌을 때만 뺌)
     // 112단계: 지난 메일 뒤 DB 에 저장됐지만 메일에 안 들어간 변경 내역(300초에 잘린 날 등)도 넣는다(check-run-record.ts).
     //   기준 = 묶음 기록의 "메일 줄 ~N"(예전 기록은 regulation-customs 메일 실행이 끝난 시각), 72시간 상한. 이번 실행이 넣은 줄(번호 > 시작 때 번호)은 빼서 두 번 들어가지 않는다
@@ -860,7 +898,9 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       }
     }
     const mailCandidates = [...missed, ...allChanges];
-    const alertChanges = mailCandidates.filter((c) => changeAlertsOn(c, alertsOff));
+    // 2026-12-13: 법령·예고도 관련 품목이 모두 꺼졌으면 뺀다(화면과 같은 규칙, alert-scope.ts). 관련 품목을 못 읽으면 빼지 않고 보낸다
+    const offLawItems = db && alertsOff.size > 0 ? await loadLawItems(db).catch(() => undefined) : undefined;
+    const alertChanges = mailCandidates.filter((c) => !changeAlertsOff(c, alertsOff, offLawItems));
     // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
     // 83단계: 관보 예고도. 같은 예고(종류·법령·예고명)가 둘 다에 있으면 마감일을 아는 쪽 하나만(저장하는 실행은 관보 단계가 먼저 돌아 법제처 쪽이 "채움"이 된다)
     const noticeKey = (n: AlertLawNotice) => `${n.kind}|${n.lawName ?? ""}|${n.title.replace(/[「」｢｣\s]/g, "")}`;
@@ -877,10 +917,10 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       }
     }
     const lawNotices = [...noticeStep.newNotices, ...agency.newNotices, ...gazette.newNotices, ...missedNotices].filter(
-      (n, i, all) => all.findIndex((x) => noticeKey(x) === noticeKey(n)) === i,
+      (n, i, all) => all.findIndex((x) => noticeKey(x) === noticeKey(n)) === i && !noticeAlertsOff(n, alertsOff, offLawItems),
     );
     const lawItems =
-      db && (alertChanges.some((c) => c.source === "law") || lawNotices.length > 0) ? await loadLawItems(db).catch(() => undefined) : undefined;
+      offLawItems ?? (db && (alertChanges.some((c) => c.source === "law") || lawNotices.length > 0) ? await loadLawItems(db).catch(() => undefined) : undefined);
     // 타법개정 판(53단계): 바뀌게 한 법령을 찾는다(그런 줄마다 목록 1번). 실패하면 "다른 법 개정에 따라 바뀜"만
     const revisionCauses = new Map<string, RevisionCause | null>();
     for (const c of alertChanges) {
@@ -972,6 +1012,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       notifyNote = outcome.note;
       // 112단계: 보낸 것으로 친 메일이면 지금까지의 변경 내역 줄 번호를 묶음 기록에 남긴다(다음 메일은 그 뒤 줄만 다시 본다)
       if (outcome.sent && db && !dryRun) {
+        rec.toldFailures = tellStreaks.map(failureId);
         rec.mailedUpTo = await maxChangeId(db).catch(() => null);
         rec.mailedNoticesUpTo = await maxNoticeId(db).catch(() => null);
       }
@@ -1038,6 +1079,7 @@ type LawStepResult = {
   quotaNotice?: string;
   /** 할당관세 규정 별표를 읽지 못함(54단계): 실행 기록 오류 줄 "할당관세 규정 별표: …" + 그날 메일 "확인할 것" */
   quotaFailure?: string;
+  quotaFailureNotice?: string; // 메일용: 오류 원문을 뺀 같은 문장
   /** 82단계: 이번에 읽은 전략물자 별표 결과(판이 바뀐 날·처음만). 쓰는 실행이면 실행 기록 regulation-strategic 에 남긴다 */
   strategicState?: StrategicState;
   strategicError?: string;
@@ -1144,12 +1186,14 @@ async function runLawStep(ctx: {
     const qOld = qu ? existing.find((r) => r.id === qu.id) : undefined;
     if (qi >= 0 && qu && qOld) {
       const label = `${qu.version.promulgatedOn ?? "-"} 공포, ${qu.version.effectiveOn ?? "-"} 시행`;
-      const fail = (why: string) => {
+      const fail = (why: string, raw = "") => {
         plan.changes.splice(qi, 1);
         plan.update = plan.update.filter((u) => u !== qu);
         plan.touch.push(qu.id);
-        result.quotaFailure = `${QUOTA_TABLE_LABEL}: ${label} 판 ${why}. 우리 품목 대상·세율을 확인하지 못해 다음 실행에서 다시 확인합니다.`;
-        log(`할당관세 규정 개정(${label}): ${why} → 변경 내역 없음, 판은 그대로(확인 실패)`);
+        const text = (w: string) => `${QUOTA_TABLE_LABEL}: ${label} 판 ${w}. 우리 품목 대상·세율을 확인하지 못해 다음 실행에서 다시 확인합니다.`;
+        result.quotaFailure = text(raw ? `${why}(${raw})` : why);
+        result.quotaFailureNotice = text(why);
+        log(`할당관세 규정 개정(${label}): ${why}${raw ? `(${raw})` : ""} → 변경 내역 없음, 판은 그대로(확인 실패)`);
       };
       try {
         const before = await loadQuotaHits(adapter, qOld.versionKey, ctx.items);
@@ -1161,7 +1205,7 @@ async function runLawStep(ctx: {
           log(`할당관세 규정 개정(${label}): 우리 품목 대상·세율이 그대로라 변경 내역·메일에 남기지 않습니다(판만 새로).`);
         } else result.quotaNotice = quotaChangeNotice(d.diff, after, label);
       } catch (e) {
-        fail(`별표 본문을 받지 못함(${(e instanceof Error ? e.message : String(e)).slice(0, 120)})`);
+        fail("별표 본문을 받지 못함", (e instanceof Error ? e.message : String(e)).slice(0, 120));
       }
     }
     // 70단계: 개정이 나온 날 새 판의 제·개정 이유 1번 → 우리 품목 이름·CAS·HS 가 있으면 "품목 직접 관련: ○○", 없으면 "법령 전체 개정"
@@ -1334,10 +1378,12 @@ async function runGazetteStep(ctx: {
   const out: GazetteStepResult = { mailChanges: [], newNotices: [], found: 0, record: false, success: true, note: "" };
   const adapter = getGazetteAdapter();
   log("");
-  log(`== 전자관보 (관보 목록 정보${adapter.source === "real" ? "" : ", 샘플 — REGULATION_DATA_GO_KR_KEY 없음"})`);
+  log("== 전자관보 (관보 목록 정보)");
   if (!db || adapter.source !== "real") {
-    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음).");
-    out.note = "건너뜀(키 없음)";
+    out.record = Boolean(db) && !dryRun;
+    out.success = false;
+    out.errorText = out.note = "건너뜀: 관보 수집 인증 또는 DB 연결 없음";
+    log(out.note);
     return out;
   }
   const canWrite = !dryRun;
@@ -1352,7 +1398,16 @@ async function runGazetteStep(ctx: {
     const got = await fetchGazetteDaily(adapter, today, from);
     const plan = await planGazette(db, got, ctx.items);
     // 83단계: 같은 목록의 입법·행정예고(감시 법령·고시, 덤핑방지관세 품목). 법제처 API 가 막혀도 이쪽은 저장한다
-    const np = await planGazetteNotices(db, got, adNoticeMatcher(await loadAdItemIndex(db)));
+    let notices = got;
+    try {
+      notices = await recoverGazetteNotices(adapter, today, from, got);
+    } catch {
+      // 소급 조회 장애로 오늘 받은 관보까지 버리지 않는다.
+      out.success = false;
+      out.errorText = "과거 관보 예고 조회 실패. 오늘 자료는 처리하고 다음 실행에서 재시도";
+      log(out.errorText);
+    }
+    const np = await planGazetteNotices(db, notices, adNoticeMatcher(await loadAdItemIndex(db)));
     const nn = (a: string) => np.lines.filter((l) => l.action === a).length;
     out.found = plan.lines.length;
     out.note =
@@ -1402,8 +1457,10 @@ async function runDesignationStep(ctx: {
   log("");
   log("== 유해화학물질 지정 고시 (국가법령정보)");
   if (!db || adapter.source !== "real") {
-    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음).");
-    out.note = "건너뜀(키 없음)";
+    out.record = Boolean(db) && !dryRun;
+    out.success = false;
+    out.errorText = out.note = "건너뜀: 지정 고시 인증 또는 DB 연결 없음";
+    log(out.note);
     return out;
   }
   try {
@@ -1470,8 +1527,8 @@ async function runAgencyNoticesStep(ctx: {
     log(out.note);
     for (const e of errors) log(`  실패: ${e}`);
     out.newNotices = plan.lines
-      .filter((l) => l.action === "새로")
-      .map((l) => ({ kind: "행정" as const, title: `${l.notice.title} (${l.notice.agency})`, endsOn: l.notice.endsOn, url: l.notice.url, lawName: l.law.name }));
+      .filter((l) => (l.action === "새로" && l.status !== "취소") || l.correction)
+      .map((l) => ({ kind: "행정" as const, title: `${l.notice.title} (${l.notice.agency})`, endsOn: l.notice.endsOn, url: l.notice.url, note: l.correction, lawName: l.law.name }));
     if (errors.length) {
       out.success = false;
       out.errorText = errors.join("\n").slice(0, 4000);
@@ -1625,7 +1682,7 @@ type BillsStepResult = { mode: "real" | "sample"; changes: Change[]; found: numb
  * 감시 법률 11개 이름마다 TVBPMBILL11 1번 + 가결 안 중 공포일을 모르는 것 ALLBILL 많아야 3번(law-bills.ts).
  * 표가 비어 있으면 기준만(변경 내역 없음). 본회의 가결로 바뀐 안만 변경 내역. 오류는 밖으로 던지지 않는다.
  */
-async function runBillsStep(ctx: {
+export async function runBillsStep(ctx: {
   db: ReturnType<typeof createSupabaseAdminClient> | null;
   dryRun: boolean;
   startedAt: Date;
@@ -1638,8 +1695,10 @@ async function runBillsStep(ctx: {
   log("");
   log(`== 국회 법률안 (열린국회정보${adapter.source === "real" ? "" : ", 샘플 — REGULATION_ASSEMBLY_KEY 없음"})`);
   if (!db || adapter.source !== "real") {
-    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음, 실패로 세지 않음).");
-    out.note = "건너뜀(키 없음)";
+    out.record = Boolean(db) && !dryRun;
+    out.success = false;
+    out.errorText = out.note = db ? "건너뜀: REGULATION_ASSEMBLY_KEY 미설정" : "건너뜀: DB 연결 없음";
+    log(out.note);
     return out;
   }
   const canWrite = !dryRun;
@@ -1766,7 +1825,7 @@ type NoticeStepResult = {
  * 하루 목록 4번 + 바뀐 것만 상세(law-notices.ts). 쓰는 실행(dry-run 아님, DB 있음, 실제 키)만 표에 쓴다.
  * 401·403(승인 전, 신청한 IP 가 아닌 곳)이면 이 단계만 건너뛰고 기록에 쉬운 말로 남긴다. 오류는 밖으로 던지지 않는다.
  */
-async function runNoticeStep(ctx: {
+export async function runNoticeStep(ctx: {
   db: ReturnType<typeof createSupabaseAdminClient> | null;
   dryRun: boolean;
   startedAt: Date;
@@ -1779,8 +1838,10 @@ async function runNoticeStep(ctx: {
   log("");
   log(`== 입법예고·행정예고 (국민참여입법센터${adapter.source === "real" ? "" : ", 샘플 — REGULATION_LAWMAKING_OC 없음"})`);
   if (!db || adapter.source !== "real") {
-    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음).");
-    out.note = "건너뜀(키 없음)";
+    out.record = Boolean(db) && !dryRun;
+    out.success = false;
+    out.errorText = out.note = db ? "건너뜀: REGULATION_LAWMAKING_OC 미설정" : "건너뜀: DB 연결 없음";
+    log(out.note);
     return out;
   }
   const canWrite = !dryRun;
@@ -1796,9 +1857,12 @@ async function runNoticeStep(ctx: {
       log(`  [${l.action}${l.changed.length ? `: ${l.changed.join(", ")}` : ""}] ${l.notice.kind}예고 | ${l.law.name} | ${l.notice.title} | 의견 마감 ${l.notice.endsOn ?? "-"}${l.notice.status ? ` | ${l.notice.status}` : ""}`);
     }
     out.newNotices = plan.lines
-      .filter((l) => l.action === "새로" && l.notice.status !== "취소")
-      .map((l) => ({ kind: l.notice.kind, title: l.notice.title, endsOn: l.notice.endsOn, url: noticePageUrl(l.notice.kind, l.notice.seq), lawName: l.law.name }));
-    out.note = `걸림 ${plan.lines.length}건 / 새로 ${n("새로")}건 / 고침 ${n("고침")}건`;
+      .filter((l) => (l.action === "새로" && l.notice.status !== "취소") || l.correction)
+      // 2026-12-12: 이미 알린 예고의 취소·마감일 정정도 메일에(law-notices.ts noticeCorrection)
+      .map((l) => ({ kind: l.notice.kind, title: l.notice.title, endsOn: l.notice.endsOn, url: noticePageUrl(l.notice.kind, l.notice.seq), lawName: l.law.name, ...(l.correction ? { note: l.correction } : {}) }));
+    const filled = plan.lines.filter(l => l.fillGazette && l.notice.endsOn).length;
+    const missing = plan.lines.filter(l => l.notice.open && !l.notice.endsOn && l.notice.status !== "취소").length;
+    out.note = `걸림 ${plan.lines.length}건 / 새로 ${n("새로")}건 / 고침 ${n("고침")}건 / 관보 기한 보완 ${filled}건 / 진행 중 기한 미확인 ${missing}건`;
     if (canWrite) {
       out.record = true;
       const before = adapter.calls();

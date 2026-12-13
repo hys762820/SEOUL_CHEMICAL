@@ -59,6 +59,10 @@ export const CHEM_SOURCES_SHORT = `${SOURCE_INFO.A.short}·${SOURCE_INFO.B.short
  */
 export const HISTORY_PREFIX = "[과거 이력] ";
 
+/** 2026-12-12: 같은 판의 시행일 정정 / 감시 법령이 현행 목록에서 빠짐(폐지 또는 이름 변경) 줄의 field */
+export const LAW_EFFECTIVE_FIELD = "시행일 변경";
+export const LAW_ENDED_FIELD = "폐지";
+
 /** 법령 판 글자 "공포 2026-12-01 제36901호 (일부개정) / 시행 2026-12-31 (시행 예정)" 읽기(law-check.ts versionText 형식). */
 export type LawVersionParts = {
   word: "공포" | "발령";

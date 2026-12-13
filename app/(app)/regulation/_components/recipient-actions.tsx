@@ -1,61 +1,74 @@
 "use client";
 
-// 알림 받는 사람 상세의 받기 켜기/끄기·삭제 단추(111단계, 2026-12-11). 동작은 예전과 같고(서버 동작 actions.ts),
-// 실패하면 오류 화면으로 넘어가지 않고 단추 옆에 한국어 한 문장을 보인다(원문은 서버 로그에만). 빨간색은 쓰지 않는다.
+// 알림 받는 사람의 받기 스위치·삭제 단추. 실패하면 오류 화면으로 넘어가지 않고 그 줄에 한국어 한 문장을 보인다(원문은 서버 로그에만).
 
 import { NOTICE_ERROR_NAVY } from "@/lib/shared/notice-style";
 import { WarnIcon } from "@/lib/shared/ui/warn-icon";
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { deleteRecipientAction, setRecipientEnabledAction } from "../_lib/actions";
 import { buttonClass } from "@/lib/shared/button-style";
 
-export function RecipientSwitch({ id, enabled }: { id: number; enabled: boolean }) {
+/** 환경설정 Switch(settings-button.tsx)와 같은 색·크기. 누르면 바로 바뀌어 보이고, 저장에 실패하면 되돌아온다 */
+export function RecipientSwitch({ id, name, enabled, onError }: { id: number; name: string; enabled: boolean; onError: (message: string) => void }) {
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState("");
+  const [on, setOn] = useOptimistic(enabled);
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        disabled={pending}
-        onClick={() =>
-          start(async () => {
-            const r = await setRecipientEnabledAction(id, !enabled);
-            setMsg(r.ok ? "" : r.message);
-          })
-        }
-        className="inline-flex items-center gap-1.5 text-body text-ink disabled:opacity-50"
-      >
-        <span className={`inline-block h-4 w-7 rounded-full p-0.5 ${enabled ? "bg-brand-sky" : "bg-line"}`}>
-          <span className={`block h-3 w-3 rounded-full bg-white ${enabled ? "translate-x-3" : ""}`} />
-        </span>
-        {enabled ? "켜짐" : "꺼짐"}
-      </button>
-      {msg && (
-        <span role="status" className={NOTICE_ERROR_NAVY}>
-          <WarnIcon />
-          <span>{msg}</span>
-        </span>
-      )}
-    </span>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={`${name} 알림 받기`}
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          setOn(!enabled);
+          const r = await setRecipientEnabledAction(id, !enabled);
+          onError(r.ok ? "" : r.message);
+        })
+      }
+      className={`relative h-[18px] w-[32px] flex-none cursor-pointer rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${on ? "bg-[#5fb63f]" : "bg-[#c9d1de]"}`}
+    >
+      <span className={`absolute top-[2px] size-[14px] rounded-full bg-white shadow transition-[left] ${on ? "left-[16px]" : "left-[2px]"}`} />
+    </button>
   );
 }
 
-export function RecipientDeleteButton({ id }: { id: number }) {
+/** 삭제는 한 번 더 묻는다(환경설정 [품목 빼기]와 같게) */
+export function RecipientDeleteButton({ id, name }: { id: number; name: string }) {
   const [pending, start] = useTransition();
+  const [confirming, setConfirming] = useState(false);
   const [msg, setMsg] = useState("");
+  if (confirming || pending)
+    return (
+      <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-body text-ink">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{name}을(를) 받는 사람에서 지울까요?</span>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              const r = await deleteRecipientAction(id);
+              setMsg(r.ok ? "" : r.message);
+              setConfirming(false);
+            })
+          }
+          className={buttonClass("sm", "primary")}
+        >
+          {pending ? "지우는 중" : "지우기"}
+        </button>
+        <button type="button" autoFocus disabled={pending} onClick={() => setConfirming(false)} className={buttonClass("sm", "secondary")}>
+          취소
+        </button>
+      </span>
+    );
   return (
-    <p className="mt-2 flex flex-wrap items-center gap-2">
+    <span className="flex flex-wrap items-center gap-2">
       <button
         type="button"
-        disabled={pending}
-        onClick={() =>
-          start(async () => {
-            const r = await deleteRecipientAction(id);
-            setMsg(r.ok ? "" : r.message);
-          })
-        }
+        onClick={() => {
+          setMsg("");
+          setConfirming(true);
+        }}
         className={buttonClass("md", "secondary")}
       >
         삭제
@@ -66,6 +79,6 @@ export function RecipientDeleteButton({ id }: { id: number }) {
           <span>{msg}</span>
         </span>
       )}
-    </p>
+    </span>
   );
 }

@@ -35,13 +35,13 @@ export function SearchResult({ view, total, outside }: { view: ViewState; total:
   if (!view.q.trim()) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 text-body">
-      <span className="text-ink">
+      <span className="min-w-0 text-ink [overflow-wrap:anywhere]">
         &lsquo;<b className="font-bold">{view.q.trim()}</b>&rsquo; 검색 결과 <b className="font-bold">{total}</b>건
         <Link
           href={viewHref(view, { q: "" })}
           aria-label="검색 지우기"
           title="검색 지우기"
-          className="ml-1.5 rounded px-1 text-body leading-none text-muted hover:text-ink"
+          className="ml-1.5 inline-flex size-6 items-center justify-center rounded text-body leading-none text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
         >
           ×
         </Link>
@@ -54,7 +54,7 @@ export function SearchResult({ view, total, outside }: { view: ViewState; total:
 export function SearchEmpty({ view, outside }: { view: ViewState; outside?: number }) {
   return (
     <div className="space-y-2">
-      <p>찾는 내용이 없어요. 다른 단어로 찾아보세요.</p>
+      <p>{outside && outside > 0 ? "선택한 기간에 검색 결과가 없습니다." : "검색 결과가 없습니다. 검색어나 필터를 확인하세요."}</p>
       {outside ? (
         <p className="text-body">
           <OutsideLink view={view} outside={outside} />

@@ -9,6 +9,7 @@
 // - HS 6자리만(인도 관보·베트남 전자관보): 이름·CAS 없이 HS 코드로만 걸린 줄은 걸린 말에 "HS 6자리만 일치"를 더하고
 //   화면 관련 품목 칸에 "확인 필요"(나라마다 6자리 뒤 번호가 달라 같은 6자리에 다른 물질도 들어간다).
 
+import { chemicalIn } from "./chemical-match";
 import { BROAD_LABEL } from "./chem-broad";
 import { itemOverseasTerms } from "./overseas-names";
 import type { ListItem } from "./item-list";
@@ -25,7 +26,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** CAS 번호가 글에 있는지(앞뒤에 숫자·하이픈이 붙지 않게) */
 export function casIn(text: string, cas: string): boolean {
-  return Boolean(cas) && new RegExp(`(?<![0-9-])${esc(cas)}(?![0-9])`).test(text);
+  return Boolean(cas) && new RegExp(`(?<![0-9-])${esc(cas)}(?![0-9-])`).test(text);
 }
 
 /** 영어 이름 단어 전체(대소문자 무시, 앞뒤에 글자·숫자·하이픈이 붙으면 아님: "polyphosphoric acid" 속 "phosphoric acid"는 아님) */
@@ -38,8 +39,8 @@ export function euBodyHits(lines: readonly string[], items: readonly ListItem[])
   const text = lines.join("\n");
   const out: { no: number; terms: string[] }[] = [];
   for (const it of items) {
-    const name = itemOverseasTerms(it, "en").find((n) => enWordIn(text, n));
-    const hit = name ?? (casIn(text, it.cas) ? `CAS ${it.cas}` : null);
+    const name = itemOverseasTerms(it, "en").find((n) => chemicalIn(text, n));
+    const hit = chemicalIn(text, it.cas) ? `CAS ${it.cas}` : name;
     if (hit) out.push({ no: it.no, terms: [bodyMentionLabel(hit)] });
   }
   return out;

@@ -73,7 +73,7 @@ const NOTES: Record<string, AppliesNote> = {
   },
   // 2026-12-09(81단계): 시행규칙 제2조의2 — 위험물 10,000L·유해화학물질(허가·제한·금지물질 포함) 5,000kg 이상 등 운송차량은 단말장치 장착·운송계획 입력.
   // 관련 품목 = 위험물(C) 또는 유해화학물질(A)로 이미 나온 품목(law-items.ts loadChemLists roadHazard). 시행령·시행규칙도 같다
-  물류정책기본법: { text: "위험물·유해화학물질 품목을 일정량 이상 도로 운송할 때 적용", list: "roadHazard" },
+  물류정책기본법: { text: "최대 적재량이 위험물 1만L, 유해화학물질 5톤 이상인 차량으로 도로 운송할 때 적용", list: "roadHazard" },
   // 2026-12-09(84단계): 적용시한이 있는 한시 고시(2026년 4번 연장, 마지막 적용시한 2026-10-31). 관련 품목은 law-items.ts RULE_ITEMS(2. 요소)
   "촉매제(요소수) 및 그 원료인 요소 매점매석행위 금지 등에 관한 고시": {
     text: "촉매제(요소수)와 그 원료인 요소를 수입·판매하는 사업자의 매점매석 금지(적용시한이 있는 한시 고시)",
@@ -88,6 +88,7 @@ const LAWS: { name: string; decree: boolean; rule: boolean; why: string }[] = [
   { name: "관세법", decree: true, rule: true, why: "세관장확인(제226조)의 근거" },
   { name: "화학물질관리법", decree: true, rule: true, why: "세관장확인 요건, 화학물질 정보·MSDS 출처" },
   { name: "마약류 관리에 관한 법률", decree: true, rule: true, why: "세관장확인 요건(과망간산칼륨)" },
+  { name: "공급망 위험 대응을 위한 필수농자재등 지원에 관한 법률", decree: false, rule: false, why: "비료 등 필수농자재 공급망 변동" },
   { name: "수입식품안전관리 특별법", decree: true, rule: true, why: "세관장확인 요건" },
   { name: "약사법", decree: true, rule: true, why: "세관장확인 요건" },
   { name: "사료관리법", decree: true, rule: true, why: "세관장확인 요건" },
@@ -128,6 +129,7 @@ const ADMIN_RULES: { name: string; query: string; why: string; lawKey?: string; 
     query: "세관장확인물품 및 확인방법 지정고시",
     why: "세관장확인대상 물품 목록 자체",
   },
+  { name: "유해화학물질의 규정수량에 관한 규정", query: "유해화학물질의 규정수량", why: "규정수량 및 별표 개정 시 품목별 원문 검토" },
   { name: "전략물자수출입고시", query: "전략물자수출입고시", why: "전략물자(수출입 통제 품목) 목록 자체" },
   { name: "비료 공정규격 설정", query: "비료 공정규격 설정", why: "비료로 쓰는 품목의 성분·규격 기준" },
   { name: "식품첨가물의 기준 및 규격", query: "식품첨가물의 기준 및 규격", why: "식품첨가물로 쓰는 품목의 기준·규격" },

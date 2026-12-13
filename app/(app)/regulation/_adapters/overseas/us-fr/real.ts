@@ -33,6 +33,7 @@ export const US_AGENCIES = [
 
 type Doc = {
   document_number?: string;
+  abstract?: string | null;
   title?: string;
   type?: string;
   publication_date?: string;
@@ -66,7 +67,7 @@ export function createUsFrReal(): OverseasSiteAdapter {
           page: String(page),
         });
         for (const a of US_AGENCIES) qs.append("conditions[agencies][]", a);
-        for (const f of ["document_number", "title", "type", "publication_date", "effective_on", "html_url", "agencies"]) qs.append("fields[]", f);
+        for (const f of ["document_number", "title", "abstract", "type", "publication_date", "effective_on", "html_url", "agencies"]) qs.append("fields[]", f);
         const res = await client.fetch(`${API}?${qs}`, { headers: { Accept: "application/json" } });
         const j = (await res.json()) as { results?: Doc[]; count?: number; next_page_url?: string | null };
         if (j.count === undefined) throw new Error("응답 모양이 다릅니다(count 없음)");
@@ -76,6 +77,7 @@ export function createUsFrReal(): OverseasSiteAdapter {
           out.push({
             docKey: d.document_number,
             title: d.title.trim(),
+            officialAbstract: d.abstract ?? undefined,
             docType: d.type ?? "",
             issuer: (d.agencies ?? []).map(usAgencyName).filter(Boolean).join(" · "),
             publishedOn: d.publication_date ?? null,

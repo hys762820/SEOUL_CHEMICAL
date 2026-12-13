@@ -9,6 +9,7 @@
 // - 개인·회사 처분 제목은 어댑터 parse 에서 버린다. 여기서도 저장·로그 전에 한 번 더 거른다. 로그·실행 기록에는 개수만, 제목은 저장하는 줄만.
 // - 상태(본 공고·회신 id, 반덤핑 표 날짜)는 실행 기록 note "STATE:" 중 가장 최근 1개(tw-trade 와 같은 방식, loadLatestStateNote).
 
+import { FOUND_DATE } from "./overseas-dates";
 import { timeLimitText } from "../_adapters/overseas/common";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adTableOf, hsInText, isPersonalDisposition, rocToIso } from "../_adapters/overseas/tw-customs/parse";
@@ -103,6 +104,7 @@ export type TwcDocRow = {
   doc_type: string;
   issuer: string;
   published_on: string | null;
+  date_basis?: string | null;
   effective_on: null;
   url: string;
   item_nos: number[];
@@ -204,6 +206,7 @@ export function planTwCustoms(opts: {
           doc_type: twcAdKind(c.duty, what),
           issuer: "財政部",
           published_on: latest?.date || today,
+          date_basis: latest?.date ? "공고일" : FOUND_DATE,
           url: c.url,
           item_nos: itemNos,
           matched_terms: [...names, c.status, ...(same.length ? [TW_CUSTOMS_LABEL.sameCase] : [])],
@@ -274,6 +277,7 @@ export function planTwCustoms(opts: {
         doc_type: TWC_KIND.notice,
         issuer: n.unit || "關務署",
         published_on: n.date,
+        date_basis: n.date ? "공고일" : null,
         url: n.url,
         item_nos: m.itemNos,
         matched_terms: [...m.names, ...m.codes.map((c) => `HS ${c}`)],
@@ -308,6 +312,7 @@ export function planTwCustoms(opts: {
         doc_type: TWC_KIND.draft,
         issuer: "財政部",
         published_on: d.date,
+        date_basis: d.date ? "공고일" : null,
         url: d.url,
         item_nos: m.itemNos,
         matched_terms: [...m.names, ...(rule ? ["수입 규제"] : [])],

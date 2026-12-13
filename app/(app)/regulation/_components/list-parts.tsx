@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { popPosition, usePopSide } from "./pop-side";
+import { TipLayer } from "./tip-layer";
 import { LIST_CELL, viewHref } from "./view";
 import type { ViewState } from "./view";
 
@@ -71,14 +71,13 @@ export function ItemLead({ items, all = false, view }: { items: { no: number; na
 
 /**
  * 품목 칸 "외 N"(2026-12-03): 마우스를 올리거나 키보드 초점이 가면 품목 전체 이름("인산, 염화암모늄") 작은 설명 창, 휴대폰은 누르면(한 번 더 누르면 닫힘).
- * 창은 (i) 창처럼 옆에 띄운다(pop-side.ts: 넓은 화면은 오른쪽 옆, 자리가 모자라면 왼쪽 옆, 휴대폰 폭은 아래). Esc·바깥을 누르면 닫힌다.
+ * 창은 (i) 창처럼 옆에 띄운다(tip-layer.tsx: 넓은 화면은 오른쪽 옆, 자리가 모자라면 왼쪽 옆, 휴대폰 폭은 아래). Esc·바깥을 누르면 닫힌다.
  * 누름은 줄 펼치기(변경 내역·관련 법령)로 이어지지 않는다.
  */
 function ItemMoreTip({ count, names }: { count: number; names: string[] }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false); // 눌러서 연 것(마우스·초점이 나가도 열려 있음)
   const box = useRef<HTMLSpanElement>(null);
-  const pop = usePopSide(box, 220);
   const id = useId();
   const text = names.join(", ");
 
@@ -103,7 +102,6 @@ function ItemMoreTip({ count, names }: { count: number; names: string[] }) {
   }, [open]);
 
   const show = () => {
-    pop.measure();
     setOpen(true);
   };
   const hide = () => {
@@ -122,7 +120,6 @@ function ItemMoreTip({ count, names }: { count: number; names: string[] }) {
         onClick={(e) => {
           e.stopPropagation();
           const next = !(open && pinned);
-          if (next) pop.measure();
           setOpen(next);
           setPinned(next);
         }}
@@ -131,13 +128,9 @@ function ItemMoreTip({ count, names }: { count: number; names: string[] }) {
         외 {count}
       </button>
       {open && (
-        <span
-          id={id}
-          role="tooltip"
-          className={`absolute z-20 block w-max max-w-[220px] ${popPosition(pop.side)} rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-body leading-snug font-normal break-keep text-ink shadow-md`}
-        >
+        <TipLayer anchor={box} id={id} className="w-max max-w-[220px] px-2.5 py-1.5 leading-snug break-keep">
           {text}
-        </span>
+        </TipLayer>
       )}
     </span>
   );

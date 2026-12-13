@@ -6,7 +6,7 @@
 //      통계·판결류, form, foi_release …)는 뺀다.
 //   2. 제목·요약(description)에 그 품목 이름이 있거나, 제목이 주제어(GOVUK_TOPIC: 전구물질·독극물·폭발물·CBAM·식품첨가물 목록·관세 유예).
 //   2026-01-01 이후 검색 307줄(문서 203개) → 44줄(문서 17개).
-// public_timestamp 는 처음 발행일이 아니라 마지막 갱신일이다(화면 "공포일" 칸 = 갱신일). 시행일은 주지 않는다(null).
+// public_timestamp 는 처음 발행일이 아니라 마지막 수정일이다(화면 "최종 수정", overseas-dates.ts). 최초 게시일은 문서마다 Content API 로 한 번 묻는다. 시행일은 주지 않는다(null).
 // 문서 번호(docKey) = 주소 경로(/government/publications/…).
 
 import type { PoliteClient } from "../common";
@@ -84,6 +84,12 @@ export function createUkGovukReal(): OverseasSiteAdapter {
         }
       }
       return [...out.values()];
+    },
+    /** 공식 Content API 의 first_published_at(영국 날짜). 검색 API 에는 이 칸이 없다(2026-12-12 확인) */
+    async fetchFirstPublished(client: PoliteClient, doc: { docKey: string }): Promise<string | null> {
+      const res = await client.fetch(`${HOME}/api/content${doc.docKey}`, { headers: { Accept: "application/json" } });
+      const j = (await res.json()) as { first_published_at?: string | null };
+      return /^\d{4}-\d{2}-\d{2}/.test(j.first_published_at ?? "") ? j.first_published_at!.slice(0, 10) : null;
     },
   };
 }

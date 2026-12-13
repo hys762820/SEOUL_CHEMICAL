@@ -154,7 +154,8 @@ export function ServerSearchField({
             e.preventDefault();
             apply(e.currentTarget.value);
           }
-          if (e.key === "Escape" && text) {
+          // 조합 중 Esc는 조합 취소라 넘긴다(규제 2026-12-13 develop 변경과 같게)
+          if (e.key === "Escape" && text && !e.nativeEvent.isComposing && !composing.current) {
             e.preventDefault();
             clear();
           }

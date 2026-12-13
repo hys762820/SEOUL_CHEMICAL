@@ -6,7 +6,7 @@
 // 모양·동작은 "적용 여부" (i)(applies-info.tsx)와 같다.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { popPosition, usePopSide } from "./pop-side";
+import { TipLayer } from "./tip-layer";
 
 type Hit = { word: string; ko: string | null; snippet: string };
 
@@ -24,7 +24,6 @@ export function BodyMatchInfo({
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
-  const pop = usePopSide(box, 300); // (i) 오른쪽 옆, 자리가 모자라면 왼쪽 옆(휴대폰 폭은 아래)
   const id = useId();
 
   useEffect(() => {
@@ -53,7 +52,6 @@ export function BodyMatchInfo({
       ref={box}
       className="relative inline-flex h-[1lh] items-center align-top"
       onMouseEnter={() => {
-        pop.measure();
         setOpen(true);
       }}
       onMouseLeave={() => {
@@ -67,7 +65,6 @@ export function BodyMatchInfo({
         aria-controls={id}
         onClick={() => {
           const next = !(open && pinned);
-          if (next) pop.measure();
           setOpen(next);
           setPinned(next);
         }}
@@ -79,11 +76,7 @@ export function BodyMatchInfo({
         </span>
       </button>
       {open && (
-        <span
-          id={id}
-          role="tooltip"
-          className={`absolute z-20 block w-[300px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-body font-normal whitespace-normal text-ink shadow-md`}
-        >
+        <TipLayer anchor={box} id={id} className="w-[300px] p-2.5 whitespace-normal">
           {kind === "rule" ? (
             <span className="block">
               {titleOnly ? "제목에" : "제목·본문에"} 우리 품목 이름은 없고 &apos;{first ? `${first.word}${first.ko ? `(${first.ko})` : ""}` : "규제 단어"}&apos; 같은
@@ -105,7 +98,7 @@ export function BodyMatchInfo({
               )}
             </span>
           ))}
-        </span>
+        </TipLayer>
       )}
     </span>
   );
