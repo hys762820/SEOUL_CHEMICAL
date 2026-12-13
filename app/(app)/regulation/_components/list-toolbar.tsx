@@ -8,7 +8,7 @@ import type { Period, ViewState } from "./view";
 // 휴대폰 폭에서 넘치면 줄바꿈한다.
 // - PeriodButtons: [최근 7일][최근 30일][최근 90일][기간 설정](period-range.tsx 를 그 자리에서 연다). [전체 기간]은 기간 설정 상자 맨 위로 옮겼다(2026-12-08).
 //   주소 ?period=7|30|90|all, ?from=&to= 그대로.
-// - ButtonGroup: 붙어 있는 링크 버튼 묶음(관련 법령 [전체][곧 시행·시행 예정]).
+// - ButtonGroup: 붙어 있는 링크 버튼 묶음(관련 법령 [전체][곧 시행·시행 예정], 시행·대응 일정 범위). count 를 주면 글자 옆에 건수.
 // 고른 버튼은 남색 바탕 흰 글자, 나머지는 흰 바탕.
 
 export function ListToolbar({ left, right }: { left?: ReactNode; right?: ReactNode }) {
@@ -25,7 +25,7 @@ const BTN = "px-3 py-1 text-body font-semibold whitespace-nowrap";
 const on = (active: boolean) => (active ? "bg-brand-navy text-white" : "bg-white text-ink hover:bg-canvas");
 
 /** 붙어 있는 링크 버튼 묶음 */
-export function ButtonGroup({ label, buttons }: { label: string; buttons: { text: string; href: string; active: boolean }[] }) {
+export function ButtonGroup({ label, buttons }: { label: string; buttons: { text: string; count?: number; href: string; active: boolean }[] }) {
   return (
     <div className="inline-flex max-w-full flex-wrap rounded-md border border-line" role="group" aria-label={label}>
       {buttons.map((b, i) => (
@@ -36,6 +36,7 @@ export function ButtonGroup({ label, buttons }: { label: string; buttons: { text
           className={`${BTN} ${i > 0 ? "border-l border-line" : ""} ${i === 0 ? "rounded-l-md" : ""} ${i === buttons.length - 1 ? "rounded-r-md" : ""} ${on(b.active)}`}
         >
           {b.text}
+          {b.count != null && <span className="ml-1 font-normal tabular-nums">{b.count}</span>}
         </Link>
       ))}
     </div>

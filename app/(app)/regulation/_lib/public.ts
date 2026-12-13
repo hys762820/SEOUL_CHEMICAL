@@ -27,6 +27,7 @@ import type { NoticeView } from "./notice-view";
 import { OVERSEAS_NEW_DAYS, loadOverseasSummary } from "./overseas-screen";
 import { SUMMARY_DAYS, loadLawView, loadSummary } from "./screen-data";
 import { DESIGNATION_OR, designationShort } from "./designation-view";
+import { pendingVersions } from "./deadlines";
 import { addItemFor, listItemsView, previewItemFor, removeCustomItem, searchCandidates, searchHs6, setItemAlerts, type RegulationItemView, type RegulationNewItemInput } from "./item-manage";
 import { REAL_ITEM_DEPS } from "./item-manage-deps";
 import { hsUploadGate } from "./hs-admin";
@@ -126,6 +127,7 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
     if (s.kind === "open" && n.endsOn) out.push({ kind: "의견 마감", name: n.title, items: itemsText(li), date: n.endsOn, dDay: s.dDay, href: noticeHref(base, n.id) });
   };
 
+  const lawRows = new Map(lawView.rows.map((r) => [r.watch.name, r]));
   // 관련 법령 탭 묶음: 시행 예정(묶음 상태) + 묶음에 걸린 예고의 의견 마감
   for (const g of groupLaws(lawView.rows, today, notices)) {
     if (!counts(g) || !g.related) continue;
@@ -138,6 +140,15 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
         dDay: g.status.dDay,
         href: lawsHref(base, g.related, true),
       });
+    }
+    // 2026-12-13: 같은 법령에 먼저 시행될 공포 판이 더 있으면 시행일마다 한 줄(규제 시행·대응 일정과 같은 계산, deadlines.ts)
+    for (const m of g.members) {
+      const row = lawRows.get(m.name);
+      for (const v of row ? pendingVersions(row, today) : []) {
+        if (out.some((d) => d.name === m.name && d.date === v.effectiveOn)) continue;
+        const dDay = Math.round((Date.parse(v.effectiveOn) - Date.parse(today)) / 86_400_000);
+        out.push({ kind: "시행 예정", name: m.name, items: itemsText(g.related), date: v.effectiveOn, dDay, href: lawsHref(base, g.related, true) });
+      }
     }
     for (const n of g.notices) pushNotice(n, g.related);
   }

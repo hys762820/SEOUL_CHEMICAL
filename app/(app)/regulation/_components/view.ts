@@ -2,7 +2,7 @@ import { formatDate, formatDateTime } from "../../../../lib/shared/date-format";
 
 // 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=&view=&soon=&country=&dtype=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
-export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
+export type Tab = "changes" | "schedule" | "items" | "laws" | "overseas" | "recipients";
 // 예전 주소 ?filter=failed 는 무시한다(조회 실패는 3일 연속일 때만 팝업). 예전 ?filter=law|regulation 은 구분 거르기 ?kind= 로 읽는다.
 /**
  * 변경 내역 기간: 최근 7일(기본, 주소에 기간 값이 없을 때) / 30일 / 전체(?period=all, 기간 없음) / 기간 설정(?from=&to=).
@@ -29,8 +29,15 @@ export const APPLIES_CODES = {
 } as const;
 export type AppliesCode = keyof typeof APPLIES_CODES;
 
+/** 시행·대응 일정 탭의 범위: 오늘부터 7일·30일(기본)·전체 / 지난 30일 */
+export type ScheduleRange = 7 | 30 | "all" | "past";
+
 export type ViewState = {
   tab: Tab;
+  /** 시행·대응 일정 탭만(2026-12-13): ?range=7|all|past, 달력의 달 ?month=YYYY-MM(없으면 고른 날의 달·이번 달), 고른 날 ?day=YYYY-MM-DD */
+  range: ScheduleRange;
+  month: string | null;
+  day: string | null;
   period: Period; // ?period=7|30|90|all, ?from=&to= 이면 "range" (기본 90, 62단계)
   from: string | null; // 기간 설정 시작일 YYYY-MM-DD (period가 "range"일 때만)
   to: string | null; // 기간 설정 종료일 YYYY-MM-DD (period가 "range"일 때만)
@@ -108,7 +115,7 @@ export const LIST_DEFAULT_PERIOD = 90;
 /** 해외 규제 탭의 기본 기간(처음 본 날 기준). 62단계부터 다른 목록과 같은 90일 */
 export const OVERSEAS_DEFAULT_PERIOD = LIST_DEFAULT_PERIOD;
 
-const TABS: Tab[] = ["changes", "items", "laws", "overseas", "recipients"];
+const TABS: Tab[] = ["changes", "schedule", "items", "laws", "overseas", "recipients"];
 const KINDS: ListKind[] = ["law", "regulation", "notice", "bill", "hazmat", "hs", "class"];
 const TYPES: ListType[] = ["added", "removed", "modified", "revised"];
 
@@ -141,8 +148,12 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     ),
   ].slice(0, 200);
   const applies = one("applies");
+  const range = one("range");
   return {
     tab,
+    range: tab !== "schedule" ? 30 : range === "7" ? 7 : range === "all" || range === "past" ? range : 30,
+    month: tab === "schedule" && validDay(`${one("month")}-01`) ? (one("month") as string) : null,
+    day: tab === "schedule" ? validDay(one("day")) : null,
     period,
     from: period === "range" ? from : null,
     to: period === "range" ? to : null,
@@ -182,7 +193,7 @@ export function validDay(v: string | undefined | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
-const PAGE_RESET_KEYS: (keyof ViewState)[] = ["q", "period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort", "soon", "lawSort", "lawWatch"];
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["q", "period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort", "soon", "lawSort", "lawWatch", "range", "day"];
 
 /** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. ?size=(한 쪽 줄 수)는 기본값이 아닐 때 그대로 넘긴다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
@@ -227,6 +238,12 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
   // 품목 탭 왼쪽 목록·알림 받는 사람도 10줄씩 쪽 넘김(2026-12-05)
   if ((v.tab === "items" || v.tab === "recipients") && v.page > 1) p.set("page", String(v.page));
+  if (v.tab === "schedule") {
+    if (v.range !== 30) p.set("range", String(v.range));
+    if (v.month) p.set("month", v.month);
+    if (v.day) p.set("day", v.day);
+    if (v.page > 1) p.set("page", String(v.page));
+  }
   if (v.tab === "overseas") {
     if (v.countries.length) p.set("country", [...v.countries].sort((a, b) => COUNTRY_ORDER.indexOf(a) - COUNTRY_ORDER.indexOf(b)).join(","));
     if (v.docKind) p.set("dtype", v.docKind);

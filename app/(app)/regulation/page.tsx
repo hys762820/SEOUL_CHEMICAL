@@ -41,9 +41,8 @@ import { RecipientsTab } from "./_components/recipients-tab";
 import { CheckLine, SummaryCards } from "./_components/summary-cards";
 import type { CardChecks } from "./_components/summary-cards";
 import { Tabs } from "./_components/tabs";
-import { DeadlinePanel } from "./_components/deadline-panel";
-import { domesticDates, schedule } from "./_lib/deadlines";
-import { extraDates } from "./_lib/deadline-data";
+import { ScheduleTab } from "./_components/schedule-tab";
+import { loadSchedule, type ScheduleData } from "./_lib/schedule-load";
 import { APPLIES_CODES, parseView, shortDateTime } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
@@ -55,7 +54,7 @@ import { itemWordsMap, searchTerms } from "./_lib/list-search";
 import { changeHaystack, matcher, noticeHaystack, overseasHaystack } from "./_components/search-text";
 import type { SearchContext } from "./_components/search-text";
 
-// 규제 화면: 안내 띠 → 요약 카드 3개(국내 변경·품목 분류 변경·새 해외 문서, 제목 줄 오른쪽에 기준·확인 시각, 2026-12-07) → 탭(변경 내역 / 현재 적용 규제 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
+// 규제 화면: 안내 띠 → 요약 카드 4개(국내 변경·위험물·HS 코드 변경·새 해외 문서·다가오는 일정, 제목 줄 오른쪽에 기준·확인 시각) → 탭(변경 내역 / 시행·대응 일정 / 현재 적용 규제 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
 // 탭 화면은 "왼쪽 표 + 오른쪽 상세"(2026-12-05, _components/master-detail.tsx). 고른 줄은 ?sel= 이고, 그 줄의 상세까지 여기(서버)서 그려 보낸다.
 // 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
 // 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
@@ -137,16 +136,21 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   };
   // 덤핑방지관세(2026-12-04, 28단계): 관련 법령 탭 묶음과 품목 상세 한 줄에만 읽는다
   // (51단계) 관련 법령 탭을 변경 내역 탭 안으로 옮겨, 변경 내역 탭에서도 읽는다(법령 줄 상세의 묶음·감시 중인 법령 보기)
-  const antidumping = view.tab === "changes" || view.tab === "items" ? await loadAntidumpingView(db, today) : null;
+  // (2026-12-13) 시행·대응 일정은 모든 탭의 카드·탭 숫자에 쓰여 늘 읽는다. 다른 탭은 기다리지 않고 숫자만 나중에 채운다(Suspense)
+  const antidumpingLoad = loadAntidumpingView(db, today);
+  const lawLoad = Promise.all([loadLawView(db), loadNotices(db)]);
+  const scheduleLoad: Promise<ScheduleData | null> = Promise.all([lawLoad, antidumpingLoad])
+    .then(([[laws, notices], ad]) => loadSchedule(db, today, { laws: laws.rows, notices, antidumping: ad, lawItems, items }))
+    .catch((e: unknown) => {
+      console.error("[규제] 시행·대응 일정 읽기 실패:", e instanceof Error ? e.message : e);
+      return null;
+    });
+  const antidumping = view.tab === "changes" || view.tab === "items" ? await antidumpingLoad : null;
   const lawData =
     view.tab === "changes"
       ? await (async () => {
-          const [lawView, lawNotices, lawBills, extra] = await Promise.all([
-            loadLawView(db), loadNotices(db), loadBills(db), extraDates(db, today),
-          ]);
+          const [[lawView, lawNotices], lawBills] = await Promise.all([lawLoad, loadBills(db)]);
           return {
-            deadlines: schedule([...domesticDates(lawView.rows, lawNotices, lawItems, antidumping?.rules), ...extra.rows], today),
-            missing: extra.missing,
             rows: lawView.rows,
             lastCheckedAt: lawView.lastCheckedAt,
             notices: lawNotices,
@@ -220,13 +224,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         overseas={overseasSummary}
         view={view}
         checks={checks}
+        schedule={scheduleLoad}
       />
-      <Tabs view={view} />
+      <Tabs view={view} schedule={scheduleLoad} />
       {view.tab === "items" && <NoticeBanners banners={banners} />}
-      {lawData && (
-        <DeadlinePanel rows={lawData.deadlines} missing={lawData.missing} today={today}
-          items={items.map(({ no, nameKo }) => ({ no, nameKo }))} />
-      )}
+      {view.tab === "schedule" && <ScheduleTab data={await scheduleLoad} view={view} today={today} />}
       {view.tab === "changes" && (
         <ChangesTab
           data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: view.size }}

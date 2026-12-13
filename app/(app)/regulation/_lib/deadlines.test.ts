@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { actionFor, domesticDates, filterSchedule, schedule, type Deadline } from "./deadlines";
+import { actionFor, domesticDates, filterSchedule, pendingVersions, schedule, type Deadline } from "./deadlines";
 import { extraDates } from "./deadline-data";
 import { addDays } from "./effective-text";
 import type { LawRowView } from "./screen-data";
@@ -81,5 +81,32 @@ describe("시행·대응 일정", () => {
     const result = await extraDates(db as never, today);
     expect(result.missing).toEqual(["해외 규제"]);
     expect(result.rows[0]).toMatchObject({ date: today, items: [3], kind: "지정 변경" });
+  });
+  // 2026-12-13: 법령마다 가장 최근 공포 판 하나만 보아 일정에서 빠졌던 시행일 7개. 마지막 값이 최근 판이다(공포번호는 지어낸 값)
+  it("먼저 공포되고 아직 시행 전인 판의 시행일도 각각 한 줄로 넣는다", () => {
+    const missed: Record<string, string[]> = {
+      약사법: ["2026-12-23", "2027-04-21", "2027-09-16"],
+      화장품법: ["2027-04-29", "2027-09-16"],
+      "마약류 관리에 관한 법률": ["2027-09-16"],
+      물류정책기본법: ["2027-09-23"],
+    };
+    const now = "2026-12-13";
+    const laws = Object.entries(missed).map(([name, dates], k) => ({
+      watch: { kind: "law", name, applies: "항상" },
+      version: { lawKey: String(k), promulgationNo: "29999", promulgatedOn: "2026-12-01", effectiveOn: "2028-01-01", effectiveDates: [] },
+      pastHistory: [
+        { detectedAt: "2026-12-02", text: "공포 2026-12-01 제29999호 / 시행 2028-01-01" },
+        ...dates.map((d, i) => ({ detectedAt: "2026-10-01", text: `공포 2026-09-22 제2000${i}호 / 시행 ${d}` })),
+        { detectedAt: "2025-01-01", text: "공포 2024-01-02 제10000호 / 시행 2025-01-02" },
+      ],
+      endsOn: null, related: { all: true, items: [] }, url: "https://example.org",
+    })) as unknown as LawRowView[];
+    const rows = schedule(domesticDates(laws, [], new Map()), now);
+    for (const [name, dates] of Object.entries(missed)) {
+      expect(rows.filter((r) => r.title === name).map((r) => r.date)).toEqual([...dates, "2028-01-01"]);
+    }
+    expect(rows.find((r) => r.title === "약사법")).toMatchObject({ days: 10, kind: "시행", version: { no: "20000", promulgatedOn: "2026-09-22" } });
+    // 홈 기한이 쓰는 값도 같은 날짜(최근 판은 홈이 따로 넣으므로 뺀다)
+    expect(pendingVersions(laws[0], now).map((v) => v.effectiveOn)).toEqual(missed.약사법);
   });
 });

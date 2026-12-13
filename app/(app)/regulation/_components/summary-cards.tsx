@@ -1,17 +1,20 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import type { OverseasSummary } from "../_lib/overseas-screen";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
 import { cardHealth } from "../_lib/card-health";
+import type { ScheduleData } from "../_lib/schedule-load";
+import { inRange } from "../_lib/schedule-view";
 import { OneLineTags } from "./one-line-tags";
 import { screenCardCount, type ScreenCardKey } from "../_lib/summary-card-counts";
 import { SCREEN_CARD_LINKS, seoulDay, shortDateTime, viewHref } from "./view";
 import type { ListKind, OverseasCountry, ViewState } from "./view";
 
-// 요약 카드 4개(2026-12-08, 카드 3개의 "품목 분류 변경"을 둘로 나눔): 국내 변경(규제 + 법령) / 위험물·유해화학물질 지정 / HS 코드 변경 / 새 해외 문서.
-// 지정·HS 카드는 국내 변경 안의 일부라 국내 변경 카드에도 같이 세어진다. 지정 카드는 시행일이 오늘 이후인 지정 줄이 있으면 숫자 아래
-// "시행 예정 N건"(누르면 지정 줄 전체 기간). 넓은 화면(1280px~) 한 줄 4개 같은 폭, 그보다 좁으면 2개씩, 휴대폰은 1개씩.
-// 109단계(2026-12-11): 홈 화면 값(public.ts)도 같은 카드 4개·같은 숫자 함수(summary-card-counts.ts screenCardCount)·같은 이름·주소(view.ts SCREEN_CARD_LINKS).
+// 요약 카드 4개(2026-12-13): 국내 변경(규제 + 법령) / 위험물·HS 코드 변경 / 새 해외 문서 / 다가오는 일정.
+// 위험물·HS 카드 = 위험물·유해화학물질 지정 + HS 코드 변경의 합계(누르면 두 종류를 함께 거른 변경 내역 ?kind=class). 국내 변경 안의 일부라 국내 변경 카드에도 같이 세어진다.
+// 다가오는 일정 = 오늘부터 7일 이내 일정 수(시행·대응 일정 탭 이름 옆 숫자와 같음), 아래 줄 "30일 이내 N건". 일정 읽기를 기다리지 않게 이 카드만 나중에 채운다(Suspense).
+// 넓은 화면(1280px~) 한 줄 4개 같은 폭, 그보다 좁으면 2개씩, 휴대폰은 1개씩. 높이 약 76px.
+// 홈 화면 값(public.ts)은 예전 카드 4개(view.ts SCREEN_CARD_LINKS) 그대로다. 위험물·HS 카드의 합계도 같은 숫자 함수(summary-card-counts.ts)로 센다.
 // (아래는 예전 설명: 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.)
 // "최근 7일" 기준과 확인 시각은 "규제" 제목 오른쪽 한 줄에 한 번만(CheckLine, 2026-12-12 카드 줄 위에서 옮김): "최근 7일 기준 · 국내 12/8 12:45 확인 · 해외 12/8 15:33 확인".
 // 네 카드는 폭·높이가 같다(grid auto-rows-fr). 태그 이름표("해당 품목"·"발행국")는 태그와 같은 줄 왼쪽, 넘친 태그는 이름표 오른쪽 칸 안에서 줄바꿈.
@@ -27,21 +30,18 @@ import type { ListKind, OverseasCountry, ViewState } from "./view";
 const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
 const TAG_LINK = `${TAG} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`;
 
-type CardKey = ScreenCardKey;
-
 type Card = {
-  key: CardKey;
   title: string;
-  count: number;
+  count: number | null; // null = 모름("–")
   href: string;
   active: boolean;
-  tagLabel: string; // "해당 품목" / "발행국"(문서를 낸 나라, 2026-12-03 "나라"에서 바꿈)
-  tags: ReactNode[];
-  extra?: ReactNode; // 숫자 아래 작은 줄(지정 카드 "시행 예정 N")
+  tagLabel?: string; // "해당 품목" / "발행국"(문서를 낸 나라, 2026-12-03 "나라"에서 바꿈)
+  tags?: ReactNode[];
+  line?: string; // 태그가 없을 때 그 자리의 작은 글("30일 이내 N건")
 };
 
 /** 카드 이름·누르면 갈 곳(view.ts SCREEN_CARD_LINKS, 홈 화면 값 public.ts 와 같이 씀) */
-const cardLink = (key: CardKey) => SCREEN_CARD_LINKS.find((c) => c.key === key)!;
+const cardLink = (key: ScreenCardKey) => SCREEN_CARD_LINKS.find((c) => c.key === key)!;
 
 /**
  * 카드 줄 위 오른쪽 한 줄(2026-12-08 B안, 카드 안 제목 줄 오른쪽에서 옮김): "최근 7일 기준 · 국내 12/8 14:16 확인 · 해외 … 확인"(오늘이어도 월/일).
@@ -90,50 +90,55 @@ export function CheckLine({ checks }: { checks: CardChecks }) {
   );
 }
 
-export function SummaryCards({ summary, overseas, view, checks }: { summary: Summary; overseas: OverseasSummary; view: ViewState; checks: CardChecks }) {
+/** 같은 품목의 태그를 건수를 더해 하나로(위험물 + HS), 건수 많은 순 */
+function mergeTags(tags: CardItemTag[]): CardItemTag[] {
+  const out = new Map<number | null, CardItemTag>();
+  for (const t of tags) out.set(t.no, { ...t, count: t.count + (out.get(t.no)?.count ?? 0) });
+  return [...out.values()].sort((a, b) => b.count - a.count || (a.no ?? 0) - (b.no ?? 0));
+}
+
+export function SummaryCards({
+  summary,
+  overseas,
+  view,
+  checks,
+  schedule,
+}: {
+  summary: Summary;
+  overseas: OverseasSummary;
+  view: ViewState;
+  checks: CardChecks;
+  schedule: Promise<ScheduleData | null>;
+}) {
   const onChanges = view.tab === "changes" && !view.lawWatch;
+  // 수집 실패로 건수를 모르면 null("–")
+  const known = (side: "domestic" | "overseas", count: number) => {
+    const at = checks[side];
+    return cardHealth({ count, failed: checks.failed?.[side] ?? [], lastSuccessDay: at ? seoulDay(at) : null, today: checks.today }).known ? count : null;
+  };
+  const hazmat = screenCardCount("hazmat", summary, overseas.count);
+  const hs = screenCardCount("hs", summary, overseas.count);
   const cards: Card[] = [
     {
-      key: "domestic",
       title: cardLink("domestic").title,
-      count: screenCardCount("domestic", summary, overseas.count),
+      count: known("domestic", screenCardCount("domestic", summary, overseas.count)),
       href: viewHref(view, cardLink("domestic").link),
       active: onChanges && view.kind == null,
       tagLabel: "해당 품목",
       tags: summary.domestic.items.map((t) => itemTag(t, null, "국내 변경", view)),
     },
     {
-      key: "hazmat",
-      title: cardLink("hazmat").title,
-      count: screenCardCount("hazmat", summary, overseas.count),
-      href: viewHref(view, cardLink("hazmat").link),
-      active: onChanges && view.kind === "hazmat",
+      title: CLASS_TITLE,
+      count: known("domestic", hazmat + hs),
+      href: viewHref(view, { ...cardLink("hazmat").link, kind: "class" }),
+      active: onChanges && (view.kind === "class" || view.kind === "hazmat" || view.kind === "hs"),
       tagLabel: "해당 품목",
-      tags: summary.hazmat.items.map((t) => itemTag(t, "hazmat", "위험물·유해화학물질 지정", view)),
-      extra:
-        summary.hazmat.upcoming > 0 ? (
-          <Link
-            href={viewHref(view, { tab: "changes", kind: "hazmat", lawWatch: false, period: "all", from: null, to: null, item: null, soon: true })}
-            className="text-body font-semibold text-brand-sky hover:underline"
-            title="시행일이 오늘 이후인 지정·해제(감지한 날과 상관없이) 보기"
-          >
-            시행 예정 {summary.hazmat.upcoming}건
-          </Link>
-        ) : undefined,
+      tags: mergeTags([...summary.hazmat.items, ...summary.hs.items]).map((t) => itemTag(t, "class", CLASS_TITLE, view)),
+      line: `위험물 지정 ${hazmat} · HS ${hs}`,
     },
     {
-      key: "hs",
-      title: cardLink("hs").title,
-      count: screenCardCount("hs", summary, overseas.count),
-      href: viewHref(view, cardLink("hs").link),
-      active: onChanges && view.kind === "hs",
-      tagLabel: "해당 품목",
-      tags: summary.hs.items.map((t) => itemTag(t, "hs", "HS 코드 변경", view)),
-    },
-    {
-      key: "overseas",
       title: cardLink("overseas").title,
-      count: screenCardCount("overseas", summary, overseas.count),
+      count: known("overseas", screenCardCount("overseas", summary, overseas.count)),
       href: viewHref(view, cardLink("overseas").link),
       active: view.tab === "overseas",
       tagLabel: "발행국",
@@ -149,57 +154,64 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
       )),
     },
   ];
+  const upcoming = {
+    title: "다가오는 일정",
+    href: viewHref(view, { tab: "schedule", range: 7, month: null, day: null, item: null, q: "" }),
+    active: view.tab === "schedule",
+  };
 
   return (
-    <div className="mb-3">
-      {/* 같은 줄의 카드는 높이가 같다(grid 기본 stretch), 폭도 같은 칸 */}
-      <div className="grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map((c) => {
-        const side = c.key === "overseas" ? "overseas" : "domestic";
-        const at = checks[side];
-        const health = cardHealth({ count: c.count, failed: checks.failed?.[side] ?? [], lastSuccessDay: at ? seoulDay(at) : null, today: checks.today });
-        // UI 통일 2단계: 강조 띠는 카드 위쪽 테두리 4px(예전 안쪽 6px 막대). 고른 카드·마우스를 올려도 띠 색은 그대로
-        // 0건(수집은 됨): 배차 화면 0곳 카드와 같은 회색(quote/delivery plan-view.tsx TILE_TONE.gray). "–"(수집 실패로 모름)는 그대로
-        const zero = health.known && c.count === 0;
-        const strip = zero ? "border-t-[#dde1ea] hover:border-t-[#dde1ea]" : c.count > 0 ? "border-t-brand-navy hover:border-t-brand-navy" : "border-t-brand-navy/15 hover:border-t-brand-navy/15";
-        return (
-          <div
-            key={c.key}
-            className={`rounded-card shadow-card border border-t-4 bg-white transition-colors hover:border-brand-navy ${
-              c.active ? "border-brand-navy ring-2 ring-brand-sky-pale" : "border-line"
-            } ${strip}`}
-          >
-            <div className="flex min-h-[104px] flex-col gap-3 px-3 py-4">
-              {/* 제목과 숫자를 한 줄에(2026-12-12, 카드 높이 낮추기) */}
-              <Link
-                href={c.href}
-                aria-current={c.active ? "true" : undefined}
-                className="flex items-baseline justify-between gap-1 rounded focus-visible:outline-2 focus-visible:outline-brand-sky"
-              >
-                <span className="min-w-0 truncate text-card leading-tight font-bold tracking-[-0.04em] text-ink" title={c.title}>
-                  {c.title}
-                </span>
-                <span className={`shrink-0 text-num leading-none font-bold tracking-[-0.03em] tabular-nums ${zero ? "text-faint" : "text-ink"}`}>
-                  {health.known ? c.count : "–"}
-                  <span className="ml-0.5 text-card font-bold tracking-normal">건</span>
-                </span>
-              </Link>
-              {(c.tags.length > 0 || c.extra) && (
-                // 한 줄: "시행 예정 N건"(지정 카드) · 이름표 · 태그(넘치면 "+N")
-                <div className="flex min-w-0 items-start gap-2">
-                  {c.extra && <div className="shrink-0 whitespace-nowrap">{c.extra}</div>}
-                  {c.tags.length > 0 && (
-                    <>
-                      <p className="shrink-0 py-px text-body leading-snug font-bold whitespace-nowrap text-ink">{c.tagLabel}</p>
-                      <OneLineTags tags={c.tags} className={TAG} label={c.tagLabel} />
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
+    // 같은 줄의 카드는 높이가 같다(grid 기본 stretch), 폭도 같은 칸
+    <div className="mb-3 grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {cards.map((c) => (
+        <CardBox key={c.title} c={c} />
+      ))}
+      <Suspense fallback={<CardBox c={{ ...upcoming, count: null, line: "불러오는 중" }} />}>
+        <UpcomingCard base={upcoming} schedule={schedule} />
+      </Suspense>
+    </div>
+  );
+}
+
+const CLASS_TITLE = "위험물·HS 코드 변경";
+
+async function UpcomingCard({ base, schedule }: { base: Pick<Card, "title" | "href" | "active">; schedule: Promise<ScheduleData | null> }) {
+  const items = (await schedule)?.items;
+  const within = (days: 7 | 30) => items?.filter((i) => inRange(i.days, days)).length ?? null;
+  return <CardBox c={{ ...base, count: within(7), line: items ? `30일 이내 ${within(30)}건` : "불러오지 못했습니다" }} />;
+}
+
+function CardBox({ c }: { c: Card }) {
+  // UI 통일 2단계: 강조 띠는 카드 위쪽 테두리 4px. 고른 카드·마우스를 올려도 띠 색은 그대로
+  // 0건(수집은 됨): 배차 화면 0곳 카드와 같은 회색(quote/delivery plan-view.tsx TILE_TONE.gray). "–"(건수를 모름)는 옅은 남색 띠
+  const zero = c.count === 0;
+  const strip = zero ? "border-t-[#dde1ea] hover:border-t-[#dde1ea]" : c.count ? "border-t-brand-navy hover:border-t-brand-navy" : "border-t-brand-navy/15 hover:border-t-brand-navy/15";
+  return (
+    <div
+      className={`rounded-card shadow-card border border-t-4 bg-white transition-colors hover:border-brand-navy ${
+        c.active ? "border-brand-navy ring-2 ring-brand-sky-pale" : "border-line"
+      } ${strip}`}
+    >
+      <div className="flex min-h-[71px] flex-col justify-center gap-1 px-4 py-2">
+        {/* 제목과 숫자를 한 줄에(2026-12-12, 카드 높이 낮추기) */}
+        <Link href={c.href} aria-current={c.active ? "true" : undefined} className="flex items-baseline justify-between gap-1 rounded focus-visible:outline-2 focus-visible:outline-brand-sky">
+          <span className="min-w-0 truncate text-card leading-tight font-bold tracking-[-0.04em] text-ink" title={c.title}>
+            {c.title}
+          </span>
+          <span className={`shrink-0 text-num leading-none font-bold tracking-[-0.03em] tabular-nums ${zero ? "text-faint" : "text-ink"}`}>
+            {c.count ?? "–"}
+            <span className="ml-0.5 text-card font-bold tracking-normal">건</span>
+          </span>
+        </Link>
+        {c.tags?.length ? (
+          // 한 줄: 이름표 · 태그(넘치면 "+N")
+          <div className="flex min-w-0 items-start gap-2">
+            <p className="shrink-0 py-px text-body leading-snug font-bold whitespace-nowrap text-ink">{c.tagLabel}</p>
+            <OneLineTags tags={c.tags} className={TAG} label={c.tagLabel ?? c.title} />
           </div>
-        );
-      })}
+        ) : (
+          c.line && <p className="py-px text-sub leading-snug text-muted tabular-nums">{c.line}</p>
+        )}
       </div>
     </div>
   );
