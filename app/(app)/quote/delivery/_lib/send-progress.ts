@@ -2,7 +2,7 @@
 // 노선마다 기사 링크가 있는지, 있으면 지금 노선과 같은지(배송지·순서) 본다.
 
 import { stopKeyOf } from "./driver-view";
-import type { LockedTrip } from "./locks";
+import { hasLive, liveStops, type LockedTrip } from "./locks";
 import type { RoutedVehicle, Stop } from "./types";
 
 /** 링크 중 진행 줄에 필요한 것만 */
@@ -37,7 +37,7 @@ export function progressOf(routed: RoutedVehicle[], links: LinkLite[], stopById:
   };
 }
 
-const lockKey = (l: LockedTrip) => stopKeyOf(l.stops.map((s) => ({ quoteNos: s.keys.filter((k) => !k.startsWith("row-")) })));
+const lockKey = (l: LockedTrip) => stopKeyOf(liveStops(l).map((s) => ({ quoteNos: s.keys.filter((k) => !k.startsWith("row-")) })));
 const quotesOfKey = (key: string) => new Set(key.split(/[/+]/).filter(Boolean));
 
 /**
@@ -50,6 +50,8 @@ export function matchLocks(locks: LockedTrip[], links: LinkLite[]): { unsent: Lo
   const unsent: LockedTrip[] = [];
   const changed = new Map<string, LockedTrip>();
   for (const lock of locks) {
+    // [빼기]로 다 뺀 운행은 보낼 것이 없다
+    if (!hasLive(lock)) continue;
     const key = lockKey(lock);
     if (keys.has(key)) continue;
     const mine = quotesOfKey(key);

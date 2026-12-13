@@ -18,7 +18,14 @@ export type LockedTrip = {
   tripNo: number;
   regionId: string;
   /** 방문 순서대로. keys = 그 배송지의 견적번호들 */
-  stops: { keys: string[]; pieceKg: number; /** 약속을 못 지키는 줄 알고 [이대로 확정]한 이유 */ lateOk?: string }[];
+  stops: {
+    keys: string[];
+    pieceKg: number;
+    /** 약속을 못 지키는 줄 알고 [이대로 확정]한 이유 */
+    lateOk?: string;
+    /** 관리자 모드 [빼기]로 뺀 곳 (출발 뒤 일정이 바뀜). 대기 목록으로 돌아갔고, 이 운행에서는 없는 곳으로 본다 */
+    cancelled?: true;
+  }[];
   /** 확정할 때 고정한 출발 시각(분). 뒤에서 무엇을 고쳐도 안 바뀐다. 없으면(예전 확정) 화면이 계산 */
   startMin?: number;
   /** 배차 결과에서 손으로 고른 출발 창고 id (없으면 품목 창고로 자동) */
@@ -27,6 +34,18 @@ export type LockedTrip = {
 
 /** 날짜(YYYY-MM-DD) → 그날 확정한 노선 */
 export type Locks = Record<string, LockedTrip[]>;
+
+/** [빼기]로 뺀 곳을 뺀 나머지 (실제로 가는 곳) */
+export const liveStops = (l: Pick<LockedTrip, "stops">) => l.stops.filter((x) => !x.cancelled);
+/** 갈 곳이 남은 운행인가. [빼기]로 다 뺀 운행은 DB 에 '뺌' 표시로만 남고, 화면 · 집계에서는 없는 운행으로 본다 */
+export const hasLive = (l: Pick<LockedTrip, "stops">) => l.stops.some((x) => !x.cancelled);
+
+/** 견적번호 → [빼기]로 뺀 날짜 (확정 노선에 남은 표시로 안다) */
+export function cancelledDates(locks: Locks): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [date, list] of Object.entries(locks)) for (const l of list) for (const x of l.stops) if (x.cancelled) for (const k of x.keys) out[k] = date;
+  return out;
+}
 
 export const isLocked = (list: LockedTrip[], truckId?: string, tripNo?: number) =>
   !!truckId && tripNo != null && list.some((l) => l.truckId === truckId && l.tripNo === tripNo);
@@ -85,7 +104,7 @@ export function refreshLocks(list: LockedTrip[], trips: AssignedTrip[], stopById
         const keys = stopById[s.stopId] ? stopKeys(stopById[s.stopId]) : [];
         const ok = okOf(keys);
         return { keys, pieceKg: s.pieceKg, ...(ok ? { lateOk: ok } : {}) };
-      }),
+      }).concat(l.stops.filter((x) => x.cancelled)), // [빼기]로 뺀 곳 표시는 남긴다 (대기 목록 '빠짐에서 돌아옴')
     };
   });
 }
@@ -93,7 +112,7 @@ export function refreshLocks(list: LockedTrip[], trips: AssignedTrip[], stopById
 /** 이 배송지가 들어 있는 확정 노선 (없으면 null) */
 export function lockOfStop(list: LockedTrip[], s: Stop): LockedTrip | null {
   const keys = new Set(stopKeys(s));
-  return list.find((l) => l.stops.some((x) => x.keys.some((k) => keys.has(k)))) ?? null;
+  return list.find((l) => liveStops(l).some((x) => x.keys.some((k) => keys.has(k)))) ?? null;
 }
 
 /**
@@ -108,12 +127,14 @@ export function resolveLocks(
   for (const s of stops) for (const k of stopKeys(s)) idOfKey.set(k, s.id);
   const broken = new Map<string, number>(); // 기사 → 처음 깨진 노선 번호
   for (const l of list.slice().sort((a, b) => a.tripNo - b.tripNo)) {
-    const allFound = l.stops.length > 0 && l.stops.every((x) => x.keys.some((k) => idOfKey.has(k)));
+    // [빼기]로 뺀 곳은 목록에 없어도 된다 (대기 목록으로 돌아감). 다 뺀 운행은 깨진 것으로 보지 않는다
+    const live = liveStops(l);
+    const allFound = (live.length > 0 || l.stops.length > 0) && live.every((x) => x.keys.some((k) => idOfKey.has(k)));
     if (!allFound && !broken.has(l.truckId)) broken.set(l.truckId, l.tripNo);
   }
   const keep = list.filter((l) => !broken.has(l.truckId) || l.tripNo < broken.get(l.truckId)!);
   return {
-    trips: keep.map((l) => ({
+    trips: keep.filter((l) => liveStops(l).length > 0).map((l) => ({
       id: `lock:${l.truckId}:${l.tripNo}`,
       regionId: l.regionId,
       type: `${Number((l.capacityKg / 1000).toFixed(1))}톤`,
@@ -121,8 +142,8 @@ export function resolveLocks(
       driverName: l.driverName,
       capacityKg: l.capacityKg,
       tripNo: l.tripNo,
-      loadKg: l.stops.reduce((sum, x) => sum + x.pieceKg, 0),
-      stops: l.stops.map((x) => ({ stopId: idOfKey.get(x.keys.find((k) => idOfKey.has(k))!)!, pieceKg: x.pieceKg })),
+      loadKg: liveStops(l).reduce((sum, x) => sum + x.pieceKg, 0),
+      stops: liveStops(l).map((x) => ({ stopId: idOfKey.get(x.keys.find((k) => idOfKey.has(k))!)!, pieceKg: x.pieceKg })),
       ...(l.depotPick ? { depotPick: l.depotPick } : {}),
     })),
     kept: keep,

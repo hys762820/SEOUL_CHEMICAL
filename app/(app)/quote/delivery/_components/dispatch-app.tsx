@@ -37,7 +37,7 @@ import { applyDepots, depotAt, depotTimes, type DepotAt } from "../_lib/depots";
 import { releaseOrderHtml } from "../_lib/release-order";
 import { addToTrip, moveInTrip, moveToTrip, reassignTrip } from "../_lib/edit";
 import { distanceM } from "../_lib/geo";
-import { isLocked, lockOfStop, lockTrip, refreshLocks, remainingStops, resolveLocks, unlockTrip, type LockedTrip, type Locks } from "../_lib/locks";
+import { cancelledDates, hasLive, isLocked, liveStops, lockOfStop, lockTrip, refreshLocks, remainingStops, resolveLocks, unlockTrip, type LockedTrip, type Locks } from "../_lib/locks";
 import { findIssues, formatKg, groupStops } from "../_lib/stops";
 import { setSavedWindow, windowLabel, withWindow, type SavedWindows, type TimeWindow } from "../_lib/time-window";
 import { roadMFn, type TravelTable } from "../_lib/travel";
@@ -417,6 +417,18 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
 
   const weekday = weekdayName(deliveryDate);
   const dayLocks = useMemo(() => locks[deliveryDate] ?? [], [locks, deliveryDate]);
+  // 갈 곳이 남은 확정 운행 ([빼기]로 다 뺀 운행은 '뺌' 표시로만 남아 있고, 탭 · 확정 목록에서는 없는 운행으로 본다)
+  const liveDayLocks = useMemo(() => dayLocks.filter(hasLive), [dayLocks]);
+  // 관리자 모드 [빼기]로 대기 목록에 돌아온 곳 (견적번호 → 뺀 날짜). 배송일이 다시 정해지면 표시하지 않는다
+  const cutDates = useMemo(() => cancelledDates(locks), [locks]);
+  const returnedOf = useCallback(
+    (s: Stop) => {
+      if (confirmedDateOf(s, dates)) return null;
+      for (const k of stopKeys(s)) if (cutDates[k]) return cutDates[k];
+      return null;
+    },
+    [cutDates, dates],
+  );
 
   // DB 저장 (견적번호 기준, _lib/store.ts). 브라우저에는 사본을 두지 않는다 (사본이 DB 를 덮어쓰지 않게).
   // 처음 열 때 DB 를 읽고, 그 뒤로는 바뀐 것만 잠깐 기다렸다가 보낸다. 안 되면 빨간 줄을 띄우고 다시 시도한다.
@@ -558,6 +570,12 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
           const w = watchRef.current;
           const rows = findAffected({ change, before, after: res.store, stops: w.stops, routed: w.routed, routeDate: w.date, locks: w.locks });
           takeOutside(o);
+          // 관리자 모드 [빼기]로 대기 목록에 돌아간 곳이 있으면 확정 노선('뺌' 표시)도 DB 값으로 맞춘다
+          const cut = cancelledDates(res.store.locks);
+          if (change.dates.some((q) => cut[q] && !res.store.dates[q])) {
+            setLocks(res.store.locks);
+            if (synced.current) synced.current = { ...synced.current, locks: res.store.locks };
+          }
           const moved = rows.filter((r) => r.dateMoved && r.inRoute);
           if (moved.length) {
             setFlags((f) => ({ ...f, ...Object.fromEntries(moved.map((r) => [r.stopId, r.what])) }));
@@ -888,6 +906,14 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
     setTab("plan");
     void loadTravel(chosen);
   }
+  // 배차 계획 탭에서 거리표가 지금 목록 · 창고와 안 맞으면(창고 목록이 늦게 왔거나 곳이 바뀜) 저절로 다시 받는다.
+  // 예전에는 [계획 보기] 버튼을 눌러야 계획이 나왔다. 받는 중이면 loadTravel 이 그냥 돌아간다
+  useEffect(() => {
+    if (tab !== "plan" || !chosen.length || travelReady || travelProgress) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 바깥(TMAP)에서 거리표를 받아 오는 일이라 효과에서 시작한다
+    void loadTravel(chosen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadTravel 은 매번 새로 만들어지는 함수라 넣지 않는다
+  }, [tab, chosen, travelReady, travelProgress]);
 
   // 배차 계획 (배차 계획 탭을 열고 이동 시간표를 받은 뒤 계산)
   // 배차에 쓰는 기사. 확정 운행이 있는 기사는 오늘 나온다 (계획 화면에서 끌 수 없다)
@@ -1357,7 +1383,7 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
     const keys = new Set(chosen.flatMap((x) => stopKeys(x)));
     const lines: string[] = [];
     for (const l of dayLocks)
-      for (const x of l.stops) {
+      for (const x of liveStops(l)) {
         if (x.keys.some((k) => keys.has(k))) continue;
         const s = stops.find((st) => stopKeys(st).some((k) => x.keys.includes(k)));
         const other = s ? confirmedDateOf(s, dates) : null;
@@ -1440,7 +1466,7 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
     const tabs: Tab[] = ["list", "issues", "plan", "result", "send"];
     const want = tabs.includes(d.tab as Tab) ? (d.tab as Tab) : "list";
     if (askedSend.current) setTab("send");
-    else if ((want === "result" || want === "send") && !restored && !dayLocks.length) setTab("plan");
+    else if ((want === "result" || want === "send") && !restored && !liveDayLocks.length) setTab("plan");
     else setTab(want);
   }
   useEffect(() => {
@@ -1464,7 +1490,7 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
           else if (ln && ln.sent + ln.toSend > 0) {
             askedSend.current = true;
             setTab("send");
-          } else if ((locks[date] ?? []).length) setTab("result");
+          } else if ((locks[date] ?? []).some(hasLive)) setTab("result");
           else setTab("list");
         }
         setDraftFor(date);
@@ -1546,9 +1572,9 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
   // 날짜마다 한 번만 돈다 (autoResult). 목록·확정이 바뀔 때마다 다시 보도록 의존 목록을 두지 않는다
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!deliveryDate || draftFor !== deliveryDate || autoResult.current === deliveryDate || routed || dbState === "loading" || !sheet || busy || !dayLocks.length) return;
+    if (!deliveryDate || draftFor !== deliveryDate || autoResult.current === deliveryDate || routed || dbState === "loading" || !sheet || busy || !liveDayLocks.length) return;
     const keys = new Set(chosen.flatMap((x) => stopKeys(x)));
-    const ready = dayLocks.every((l) => l.stops.every((x) => x.keys.some((k) => keys.has(k))));
+    const ready = dayLocks.every((l) => liveStops(l).every((x) => x.keys.some((k) => keys.has(k))));
     if (!ready && loading) return;
     autoResult.current = deliveryDate;
     const asked = askedSend.current;
@@ -1776,7 +1802,7 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
       const missing = [
         ...new Set(
           dropped.flatMap((l) =>
-            l.stops.filter((x) => !x.keys.some((k) => have.has(k))).map((x) => stops.find((st) => stopKeys(st).some((k) => x.keys.includes(k)))?.apartment ?? "이름 모름"),
+            liveStops(l).filter((x) => !x.keys.some((k) => have.has(k))).map((x) => stops.find((st) => stopKeys(st).some((k) => x.keys.includes(k)))?.apartment ?? "이름 모름"),
           ),
         ),
       ];
@@ -2467,12 +2493,15 @@ ${tripNames} 확정을 풀고 다시 짤까요?
 
   // [확정 목록] 위 날짜 줄: 오늘부터 확정 노선이나 보낸 링크가 있는 날짜
   const confirmedDates = useMemo(() => {
-    const set = new Set<string>([...Object.keys(locks), ...linkDates.map((x) => x.date)].filter((d) => d >= today));
+    // [빼기]로 다 뺀 운행만 남은 날짜 · 보낼 것도 보낸 것도 없는 날짜는 넣지 않는다
+    const set = new Set<string>(
+      [...Object.keys(locks).filter((d) => locks[d].some(hasLive)), ...linkDates.filter((x) => x.sent + x.toSend > 0).map((x) => x.date)].filter((d) => d >= today),
+    );
     return [...set].sort().map((d) => {
       const ln = linkDates.find((x) => x.date === d);
       // 끝: 보낸 운행이 다 끝났고(기사님 마지막 버튼 · 사무실 [배송 끝]) 안 보낸 운행이 없음
       const done = !!ln && ln.sent > 0 && ln.toSend === 0 && ln.done >= ln.sent;
-      return { date: d, trips: (locks[d] ?? []).length, sent: ln?.sent ?? 0, total: ln ? ln.sent + ln.toSend : 0, done };
+      return { date: d, trips: (locks[d] ?? []).filter(hasLive).length, sent: ln?.sent ?? 0, total: ln ? ln.sent + ln.toSend : 0, done };
     });
   }, [locks, linkDates, today]);
   /** [확정 목록]에서 다른 날짜 보기 */
@@ -3410,6 +3439,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 waiting={listLoading ? [] : waiting}
                 picked={listLoading ? [] : [...chosen, ...datedPending, ...datedIssueStops]}
                 pendingOf={pendingOf}
+                returnedOf={returnedOf}
                 sentOf={sentOf}
                 date={deliveryDate}
                 dateLabel={dayLabel(deliveryDate)}
@@ -3422,7 +3452,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 onAdd={(list) => {
                   if (!deliveryDate) return;
                   // 확정한 운행이 있는 날: 잠그지 않고 묻는다 (급한 주문). 새 운행으로 따로 / 확정 풀고 다시 배차 / 취소
-                  if (dayLocks.length > 0) return setAddAsk(list);
+                  if (liveDayLocks.length > 0) return setAddAsk(list);
                   setDateFor(list, deliveryDate);
                 }}
                 onRemove={(list) => setDateFor(list, null)}
@@ -3476,17 +3506,6 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               {dayLabel(deliveryDate)} 배차 목록이 비어 있습니다.
             </p>
           )}
-          {tab === "plan" && chosen.length > 0 && !plan && (
-            <div className="rounded-card border border-dashed border-line bg-white px-5 py-10 text-center text-body text-muted">
-              {travelProgress ? (
-                <b className="text-brand-navy">{travelProgress}</b>
-              ) : (
-                <button type="button" className={btn.primary} onClick={() => void loadTravel(chosen)}>
-                  계획 보기
-                </button>
-              )}
-            </div>
-          )}
           {/* 도로 거리를 못 받으면 멈추지 않고 임시(직선 거리)로 짜고 알린다. [다시 받기]로 정확하게 다시 */}
           {tab === "plan" && plan && travel && (!travel.live || !!travel.error) && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-[#fcd34d] bg-[#fffbeb] px-4 py-2.5 text-body text-[#92400e]">
@@ -3498,11 +3517,24 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               </button>
             </div>
           )}
-          {tab === "plan" && plan && (
+          {/* [다음: 배차 계획]을 누르면 바로 출고 창고 · 기사님 고르기 (도로 거리는 고르는 동안 받는다, 2026-12-13) */}
+          {tab === "plan" && chosen.length > 0 && (
             <PlanView
               plan={plan}
+              waiting={
+                <div className="flex flex-wrap items-center justify-center gap-3 rounded-lg border border-dashed border-line bg-white px-4 py-3 text-body text-muted">
+                  {travelProgress ? (
+                    <b className="text-brand-navy">{travelProgress} (다 받으면 배차 계획이 나와요)</b>
+                  ) : (
+                    <button type="button" className={btn.primary} onClick={() => void loadTravel(chosen)}>
+                      계획 보기
+                    </button>
+                  )}
+                </div>
+              }
+              lockedDriver={(id) => dayLocks.some((l) => l.truckId === id)}
               routeLoading={routeLoading}
-              routeQuota={plan.routeTrips.some((v) => planKit.find(v).route?.quota)}
+              routeQuota={!!plan && plan.routeTrips.some((v) => planKit.find(v).route?.quota)}
               stopById={stopById}
               dateLabel={dayLabel(deliveryDate)}
               distanceNote={

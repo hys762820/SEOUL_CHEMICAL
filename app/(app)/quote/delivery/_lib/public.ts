@@ -4,10 +4,10 @@
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isCancelled, kstDate } from "./driver-core";
-import { readLinkViews } from "./driver-link-db";
-import { stopKeyOf, type RouteSnapshot } from "./driver-view";
+import { cancelledSeqs, readLinkViews } from "./driver-link-db";
+import { liveStopKeyOf, type RouteSnapshot } from "./driver-view";
 import { dayDetail, type DeliveryTodayTrip, type DeliveryTodayStop } from "./home-summary";
-import type { LockedTrip } from "./locks";
+import { hasLive, liveStops, type LockedTrip } from "./locks";
 import { matchLocks, type LinkLite } from "./send-progress";
 
 export type { DeliveryTodayStop, DeliveryTodayTrip } from "./home-summary";
@@ -43,12 +43,15 @@ export type DeliveryUpcoming = { date: string; routes: number; stops: number; un
 
 type LockRow = { delivery_date: string; truck_id: string; trip_no: number; driver_name: string; capacity_kg: number; region_id: string; stops: LockedTrip["stops"] };
 type LinkRow = { token: string; trip_id: string; truck_id: string | null; route: RouteSnapshot };
-type StatusRow = { token: string; done_at: string | null; failed_at: string | null; fail_reason: string | null };
+type StatusRow = { token: string; seq: number; done_at: string | null; failed_at: string | null; fail_reason: string | null };
 
 function must<T>(res: { data: T | null; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`${what} 실패: ${res.error.message}`);
   return (res.data ?? []) as T;
 }
+
+/** [빼기]로 모든 곳을 뺀 운행은 세지 않는다 */
+const liveRow = (r: LockRow) => hasLive({ stops: r.stops ?? [] });
 
 const lockOf = (r: LockRow): LockedTrip => ({ truckId: r.truck_id, driverName: r.driver_name, capacityKg: r.capacity_kg, tripNo: r.trip_no, regionId: r.region_id, stops: r.stops ?? [] });
 
@@ -68,14 +71,17 @@ async function daySummary(date: string, lockRows: LockRow[]) {
     (l) => l.truck_id !== "preview-sample-driver",
   );
   const statuses = links.length
-    ? must<StatusRow[]>(await db.from("quote_delivery_stop_status").select("token, done_at, failed_at, fail_reason").in("token", links.map((l) => l.token)), "배송 진행 읽기")
+    ? must<StatusRow[]>(await db.from("quote_delivery_stop_status").select("token, seq, done_at, failed_at, fail_reason").in("token", links.map((l) => l.token)), "배송 진행 읽기")
     : [];
-  const lite: LinkLite[] = links.map((l) => ({ token: l.token, tripId: l.trip_id, truckId: l.truck_id, stopKey: stopKeyOf(l.route?.stops ?? []) }));
+  // [빼기]로 뺀 곳은 노선 비교에서 뺀다 (확정 노선도 뺀 곳을 빼고 본다)
+  const cut = new Map<string, Set<number>>();
+  for (const s of statuses) if (s.failed_at && isCancelled(s.fail_reason)) (cut.get(s.token) ?? cut.set(s.token, new Set()).get(s.token)!).add(s.seq);
+  const lite: LinkLite[] = links.map((l) => ({ token: l.token, tripId: l.trip_id, truckId: l.truck_id, stopKey: liveStopKeyOf(l.route?.stops ?? [], cut.get(l.token)) }));
   const match = matchLocks(locks, lite);
   const cancelled = statuses.filter((s) => isCancelled(s.fail_reason)).length;
   // 확정 노선이 기준. 확정 없이 링크만 있으면 링크로 센다
   const routes = locks.length || links.length;
-  const stops = locks.length ? locks.reduce((n, l) => n + l.stops.length, 0) : statuses.length - cancelled;
+  const stops = locks.length ? locks.reduce((n, l) => n + liveStops(l).length, 0) : statuses.length - cancelled;
   // 곳별 시각 · 기사별 회전 (못 읽어도 위 숫자는 보여 준다)
   const views = links.length ? await readLinkViews(date).catch(() => null) : [];
   const detail = views ? dayDetail(match.unsent, views, new Set(match.changed.keys())) : null;
@@ -98,11 +104,12 @@ async function upcomingDays(lockRows: LockRow[]): Promise<DeliveryUpcoming[]> {
     await db.from("quote_delivery_driver_links").select("token, trip_id, truck_id, route, delivery_date").in("delivery_date", dates),
     "기사 링크 읽기",
   ).filter((l) => l.truck_id !== "preview-sample-driver");
+  const cut = await cancelledSeqs(links.map((l) => l.token)).catch(() => new Map<string, Set<number>>());
   return dates.map((date) => {
     const locks = lockRows.filter((r) => r.delivery_date === date).map(lockOf);
-    const lite: LinkLite[] = links.filter((l) => l.delivery_date === date).map((l) => ({ token: l.token, tripId: l.trip_id, truckId: l.truck_id, stopKey: stopKeyOf(l.route?.stops ?? []) }));
+    const lite: LinkLite[] = links.filter((l) => l.delivery_date === date).map((l) => ({ token: l.token, tripId: l.trip_id, truckId: l.truck_id, stopKey: liveStopKeyOf(l.route?.stops ?? [], cut.get(l.token)) }));
     const match = matchLocks(locks, lite);
-    return { date, routes: locks.length, stops: locks.reduce((n, l) => n + l.stops.length, 0), unsent: match.unsent.length + match.changed.size };
+    return { date, routes: locks.length, stops: locks.reduce((n, l) => n + liveStops(l).length, 0), unsent: match.unsent.length + match.changed.size };
   });
 }
 
@@ -113,7 +120,7 @@ export async function getDeliveryToday(): Promise<DeliveryToday> {
   const lockRows = must<LockRow[]>(
     await db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops").gte("delivery_date", date).lte("delivery_date", addDays(date, 7)),
     "확정 운행 읽기",
-  );
+  ).filter(liveRow);
   const [today, upcoming] = await Promise.all([
     daySummary(date, lockRows.filter((r) => r.delivery_date === date)),
     upcomingDays(lockRows.filter((r) => r.delivery_date > date)),

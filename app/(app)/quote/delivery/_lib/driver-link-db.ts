@@ -38,8 +38,10 @@ import {
   LATE_MSG_DEFAULT_MIN,
   LATE_MSG_MAX_MIN,
   LATE_MSG_MIN_MIN,
+  CANCEL_MARK,
+  isCancelled,
 } from "./driver-core";
-import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeLinkView, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
+import { driverView, finishedRoute, last4, maskPhone, routeChanges, liveStopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeLinkView, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -857,7 +859,7 @@ export async function officeState(date: string, sample = false): Promise<OfficeS
           tripId: l.link.trip_id,
           truckId: l.link.truck_id,
           expiresAt: Date.parse(l.link.expires_at),
-          stopKey: stopKeyOf(l.link.route.stops),
+          stopKey: liveStopKeyOf(l.link.route.stops, cancelledOf(l.route)),
           hasPhone: !!last4(l.link.truck_id ? phoneOf.get(l.link.truck_id) : null),
           driverPhone: (l.link.truck_id ? phoneOf.get(l.link.truck_id) : null) ?? null,
           deliveryDate: l.link.delivery_date,
@@ -893,7 +895,7 @@ export async function readLinkViews(date: string): Promise<OfficeLinkView[]> {
   return loaded.map((l) =>
     officeView(
       l.route,
-      { token: l.link.token, tripId: l.link.trip_id, truckId: l.link.truck_id, expiresAt: Date.parse(l.link.expires_at), stopKey: stopKeyOf(l.link.route.stops), hasPhone: false, deliveryDate: l.link.delivery_date },
+      { token: l.link.token, tripId: l.link.trip_id, truckId: l.link.truck_id, expiresAt: Date.parse(l.link.expires_at), stopKey: liveStopKeyOf(l.link.route.stops, cancelledOf(l.route)), hasPhone: false, deliveryDate: l.link.delivery_date },
       now,
       l.samples,
     ),
@@ -924,21 +926,75 @@ export async function attentionDates(today: string): Promise<{ date: string; sen
   const hist = first ? must<{ token: string; delivery_date: string }[]>(await db.from("quote_delivery_history").select("token, delivery_date").gte("delivery_date", first), "배송 완료 기록 읽기") : [];
   const finished = new Set(hist.map((h) => h.token));
   const histDates = new Set(hist.map((h) => h.delivery_date));
+  const cancelled = await cancelledSeqs(links.map((l) => l.token));
   const out: { date: string; sent: number; toSend: number; done: number; ended: boolean }[] = [];
   for (const date of dates) {
     const mine = links.filter((l) => l.delivery_date === date);
-    const lite: LinkLite[] = mine.map((l) => ({ token: l.token, tripId: l.trip_id, truckId: l.truck_id, stopKey: stopKeyOf(l.route?.stops ?? []) }));
+    const lite: LinkLite[] = mine.map((l) => ({ token: l.token, tripId: l.trip_id, truckId: l.truck_id, stopKey: liveStopKeyOf(l.route?.stops ?? [], cancelled.get(l.token)) }));
     const dayLocks: LockedTrip[] = locks
       .filter((l) => l.delivery_date === date)
       .map((l) => ({ truckId: l.truck_id, driverName: l.driver_name, capacityKg: l.capacity_kg, tripNo: l.trip_no, regionId: l.region_id, stops: l.stops ?? [] }));
     const toSend = matchLocks(dayLocks, lite).unsent.length;
-    const sent = date >= today ? mine.length : 0;
-    const done = date >= today ? mine.filter((l) => finished.has(l.token)).length : 0;
+    // [빼기]로 모든 곳을 뺀 링크는 확정 목록에서 세지 않는다 (배차 이력에는 '빠짐'으로 남음)
+    const live = mine.filter((_, i) => lite[i].stopKey !== "");
+    const sent = date >= today ? live.length : 0;
+    const done = date >= today ? live.filter((l) => finished.has(l.token)).length : 0;
     // 지난 날짜는 링크가 지워지면 확정이 '안 보냄'으로 세어지므로 toSend 는 보지 않는다
     const ended = histDates.has(date) && (date < today || toSend === 0) && mine.every((l) => finished.has(l.token));
     if (sent || toSend || date < today) out.push({ date, sent, toSend, done, ended });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** 사무실이 [빼기]로 뺀 곳의 순번 (불러온 링크) */
+export const cancelledOf = (r: LinkRoute) => new Set(r.stops.filter((s) => s.failedAt != null && isCancelled(s.failReason)).map((s) => s.seq));
+
+/** 링크마다 [빼기]로 뺀 곳의 순번 (진행 표만 읽는다) */
+export async function cancelledSeqs(tokens: string[]): Promise<Map<string, Set<number>>> {
+  const out = new Map<string, Set<number>>();
+  if (!tokens.length) return out;
+  const rows = must<{ token: string; seq: number }[]>(
+    await createSupabaseAdminClient().from("quote_delivery_stop_status").select("token, seq").in("token", tokens).not("failed_at", "is", null).like("fail_reason", `${CANCEL_MARK}%`),
+    "뺀 곳 읽기",
+  );
+  for (const r of rows) {
+    if (!out.has(r.token)) out.set(r.token, new Set());
+    out.get(r.token)!.add(r.seq);
+  }
+  return out;
+}
+
+/**
+ * 관리자 모드 [빼기] 뒤: 뺀 곳을 대기 목록으로 돌려놓는다.
+ * - 확정 노선에는 지우지 않고 '뺌' 표시만 붙인다 (보낸 링크와 계속 같은 노선으로 보이게, 대기 목록에 '빠짐에서 돌아옴'을 보이게)
+ * - 배송일(확정일)은 그 날짜일 때만 지운다 (그새 다른 날로 옮겼으면 두기)
+ * - 같은 날 다른 운행에도 같은 견적이 실려 있으면(5톤 넘어 나뉜 곳) 배송일은 지우지 않는다
+ * 배차 이력('빠짐')과 진행 기록은 건드리지 않는다.
+ */
+export async function returnCancelledStop(token: string, seq: number): Promise<{ returned: boolean }> {
+  const db = createSupabaseAdminClient();
+  const link = must<{ delivery_date: string; truck_id: string | null; trip_id: string; route: RouteSnapshot }[]>(
+    await db.from("quote_delivery_driver_links").select("delivery_date, truck_id, trip_id, route").eq("token", token),
+    "링크 읽기",
+  )[0];
+  const quoteNos = link?.route?.stops?.find((s) => s.seq === seq)?.quoteNos?.filter(Boolean) ?? [];
+  if (!link || !quoteNos.length) return { returned: false };
+  const date = link.delivery_date;
+  const tripNo = Number(/(\d+)(?:노선|회전|번째 운행)/.exec(link.trip_id)?.[1] ?? 0);
+  const has = (keys: string[]) => keys.some((k) => quoteNos.includes(k));
+  const rows = must<{ truck_id: string; trip_no: number; stops: LockedTrip["stops"] | null }[]>(
+    await db.from("quote_delivery_locks").select("truck_id, trip_no, stops").eq("delivery_date", date),
+    "확정 운행 읽기",
+  );
+  const mine = rows.find((r) => r.truck_id === link.truck_id && r.trip_no === tripNo);
+  if (mine?.stops?.some((x) => !x.cancelled && has(x.keys))) {
+    const stops = mine.stops.map((x) => (!x.cancelled && has(x.keys) ? { ...x, cancelled: true as const } : x));
+    must(await db.from("quote_delivery_locks").update({ stops }).eq("delivery_date", date).eq("truck_id", mine.truck_id).eq("trip_no", mine.trip_no), "확정 운행 고치기");
+  }
+  const elsewhere = rows.some((r) => r !== mine && (r.stops ?? []).some((x) => !x.cancelled && has(x.keys)));
+  if (elsewhere) return { returned: false };
+  must(await db.from("quote_delivery_dates").delete().in("quote_no", quoteNos).eq("delivery_date", date), "배송일 지우기");
+  return { returned: true };
 }
 
 /** 취소한 링크 표시 (quote_delivery_replaced_links.changes). 새 토큰 칸에는 자기 토큰을 넣는다 */
