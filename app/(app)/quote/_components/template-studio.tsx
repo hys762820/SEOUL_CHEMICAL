@@ -7,6 +7,9 @@
 //   - '기본 양식'을 고치면 지금처럼 적용 범위를 골라 저장한다(새 접수에 자동 적용).
 //   - 이름 붙인 양식을 고르면 그 양식을 고치고 위쪽 '고친 내용 저장'으로 덮어쓴다(견적서마다 골라야 적용).
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
+import { SearchField } from "@/lib/shared/ui/search-field";
 import { useEffect, useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
 import { formatDate } from "@/lib/shared/date-format";
@@ -458,7 +461,7 @@ function ApplyDialog({
                       </option>
                     ))}
                   </select>
-                  <input aria-label="검색어" placeholder="견적번호, 거래처명, 품목" className={field} value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <SearchField size="lg" ariaLabel="검색어" placeholder="견적번호·거래처명·품목 찾기" value={query} onChange={(v) => setQuery(v)} />
                 </div>
                 <div className="rounded-lg border border-line">
                   <label className="flex cursor-pointer items-center gap-2 border-b border-line bg-[#f6f8fb] px-3 py-2 text-body font-bold">
@@ -553,8 +556,9 @@ function NameDialog({
         />
       </label>
       {problem && (
-        <p role="alert" className="mt-2 text-body font-semibold text-red-700">
-          {problem}
+        <p role="alert" className={`mt-2 ${NOTICE_ERROR}`}>
+          <WarnIcon />
+          <span>{problem}</span>
         </p>
       )}
     </Modal>

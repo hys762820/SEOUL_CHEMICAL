@@ -9,6 +9,7 @@
 //   곳별 · 기사별 값이 아직 없으면(실제 화면, 배차 public.ts 에 목록이 없음) 건수와 [배차 화면 열기] 버튼만.
 // 상태 문구 · 색: 배송완료(남색) · 배송중(연두, 지금 배송 중인 기사의 남은 곳) · 배송실패(분홍) · 배송 전(회색). Esc · 바깥 · 닫기로 닫는다.
 
+import { DIALOG_BACKDROP, DIALOG_PANEL } from "@/lib/shared/dialog-style";
 import { useEffect, useRef, useState } from "react";
 import type { DeliveryStop, DeliveryTrip } from "../_lib/preview";
 import { GoButton } from "./card";
@@ -140,7 +141,7 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
       aria-labelledby="delivery-list-title"
-      className="m-auto w-[min(440px,calc(100vw-24px))] rounded-2xl border border-line bg-white p-0 text-ink shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] backdrop:bg-[#1b2140]/30 backdrop:backdrop-blur-[2px]"
+      className={`m-auto w-[min(440px,calc(100vw-24px))] p-0 text-ink ${DIALOG_PANEL} ${DIALOG_BACKDROP}`}
     >
       <div className="px-5 pt-4 pb-5">
         <div className="flex items-center gap-2">
@@ -158,7 +159,7 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
             className="ml-auto grid size-8 flex-none cursor-pointer place-items-center rounded-lg text-faint transition-colors hover:bg-[#f1f4f9] hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6 6 18" />
+              <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
         </div>

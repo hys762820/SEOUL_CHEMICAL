@@ -2,10 +2,11 @@
 
 // 이력관리 목록의 머리글 필터. 엑셀의 자동 필터처럼 정렬, 직접 입력, 값 체크 목록을 한 창에서 쓴다.
 
+import { buttonClass as sharedButtonClass } from "@/lib/shared/button-style";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BLANK, isColumnActive, type ColumnFilter, type ColumnKey, type Filters } from "../_lib/history";
-import { buttonClass, primaryButtonClass } from "./fields";
+import { buttonClass } from "./fields";
 import { historyHref } from "./history-filters";
 
 const squash = (value: string) => value.toLowerCase().replace(/\s+/g, "");
@@ -207,13 +208,13 @@ function Panel({
         {visible.length === 0 && <p className="px-2 py-3 text-center text-faint">맞는 값이 없습니다.</p>}
       </div>
       <div className="flex items-center gap-2">
-        <button type="button" className={`${buttonClass} !px-2.5`} onClick={() => onApply(undefined)}>
+        <button type="button" className={`${sharedButtonClass("md", "secondary")} !px-2.5`} onClick={() => onApply(undefined)}>
           지우기
         </button>
-        <button type="button" className={`${buttonClass} ml-auto !px-3`} onClick={onClose}>
+        <button type="button" className={`${sharedButtonClass("md", "secondary")} ml-auto !px-3`} onClick={onClose}>
           취소
         </button>
-        <button type="button" disabled={picked.length === 0} className={`${primaryButtonClass} !px-3`} onClick={apply}>
+        <button type="button" disabled={picked.length === 0} className={`${sharedButtonClass("md", "primary")} !px-3`} onClick={apply}>
           확인
         </button>
       </div>

@@ -34,8 +34,8 @@ export function HeaderClock({ initial, dateLabel }: { initial: { h: number; m: n
     <p className="flex items-center gap-2.5 text-body text-muted">
       <span className="sr-only">{`지금 서울 ${pad(t.h)}시 ${pad(t.m)}분, ${dateLabel}`}</span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-faint">
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 6v6l4 2" />
       </svg>
       <span aria-hidden="true">
         서울 <b className="font-bold text-ink tabular-nums">{pad(t.h)}:{pad(t.m)}</b>
@@ -77,8 +77,8 @@ export function HeaderDateTime({ initial, dateLabel }: { initial: { h: number; m
       <span className="inline-flex items-center gap-2" aria-hidden="true">
         <span className="grid size-6 place-items-center rounded-full bg-[#eef2f9] text-brand-navy">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 7v5l3 2" />
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 6v6l4 2" />
           </svg>
         </span>
         <span className="text-sub font-semibold text-muted">{t.h < 12 ? "오전" : "오후"}</span>

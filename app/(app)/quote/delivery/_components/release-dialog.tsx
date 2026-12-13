@@ -5,6 +5,7 @@
 // 메일은 공용 발송 어댑터로 보낸다. REAL_SEND_ENABLED=true 가 아니면 모의 발송.
 // 받는 메일 주소는 이 브라우저에 기억해 다음에 그대로 채운다.
 
+import { DIALOG_OVERLAY, DIALOG_PANEL, DIALOG_PAD, DIALOG_TITLE, DIALOG_CLOSE } from "@/lib/shared/dialog-style";
 import { useEffect, useState } from "react";
 import { btn, input } from "./ui";
 
@@ -46,16 +47,23 @@ export function ReleaseDialog({
 }) {
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
+  // 보내는 중에는 ✕·Esc·바깥 누르기로 닫지 않는다(2026-12-13). 닫히면 메일은 나가는데 결과 문구를 볼 수 없다.
+  const close = () => {
+    if (!busy) onClose();
+  };
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     // 처음 열 때 지난번 주소를 채운다 (localStorage 는 브라우저에서만 읽힘)
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTo(window.localStorage.getItem(MAIL_KEY) ?? "");
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, busy]);
 
   async function send() {
     const addr = to.trim();
@@ -76,15 +84,17 @@ export function ReleaseDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
-      <div className="w-full max-w-[440px] rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} role="dialog" aria-modal="true" aria-label={title} onClick={close}>
+      <div className={`w-full max-w-[440px] ${DIALOG_PANEL} ${DIALOG_PAD}`} onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-start">
           <div>
-            <h2 className="text-card font-bold text-ink">{title}</h2>
-            <p className="mt-0.5 text-body text-muted">{summary ?? `운행 ${trips}개 · ${trips}장`}</p>
+            <h2 className={`${DIALOG_TITLE} text-ink`}>{title}</h2>
+            <p className="mt-1 text-body text-muted">{summary ?? `운행 ${trips}개 · ${trips}장`}</p>
           </div>
-          <button type="button" className="-mr-1 ml-auto rounded-md px-2 text-[22px] leading-none text-muted hover:bg-canvas hover:text-ink" onClick={onClose} aria-label="닫기">
-            ×
+          <button type="button" className={`-mt-1 -mr-2 ml-auto ${DIALOG_CLOSE} disabled:cursor-not-allowed disabled:opacity-40`} onClick={close} disabled={busy} aria-label="닫기" title={busy ? "보내는 중에는 닫을 수 없어요" : undefined}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
 

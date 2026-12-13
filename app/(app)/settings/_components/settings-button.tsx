@@ -9,6 +9,10 @@
 // 입찰은 2026-12-12(sanghyeop, 병합 담당 승인)부터 연동: 품목 켜기 = 수집(bid_items), 품목 추가는 입찰 탭에 있던 것과 같은 찾기·번호 확인(bid-add-panel.tsx),
 // 입찰 품목은 지우지 않고 끄기만 한다. 입찰 탭 위에 수집 반영 안내 한 줄을 둔다. 입찰 탭의 '품목 관리' 화면은 없앴다.
 
+import { buttonClass } from "@/lib/shared/button-style";
+import { NOTICE_ERROR, NOTICE_ERROR_NAVY, NOTICE_OK } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
+import { SearchField } from "@/lib/shared/ui/search-field";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import { GearIcon, Modal } from "../../quote/_components/modal";
@@ -221,17 +225,7 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
             <button type="button" aria-expanded={adding} onClick={() => setAdding((v) => !v)} className={smallButtonClass}>
               {adding ? "추가 닫기" : "+ 품목 추가"}
             </button>
-            <label className="relative w-[220px] max-w-full max-[640px]:flex-1">
-              <SearchIcon />
-              <input
-                type="search"
-                aria-label="품목·키워드 찾기"
-                placeholder="품목·키워드 찾기"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className={`${smallInputClass} w-full pl-8`}
-              />
-            </label>
+            <SearchField className="w-[220px] max-w-full max-[640px]:flex-1" placeholder="품목·키워드 찾기" value={query} onChange={(v) => setQuery(v)} />
           </div>
         </div>
 
@@ -254,8 +248,9 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
           )}
 
           {message && (
-            <p role="alert" className="mt-2 text-body font-semibold text-red-700">
-              {message}
+            <p role="alert" className={`mt-2 ${NOTICE_ERROR}`}>
+              <WarnIcon />
+              <span>{message}</span>
             </p>
           )}
 
@@ -334,24 +329,6 @@ function LeaveQuestion({ busy, onStay, onLeave }: { busy: HsBusy; onStay: () => 
   );
 }
 
-function SearchIcon() {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </svg>
-  );
-}
 
 /** 품목 하나: 스위치 + 이름 줄(누르면 바로 아래에 자세히가 열린다) */
 function ItemBlock({
@@ -472,7 +449,12 @@ function ItemDetail({
       {item.removable && (
         // 규제 추가 품목: 빼면 규제 매일 확인·알림에서 빠진다(기본 28종은 뺄 수 없음). 빨간색 없이 한 번 더 묻는다
         <div className="flex items-center gap-2">
-          {error && <p className="text-body font-semibold text-brand-navy">{error}</p>}
+          {error && (
+            <p className={NOTICE_ERROR_NAVY}>
+              <WarnIcon />
+              <span>{error}</span>
+            </p>
+          )}
           {confirming ? (
             <span className="ml-auto flex items-center gap-1.5 text-body text-ink">
               {item.name}을(를) 뺄까요? 매일 확인과 알림에서 빠집니다.
@@ -482,11 +464,11 @@ function ItemDetail({
                   setConfirming(false);
                   void onRemove("", "").then(setError);
                 }}
-                className="cursor-pointer rounded-md bg-brand-navy px-2 py-0.5 font-semibold text-white"
+                className={buttonClass("sm", "primary")}
               >
                 빼기
               </button>
-              <button type="button" onClick={() => setConfirming(false)} className="cursor-pointer rounded-md px-2 py-0.5 font-semibold text-muted hover:bg-[#eaeef5]">
+              <button type="button" onClick={() => setConfirming(false)} className={buttonClass("sm", "secondary")}>
                 취소
               </button>
             </span>
@@ -500,7 +482,12 @@ function ItemDetail({
 
       {(item.added || (error && !item.removable)) && (
         <div className="flex items-center gap-2">
-          {error && <p className="text-body font-semibold text-red-700">{error}</p>}
+          {error && (
+            <p className={NOTICE_ERROR}>
+              <WarnIcon />
+              <span>{error}</span>
+            </p>
+          )}
           {item.added && (
             <button
               type="button"
@@ -630,7 +617,12 @@ function KeywordLine({
           ))}
           {addable && <AddChip label={KEYWORD_LABEL[kind]} onAdd={onAdd} onError={setError} />}
         </div>
-        {error && <p className="mt-1 text-body font-semibold text-red-700">{error}</p>}
+        {error && (
+          <p className={`mt-1 ${NOTICE_ERROR}`}>
+            <WarnIcon />
+            <span>{error}</span>
+          </p>
+        )}
       </div>
     </div>
   );
@@ -767,8 +759,13 @@ function AddPanel({ topic, onAdd }: { topic: Topic; onAdd: (input: NewItem) => P
           추가
         </button>
       </form>
-      {error && <p className="text-body font-semibold text-red-700">{error}</p>}
-      {done && <p className="text-body font-semibold text-[#2c6b3f]">{done}</p>}
+      {error && (
+        <p className={NOTICE_ERROR}>
+          <WarnIcon />
+          <span>{error}</span>
+        </p>
+      )}
+      {done && <p className={NOTICE_OK}>{done}</p>}
     </div>
   );
 }

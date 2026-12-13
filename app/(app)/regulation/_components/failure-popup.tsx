@@ -11,6 +11,7 @@
 import { useId, useState, useSyncExternalStore } from "react";
 import { groupNotices, type FailureCause } from "../_lib/failure-cause";
 import { dismissFailures, visibleFailures } from "../_lib/failure-dismiss";
+import { buttonClass } from "@/lib/shared/button-style";
 
 /** 서버가 넘기는 것 전부. cause 는 나눈 원인 이름("blocked" 등)이고 오류 원문이 아니다 */
 export type PopupFailure = { label: string; item: string; cause: FailureCause; days: number; firstDay: string; title: string; lines: string[] };
@@ -99,14 +100,14 @@ export function FailurePopup({ failures: all, today }: { failures: PopupFailure[
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((v) => !v)}
-          className="rounded-md border border-line px-2.5 py-1 font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className={buttonClass("md", "secondary")}
         >
           {open ? "접기" : "자세히"}
         </button>
         <button
           type="button"
           onClick={close}
-          className="rounded-md bg-brand-navy px-2.5 py-1 font-semibold text-white hover:bg-brand-navy-hover focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className={buttonClass("md", "primary")}
         >
           닫기
         </button>

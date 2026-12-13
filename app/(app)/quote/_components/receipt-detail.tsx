@@ -189,7 +189,7 @@ export function ReceiptDetail({
                   취소
                 </button>
                 <button type="button" className={headPrimaryButtonClass} disabled={!dirty || saving} onClick={save}>
-                  {saving ? "저장 중" : "수정 저장"}
+                  {saving ? "저장 중…" : "수정 저장"}
                 </button>
               </>
             ) : (

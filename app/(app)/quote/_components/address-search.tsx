@@ -90,7 +90,7 @@ export function AddressSearchButton({ onPick }: { onPick: (hit: AddressHit) => v
             aria-label="찾을 주소"
           />
           <button type="button" className={primaryButtonClass} disabled={pending} onClick={search}>
-            {pending ? "찾는 중" : "찾기"}
+            {pending ? "찾는 중…" : "찾기"}
           </button>
         </div>
 

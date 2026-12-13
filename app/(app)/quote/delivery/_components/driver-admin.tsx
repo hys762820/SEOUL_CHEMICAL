@@ -4,6 +4,7 @@
 // 배차 계획에서는 여기 등록한 기사 중 오늘 나올 사람만 고른다.
 // 휴대폰은 개인정보: 회사 DB 에만 두고 샘플·코드에는 넣지 않는다.
 
+import { NOTICE_BOX } from "@/lib/shared/notice-style";
 import { useEffect, useState, type ReactNode } from "react";
 import { loadDriverList, removeDriver, saveDriver } from "../actions";
 import { driverWarnings, EMPLOYMENT_LABEL, formatPhone, VEHICLE_TYPES } from "../_lib/drivers";
@@ -83,7 +84,7 @@ export function DriverAdmin() {
         </button>
       </h2>
       <PlaceSettingRow />
-      {error && <p className="mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-body text-red-700">{error}</p>}
+      {error && <p className={`mb-2 ${NOTICE_BOX}`}>{error}</p>}
       {!rows && !error && <p className="text-body text-muted">기사 목록을 불러오는 중…</p>}
       {rows?.length === 0 && <p className="text-body text-muted">아직 등록한 기사가 없습니다. [+ 기사 추가]를 누르세요.</p>}
 

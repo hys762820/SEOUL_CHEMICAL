@@ -4,6 +4,7 @@
 // 오류 원문은 화면에 쓰지 않는다(브라우저 콘솔에만). 빨간색은 쓰지 않는다. retry 는 이 Next 판의 다시 불러오기(node_modules/next/dist/docs error.md).
 
 import { useEffect } from "react";
+import { buttonClass } from "@/lib/shared/button-style";
 
 export default function RegulationError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
@@ -17,7 +18,7 @@ export default function RegulationError({ error, retry }: { error: unknown; retr
       <button
         type="button"
         onClick={() => retry()}
-        className="mt-5 rounded-md bg-brand-navy px-4 py-1.5 text-body font-semibold text-white hover:opacity-90"
+        className={`mt-5 ${buttonClass("md", "primary")}`}
       >
         다시 해 보기
       </button>

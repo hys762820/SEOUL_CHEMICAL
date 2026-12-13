@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { addRecipientAction } from "../_lib/actions";
 import type { AddRecipientState } from "../_lib/actions";
+import { buttonClass } from "@/lib/shared/button-style";
 import { NAME_MAX } from "../_lib/recipients";
 
 // 받는 사람 추가 칸. 형식 검사·중복 검사는 서버 동작에서 하고, 결과 글을 아래에 보여 준다.
@@ -34,9 +35,10 @@ export function AddRecipientForm({ on, total }: { on: number; total: number }) {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-brand-navy px-3 py-1.5 text-body font-semibold text-white hover:bg-brand-navy-hover disabled:opacity-60"
+          aria-busy={pending || undefined}
+          className={buttonClass("md", "primary")}
         >
-          {pending ? "추가 중" : "추가"}
+          {pending ? "추가 중…" : "추가"}
         </button>
         <span className="ml-auto text-sub text-muted tabular-nums">
           받기 켜짐 <b className="font-semibold text-ink">{on}</b> / 전체 {total}명

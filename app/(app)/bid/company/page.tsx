@@ -1,3 +1,4 @@
+import { ServerSearchField } from "@/lib/shared/ui/search-field";
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
@@ -69,14 +70,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <ItemPicker key={itemText} path="/bid/company" items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} baseQuery={rest(sort).toString()} />
-          <form action="/bid/company" className="flex items-center gap-2">
-            {itemText && <input type="hidden" name="item" value={itemText} />}
-            {sort === "valid" && <input type="hidden" name="sort" value="valid" />}
-            <input type="search" name="q" defaultValue={keyword} placeholder="업체명 또는 사업자번호" aria-label="업체명 또는 사업자번호" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-body text-ink" />
-            <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-body font-bold text-brand-navy hover:bg-brand-sky-pale">
-              찾기
-            </button>
-          </form>
+          {/* 검색칸(2026-12-13 검색칸 통일): 숫자 3~10자리면 사업자번호, 아니면 업체명(company.ts). 품목·정렬은 남기고 1쪽으로 */}
+          <ServerSearchField
+            value={keyword}
+            baseHref={`/bid/company?${new URLSearchParams([...(itemText ? [["item", itemText]] : []), ...(sort === "valid" ? [["sort", "valid"]] : [])]).toString()}`}
+            placeholder="업체명·사업자번호 찾기"
+            maxLength={40}
+            className="w-56"
+          />
           <Segmented
             label="정렬"
             options={[
