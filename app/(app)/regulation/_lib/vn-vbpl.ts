@@ -360,7 +360,10 @@ export async function runVbplCheck(opts: {
       sitemap = await opts.adapter.centralSitemap();
       result.sitemapCount = sitemap.length;
     } catch (e) {
-      result.errors.push(`사이트맵: ${errText(e)}`);
+      const message = `사이트맵: ${errText(e)}`;
+      // 중단 신호는 상세 조회·저장 없이 아래 공통 실패 기록으로 보낸다.
+      if (e instanceof VbplStopError) throw new VbplStopError(message);
+      result.errors.push(message);
     }
     result.picks = pickVbplDetails({ docs, links: links.rows, sitemap, weekly });
     const details = new Map<string, VbplDoc | null | Error>();
