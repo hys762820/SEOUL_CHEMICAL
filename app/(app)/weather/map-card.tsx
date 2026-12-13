@@ -8,7 +8,7 @@ import { CODE, KOREA, LOFF } from "@/lib/weather/korea-map";
 import { sigMatch } from "@/lib/weather/recipients";
 import { SIGUNGU } from "@/lib/weather/sigungu-map";
 import { KINDS, type RecipientKind } from "@/lib/weather/types";
-import { GROUP_OF, LBL, SGG_Z, SIG_GROUPS, pickLabels } from "./sigungu-layer";
+import { GROUP_OF, LBL, SGG_Z, SIG_GROUPS, ZOOM_BORDERS, pickLabels } from "./sigungu-layer";
 import { Flake } from "./previews";
 import { useWeather } from "./store";
 import { RAMP_DARK, kmaTimeText, rampColor, slotText } from "./_lib/display";
@@ -515,31 +515,35 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                 >
                   <title>독도 (경북 울릉군)</title>
                 </circle>
-                {/* 옮겨 그린 울릉도 (경북) */}
-                <path
-                  className={`prov ${W.sel === "gyeongbuk" ? "sel" : ""}`}
-                  d={ULL_D}
-                  transform={`translate(${ULL_MOVE.dx} ${ULL_MOVE.dy})`}
-                  fill={fillOf("gyeongbuk")}
-                  onClick={() => openRegion("gyeongbuk")}
-                />
-                {shapes.map((f) => {
-                  const k = CODE[f.c];
-                  return (
+                {!sggMode && (
+                  <>
+                    {/* 옮겨 그린 울릉도 (경북) */}
                     <path
-                      key={f.c}
-                      className={`prov ${k === W.sel ? "sel" : ""}`}
-                      d={f.d}
-                      transform={f.c === "39" ? `translate(${JEJU_MOVE.dx} ${JEJU_MOVE.dy})` : undefined}
-                      fill={fillOf(k)}
-                      onClick={() => openRegion(k)}
+                      className={`prov ${W.sel === "gyeongbuk" ? "sel" : ""}`}
+                      d={ULL_D}
+                      transform={`translate(${ULL_MOVE.dx} ${ULL_MOVE.dy})`}
+                      fill={fillOf("gyeongbuk")}
+                      onClick={() => openRegion("gyeongbuk")}
                     />
-                  );
-                })}
+                    {shapes.map((f) => {
+                      const k = CODE[f.c];
+                      return (
+                        <path
+                          key={f.c}
+                          className={`prov ${k === W.sel ? "sel" : ""}`}
+                          d={f.d}
+                          transform={f.c === "39" ? `translate(${JEJU_MOVE.dx} ${JEJU_MOVE.dy})` : undefined}
+                          fill={fillOf(k)}
+                          onClick={() => openRegion(k)}
+                        />
+                      );
+                    })}
+                  </>
+                )}
               </g>
               {sggMode && (
                 <>
-                  {/* 시·군·구 보기: 시·군·구마다 자기 예보로 칠한다 (시·도 색 위에 덮음) */}
+                  {/* 시·군·구 보기: 시·군·구마다 자기 예보로 칠한다 */}
                   <g>
                     {sigShapes.map((sh) => {
                       const sig = sigOf(sh.k, sh.n);
@@ -558,12 +562,10 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                       );
                     })}
                   </g>
-                  {/* 시·도 경계는 굵게 덮어 어느 시·도인지 보이게 한다 */}
-                  <g className="prov-ol" aria-hidden="true">
-                    {shapes.map((f) => (
-                      <path key={f.c} d={f.d} transform={f.c === "39" ? `translate(${JEJU_MOVE.dx} ${JEJU_MOVE.dy})` : undefined} />
-                    ))}
-                    <path d={ULL_D} transform={`translate(${ULL_MOVE.dx} ${ULL_MOVE.dy})`} />
+                  <g className="prov-ol" aria-hidden="true" strokeLinecap="round">
+                    <path d={ZOOM_BORDERS.main} />
+                    <path d={ZOOM_BORDERS.jeju} transform={`translate(${JEJU_MOVE.dx} ${JEJU_MOVE.dy})`} />
+                    <path d={ZOOM_BORDERS.ulleung} transform={`translate(${ULL_MOVE.dx} ${ULL_MOVE.dy})`} />
                   </g>
                   {/* 누른 시·군·구 굵은 테두리 (구가 있는 시는 구 전부) */}
                   <g className="sgg-sel" aria-hidden="true">
