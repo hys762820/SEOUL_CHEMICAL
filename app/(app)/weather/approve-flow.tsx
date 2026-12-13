@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { warnName } from "@/lib/weather/engine";
 import { dateTxt, fmt, hm, STAGE_NAMES } from "@/lib/weather/forecast";
@@ -17,6 +17,7 @@ import { contactOf, useWeather, type ModalState } from "./store";
  * 승인 창에 담은 묶음 전체를 채널 하나씩 한 번에 보낸다. '승인 후 발송'은 팩스부터 차례로 이어서 진행한다.
  */
 const ORDER: Channel[] = ["fax", "sms", "talk", "mail"];
+const STEPS = ["채널 고르기", "번호 확인", "알림 미리보기", "최종 확인 및 발송"];
 const digits = (v: string) => v.replace(/\D/g, "").length;
 /** 번호(메일 주소)가 제대로 적혔는지: 전화번호는 숫자 9~11자리, 메일은 주소 모양 */
 const validContact = (ch: Channel, v: string) => (ch === "mail" ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) : digits(v) >= 9 && digits(v) <= 11);
@@ -34,6 +35,16 @@ export function ApproveFlow({ M }: { M: ModalState }) {
   // '이 채널은 안 보냄' 확인 (2026-12-12)
   const [askSkip, setAskSkip] = useState<Channel | null>(null);
   const [skipTip, setSkipTip] = useState(false); // 확인 상자 질문 끝 ? 말풍선 (누르면 열고 닫음 · 마우스를 올려도 보임)
+  // 창을 열거나 단계를 넘기면 누른 버튼이 사라져 포커스가 창 밖으로 나간다 → 창으로 되돌려 Esc 닫기가 되게 (2026-12-13)
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!boxRef.current?.contains(document.activeElement)) boxRef.current?.focus({ preventScroll: true });
+  }, [step, M.each]);
+  // '안 보냄' 확인 상자는 채널 칸 아래에 생기므로 가운데 칸을 내려 보이게 한다
+  const askRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (askSkip) askRef.current?.scrollIntoView({ block: "nearest" });
+  }, [askSkip]);
 
   // 묶음 이름: 시·도별로 유형을 모아 '충남 · 아파트, 기타'
   const byRegion = new Map<string, string[]>();
@@ -42,14 +53,30 @@ export function ApproveFlow({ M }: { M: ModalState }) {
 
   // 4 최종 확인 및 발송을 마치면 다시 1 채널 고르기로
   const flowIdx = step === "check" ? 1 : step === "preview" ? 2 : step === "approve" ? 3 : 0;
+  const [outputBusy, setOutputBusy] = useState(false);
+  const locked = !!M.busy || (step === "approve" && outputBusy);
   const flow = (
     <div className="af-flow">
-      {/* 네 칸 밑줄 탭 (2026-12-09 알림 미리보기 추가): 지금 단계에 파란 밑줄 · 끝난 단계는 ✓ */}
-      {["채널 고르기", "번호 확인", "알림 미리보기", "최종 확인 및 발송"].map((t, i) => (
-        <span key={t} className={i === flowIdx ? "on" : i < flowIdx ? "done" : ""}>
-          {i < flowIdx ? `✓ ${t}` : `${i + 1}. ${t}`}
-        </span>
-      ))}
+      {STEPS.map((t, i) => {
+        if (i >= flowIdx) return (
+          <span key={t} className={i === flowIdx ? "on" : ""} aria-current={i === flowIdx ? "step" : undefined}>
+            {i + 1}. {t}
+          </span>
+        );
+        const target = (["home", "check", "preview"] as const)[i];
+        return (
+          <button
+            key={t}
+            className="done"
+            type="button"
+            disabled={locked}
+            aria-label={t + " 단계로 돌아가기"}
+            onClick={() => W.setModal({ ...M, step: target, auto: target === "home" ? false : M.auto })}
+          >
+            ✓ {t}
+          </button>
+        );
+      })}
     </div>
   );
   const xBtn = (
@@ -90,8 +117,7 @@ export function ApproveFlow({ M }: { M: ModalState }) {
     const next = W.nextChan(M);
     body = (
       <>
-        <h3 id="mTitle">{M.title || "발송 승인"}</h3>
-        {flow}
+        <div className="af-body" key="home">
         <div className="mhead" id="mHead">
           <span>
             <small>묶음</small>
@@ -193,7 +219,7 @@ export function ApproveFlow({ M }: { M: ModalState }) {
             })}
           </div>
           {askSkip && (
-            <div className="af-ask" role="alertdialog" aria-label="채널 안 보냄 확인">
+            <div className="af-ask" ref={askRef} role="alertdialog" aria-label="채널 안 보냄 확인">
               {/* 설명 글은 질문 끝 ? 말풍선으로 (2026-12-12) */}
               <b className="af-ask-q">
                 {CH[askSkip]} {fmt(W.chanCount(M, askSkip))}곳에는 이번 {STAGE_NAMES[M.stage]}를 보내지 않을까요?
@@ -234,7 +260,8 @@ export function ApproveFlow({ M }: { M: ModalState }) {
             </div>
           )}
         </div>
-        <div className="btns">
+        </div>
+        <div className="btns af-foot">
           <button className="btn btn-ghost" id="mCancel" onClick={close}>
             취소
           </button>
@@ -249,10 +276,7 @@ export function ApproveFlow({ M }: { M: ModalState }) {
     const okN = gs.reduce((a, g) => a + g.has.length, 0);
     body = (
       <>
-        <h3 id="mTitle">
-          {CH[ch]} 보내기 <span className="af-stepno">2 번호 확인</span>
-        </h3>
-        {flow}
+        <div className="af-body" key="check">
         <div className="field">
           <label>
             {CH[ch]}
@@ -293,7 +317,8 @@ export function ApproveFlow({ M }: { M: ModalState }) {
             ))}
           </div>
         </div>
-        <div className="btns">
+        </div>
+        <div className="btns af-foot">
           {/* '이 채널 보내지 않기'는 뺐다 (2026-12-08). 보내지 않을 채널은 첫 화면에서 고르지 않으면 된다 */}
           <button className="btn btn-ghost" onClick={W.backStep}>
             이전
@@ -305,16 +330,21 @@ export function ApproveFlow({ M }: { M: ModalState }) {
       </>
     );
   } else if (step === "preview" && ch) {
-    body = <PreviewStep M={M} ch={ch} flow={flow} bundleLabel={bundleLabel} sigGroups={sigGroups} />;
+    body = <PreviewStep M={M} ch={ch} bundleLabel={bundleLabel} sigGroups={sigGroups} />;
   } else if (step === "approve" && ch) {
-    body = <ApproveStep M={M} ch={ch} items={items} flow={flow} sigGroups={sigGroups} />;
+    body = <ApproveStep onOutputBusy={setOutputBusy} M={M} ch={ch} items={items} sigGroups={sigGroups} />;
   }
 
   return (
     <div className="scrim open" id="scrim" onClick={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
-      <div className="mnav">
-        <div className="modal af" role="dialog" aria-modal="true" aria-label={M.title || "발송 승인"}>
-          {xBtn}
+      <div className="mnav af-nav">
+        {/* 4단계가 같은 크기·같은 틀 (2026-12-13): 위 제목·단계 탭 고정 · 가운데(.af-body)만 스크롤 · 아래 버튼(.af-foot) 고정 */}
+        <div className="modal af" role="dialog" aria-modal="true" aria-label={M.title || "발송 승인"} tabIndex={-1} ref={boxRef}>
+          <div className="af-top">
+            <h3 id="mTitle">{step === "home" || !ch ? M.title || "발송 승인" : `${CH[ch]} 보내기 · ${STEPS[flowIdx]}`}</h3>
+            {xBtn}
+            {flow}
+          </div>
           {body}
         </div>
       </div>
@@ -338,13 +368,11 @@ const blanksOf = (m: Message) => {
 function PreviewStep({
   M,
   ch,
-  flow,
   bundleLabel,
   sigGroups,
 }: {
   M: ModalState;
   ch: Channel;
-  flow: React.ReactNode;
   bundleLabel: string;
   sigGroups: (c: Channel) => { it: { k: string; kind: ModalState["kind"] }; name: string; has: Recipient[] }[];
 }) {
@@ -384,10 +412,7 @@ function PreviewStep({
   const smsB = m && tab === "sms" ? bytes(smsText(m)) : 0;
   return (
     <>
-      <h3 id="mTitle">
-        {CH[ch]} 보내기 <span className="af-stepno">3 알림 미리보기</span>
-      </h3>
-      {flow}
+      <div className="af-body">
       <div className="mhead af-pv-head">
         <span>
           <small>묶음</small>
@@ -475,7 +500,8 @@ function PreviewStep({
           )}
         </div>
       </div>
-      <div className="btns">
+      </div>
+      <div className="btns af-foot">
         {blanks.length > 0 && <span className="af-pv-hint">빈칸을 채워야 다음으로 갈 수 있어요</span>}
         <button className="btn btn-ghost" onClick={W.backStep}>
           이전
@@ -493,16 +519,16 @@ function PreviewStep({
  * 팝업에서 이전·다음 지역으로 넘겨 볼 수 있고, 본 곳은 버튼에 ✓. 오른쪽 '알림 미리보기'도 그 지역을 따라 바뀐다
  */
 function ApproveStep({
+  onOutputBusy,
   M,
   ch,
   items,
-  flow,
   sigGroups,
 }: {
+  onOutputBusy: (busy: boolean) => void;
   M: ModalState;
   ch: Channel;
   items: ReturnType<ReturnType<typeof useWeather>["flowItems"]>;
-  flow: React.ReactNode;
   sigGroups: (c: Channel) => { it: { k: string; kind: ModalState["kind"] }; name: string; has: Recipient[]; row?: { unit: boolean } }[];
 }) {
   const W = useWeather();
@@ -623,7 +649,12 @@ function ApproveStep({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saving?.id]);
-  const busy = !!M.busy || !!printing || !!saving;
+  const outputBusy = !!printing || !!saving;
+  useEffect(() => {
+    onOutputBusy(outputBusy);
+    return () => onOutputBusy(false);
+  }, [onOutputBusy, outputBusy]);
+  const busy = !!M.busy || outputBusy;
   const ALL = "__all__";
   const LEFT = "__left__";
   const pv = (g: (typeof tabs)[number], to?: string) => {
@@ -660,10 +691,7 @@ function ApproveStep({
   );
   return (
     <>
-      <h3 id="mTitle">
-        {CH[ch]} 보내기 <span className="af-stepno">4 최종 확인 및 발송</span>
-      </h3>
-      {flow}
+      <div className="af-body" key={each ? "each" : "all"}>
       <div className="field">
         <label>{each ? "최종 발송 지역 — 한 곳씩 보냅니다" : "최종 발송 지역"}</label>
         {each ? (
@@ -749,7 +777,8 @@ function ApproveStep({
         )}
         {saveErr && <div className="af-jpg-err">{saveErr}</div>}
       </div>
-      <div className="btns">
+      </div>
+      <div className="btns af-foot">
         {each ? (
           <>
             <button className="btn btn-ghost" onClick={() => W.setModal({ ...M, each: false })} disabled={!!M.busy}>

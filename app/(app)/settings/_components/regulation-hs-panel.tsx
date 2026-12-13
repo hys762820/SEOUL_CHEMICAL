@@ -1,23 +1,28 @@
 "use client";
 
-// 현재 적용 규제 탭 "HS 목록 파일" 접힌 칸(2026-12-09, 76-2b단계). 서버 동작은 _lib/hs-upload-actions.ts, 규칙은 _lib/hs-upload.ts.
-// 닫힘: 지금 판 한 줄("HS부호 목록: 2026-09-29 파일(11,327개) · 12/9 올림 · 올린 사람 홍길동@…", 처음 넣기 판은 날짜까지만), 관리자에게만 [새 파일 올리기].
+// 환경설정 › 규제 "HS 목록 파일"(2026-12-12, 규제 탭에서 옮김, minji 허락). 규칙·저장·관리자 확인은 규제 쪽(public.ts)에 그대로 있다.
+// 닫힘: 지금 목록 한 줄("HS부호 목록: 2026-09-29 파일(11,327개) · 2026-12-09 올림"). [새 파일 올리기]는 관리자에게만.
 // 열림: 받는 곳 링크 → 파일 고르기(.xlsx·.csv, 20MB) → [확인](올리는 중… / 확인하는 중…) → 결과 → [저장](저장하는 중(3,000/11,327)).
 // 파일은 비공개 보관함 regulation-hs-files 에 브라우저가 바로 올린다(서버는 올릴 자리만 만든다, 견적 발주서와 같은 방식).
+// 올리거나 저장하는 동안은 onBusy 로 알려, 팝업(settings-button.tsx)이 닫거나 다른 탭으로 가기 전에 묻는다. 그래도 닫으면 저장을 멈추고 지금 목록은 그대로 둔다.
 
 import { formatDate } from "@/lib/shared/date-format";
 import { createClient } from "@supabase/supabase-js";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
+import type { RegulationHsCheck, RegulationHsInfo } from "../../regulation/_lib/public";
 import {
   abortHsSaveAction,
   checkHsUploadAction,
   finishHsSaveAction,
+  loadRegulationHsAction,
   saveHsChunkAction,
   startHsSaveAction,
   startHsUploadAction,
-} from "../_lib/hs-upload-actions";
-import type { HsCheck, HsListStatus } from "../_lib/hs-upload";
+} from "../_lib/actions";
+
+/** 팝업을 바로 닫으면 안 되는 일: 올리기·확인 / 저장 / 저장 마무리(멈출 수 없음) */
+export type HsBusy = "upload" | "save" | "finish";
 
 const BUCKET = "regulation-hs-files";
 const MAX = 20 * 1024 * 1024;
@@ -26,10 +31,11 @@ const PORTAL = [
   ["표준품명(관세청_표준품명)", "https://www.data.go.kr/data/15049721/fileData.do"],
 ] as const;
 
+type Step = "idle" | HsBusy;
 
-type Step = "idle" | "upload" | "check" | "save";
-
-export function HsUploadPanel({ status, canUpload, reason }: { status: HsListStatus[]; canUpload: boolean; reason: string | null }) {
+export function RegulationHsPanel({ onBusy }: { onBusy: (busy: HsBusy | null) => void }) {
+  const [info, setInfo] = useState<RegulationHsInfo | null>(null);
+  const [loadError, setLoadError] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -37,9 +43,39 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
   const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
   const [path, setPath] = useState<string | null>(null);
-  const [check, setCheck] = useState<HsCheck | null>(null);
+  const [check, setCheck] = useState<RegulationHsCheck | null>(null);
   const [ack, setAck] = useState(false);
   const busy = step !== "idle";
+  /** 팝업이 닫혔거나 다른 탭으로 감: 하던 일을 멈춘다 */
+  const stopped = useRef(false);
+
+  async function loadInfo() {
+    const r = await loadRegulationHsAction();
+    if (stopped.current) return;
+    if (r.ok) setInfo(r.info);
+    else setLoadError(r.message);
+  }
+
+  useEffect(() => {
+    stopped.current = false;
+    void loadRegulationHsAction().then((r) => {
+      if (stopped.current) return;
+      if (r.ok) setInfo(r.info);
+      else setLoadError(r.message);
+    });
+    return () => {
+      stopped.current = true;
+    };
+  }, []);
+
+  // 하는 중에 브라우저 탭을 닫으면 브라우저가 한 번 묻는다
+  useEffect(() => {
+    onBusy(step === "idle" ? null : step);
+    if (step === "idle") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [step, onBusy]);
 
   function reset() {
     setCheck(null);
@@ -60,13 +96,15 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
       if (!start.ok) return setMessage(start.message);
       const storage = createClient(getSupabaseUrl(), getSupabasePublishableKey(), { auth: { persistSession: false } }).storage;
       const { error } = await storage.from(BUCKET).uploadToSignedUrl(start.path, start.token, file, { contentType: file.type || "application/octet-stream" });
+      if (stopped.current) return;
       if (error) return setMessage("파일을 올리지 못했습니다. 잠시 뒤 다시 해 주세요.");
-      setStep("check");
       setProgress("확인하는 중…");
       const r = await checkHsUploadAction(start.path);
       if (!r.ok) return setMessage(r.message);
       setPath(start.path);
       setCheck(r.check);
+    } catch {
+      setMessage("파일을 올리지 못했습니다. 잠시 뒤 다시 해 주세요.");
     } finally {
       setStep("idle");
       setProgress("");
@@ -87,6 +125,7 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
       let done = 0;
       setProgress(`저장하는 중(0/${s.total.toLocaleString()})`);
       while (done < s.total) {
+        if (stopped.current) return; // 아래 finally 가 넣던 판을 지운다
         const c = await saveHsChunkAction(path, s.kind, s.versionId, done);
         if (!c.ok) {
           versionId = null; // 서버가 이미 failed 로 바꿈
@@ -96,6 +135,9 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
         done = c.next;
         setProgress(`저장하는 중(${done.toLocaleString()}/${s.total.toLocaleString()})`);
       }
+      if (stopped.current) return;
+      setStep("finish");
+      setProgress("저장을 마무리하는 중…");
       const f = await finishHsSaveAction(path, s.kind, s.versionId);
       versionId = null;
       if (!f.ok) return setMessage(f.message);
@@ -104,6 +146,7 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
       setPath(null);
       setFile(null);
       if (input.current) input.current.value = "";
+      await loadInfo();
     } catch {
       setMessage("저장하다 멈췄습니다. 지금 목록은 그대로입니다. 다시 해 주세요.");
     } finally {
@@ -117,38 +160,41 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
   const canSave = check?.ok && !check.blocked && !check.same && (!needAck || ack);
 
   return (
-    <section className="mb-4 rounded-card shadow-card border border-line bg-white px-4 py-3 text-body text-ink">
+    <section aria-label="HS 목록 파일" className="mt-2.5 rounded-lg border border-line bg-white px-4 py-2 text-body text-ink">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0">
           <b className="mr-2 font-semibold text-brand-navy">HS 목록 파일</b>
-          {status.length === 0 ? (
+          {!info ? (
+            <span className="text-muted">{loadError || "불러오는 중"}</span>
+          ) : info.status.length === 0 ? (
             <span className="text-muted">저장된 목록이 없어 기본 목록을 씁니다.</span>
           ) : (
-            status.map((s, i) => (
-              <span key={s.kind} className="whitespace-nowrap">
+            info.status.map((s, i) => (
+              <span key={s.kind} className="inline-block">
                 {i > 0 && <span className="mx-1.5 text-muted">/</span>}
                 {s.label} 목록: {s.sourceModified ?? "수정일 모름"} 파일({s.rowCount.toLocaleString()}개) · {formatDate(s.uploadedAt)} 올림
-                {/* 올린 사람: 이메일 앞부분만(hs-upload.ts loadHsListStatus), 처음 넣기 판(seed)은 null 이라 날짜만 */}
+                {/* 올린 사람: 이메일 앞부분만(규제 hs-upload.ts loadHsListStatus), 처음 넣기 판(seed)은 null 이라 날짜만 */}
                 {s.uploadedBy && ` · 올린 사람 ${s.uploadedBy}@…`}
               </span>
             ))
           )}
         </p>
-        {canUpload ? (
+        {info?.canUpload ? (
           <button
             type="button"
+            disabled={busy}
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className="rounded-md border border-brand-navy px-2.5 py-1 text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+            className="rounded-md border border-brand-navy px-2.5 py-0.5 text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white disabled:opacity-40"
           >
             {open ? "닫기" : "새 파일 올리기"}
           </button>
         ) : (
-          reason && <span className="text-sub text-muted">{reason}</span>
+          info?.reason && <span className="text-sub text-muted">{info.reason}</span>
         )}
       </div>
 
-      {canUpload && open && (
+      {info?.canUpload && open && (
         <div className="mt-3 space-y-3 border-t border-line-soft pt-3">
           <p className="text-body">
             받는 곳(공공데이터포털):{" "}
@@ -217,7 +263,7 @@ function Row({ label, value, examples }: { label: string; value: string; example
   );
 }
 
-function CheckResult({ check, ack, setAck }: { check: HsCheck; ack: boolean; setAck: (v: boolean) => void }) {
+function CheckResult({ check, ack, setAck }: { check: RegulationHsCheck; ack: boolean; setAck: (v: boolean) => void }) {
   if (check.blocked)
     return <p className="rounded-md border border-brand-navy px-3 py-2 text-body font-semibold text-brand-navy">저장할 수 없습니다: {check.blocked}</p>;
   if (check.same) return <p className="rounded-md bg-canvas px-3 py-2 text-body">지금 판과 같습니다. 저장할 것이 없습니다.</p>;

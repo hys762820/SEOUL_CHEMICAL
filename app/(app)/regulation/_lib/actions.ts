@@ -6,7 +6,7 @@
 import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { addRecipient, deleteRecipient, setRecipientEnabled } from "./recipients";
+import { addRecipient, deleteRecipient, saveRecipientInfo, setRecipientEnabled } from "./recipients";
 
 function toId(value: unknown): number {
   const id = Number(value);
@@ -49,6 +49,20 @@ export async function setRecipientEnabledAction(id: number, enabled: boolean): P
   }
   refresh();
   return { ok: true, message: "" };
+}
+
+/** 이름·메모 저장 */
+export async function saveRecipientInfoAction(id: number, label: string, memo: string | null): Promise<RecipientActionResult> {
+  await requireAllowedUser();
+  try {
+    const r = await saveRecipientInfo(createSupabaseAdminClient(), toId(id), String(label ?? ""), memo == null ? null : String(memo));
+    if (!r.ok) return { ok: false, message: r.error };
+  } catch (e) {
+    console.error("[규제] 받는 사람 이름·메모 저장 실패:", e instanceof Error ? e.message : e);
+    return { ok: false, message: "저장하지 못했어요. 잠시 뒤 다시 해 주세요." };
+  }
+  refresh();
+  return { ok: true, message: "저장했습니다" };
 }
 
 /** 받는 사람 삭제 */

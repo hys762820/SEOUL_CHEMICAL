@@ -73,7 +73,11 @@ export function FitFrame({
       const h = Math.max(MIN_HEIGHT, Math.floor(window.innerHeight - top - BOTTOM_GAP));
       setHeight(h);
       const list = el.querySelector<HTMLElement>("[data-list-box]");
+      // 꽉 찬 쪽은 줄이 조금 늘어나 있어(master-detail.tsx fitList), 잠깐 풀고 원래 높이를 잰다
+      const fit = el.querySelector<HTMLElement>("[data-fit-list]");
+      if (fit) fit.style.minHeight = "0";
       const rows = [...el.querySelectorAll<HTMLElement>("a[data-row]")].map((a) => (a.closest("li") ?? a).getBoundingClientRect().height);
+      if (fit) fit.style.minHeight = "";
       if (!list || rows.length === 0) return;
       const part = (sel: string, guess = 0) => list.querySelector<HTMLElement>(sel)?.getBoundingClientRect().height ?? guess;
       const border = 2; // 위아래 테두리 1px 씩

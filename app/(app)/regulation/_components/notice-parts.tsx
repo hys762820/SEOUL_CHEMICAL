@@ -2,16 +2,16 @@
 
 // 입법예고·행정예고 화면 조각(2026-12-04, 27단계). 관련 법령 탭(접힌 줄 한 줄, 펼친 곳 "입법예고·행정예고" 칸)과
 // 변경 내역 탭 구분 "예고" 줄이 같이 쓴다. 우리가 요약하지 않는다: 예고명·기간·원문 링크, 예고 내용은 [자세히 보기]에서 원문 그대로.
-// 색: 예고 중은 "시행 예정"과 같은 계열(하늘색 테두리), 종료는 "시행 중"과 같은 옅은 모양, 예고 취소는 회색. 빨간색은 쓰지 않는다.
+// 색: 예고 중은 D-N 배지 색(dday-badge.tsx), 종료는 "시행 중"과 같은 옅은 모양, 예고 취소는 회색. 빨간색은 쓰지 않는다.
 
 import { useState, useTransition } from "react";
 import type { LawItems } from "../_lib/change-words";
 import { loadNoticeContent } from "../_lib/notice-actions";
-import { GAZETTE_DUE_TEXT, noticeState, noticeStateText } from "../_lib/notice-view";
+import { noticeEvent, GAZETTE_DUE_TEXT, noticeState, noticeStateText } from "../_lib/notice-view";
 import type { NoticeState, NoticeView } from "../_lib/notice-view";
-import { AppliesBadge } from "./applies-badge";
-import { APPLIES_MEANING } from "../_lib/applicability";
+import { AppliesExtra, AppliesValue } from "./applies-value";
 import { RelatedList } from "./change-item";
+import { ddayTone } from "./dday-badge";
 import { SourceLink } from "./list-parts";
 import { DateBoxes, DetailSection, DetailSource, DetailTags, DetailTitle } from "./master-detail";
 import { dotDate } from "./view";
@@ -20,7 +20,7 @@ import type { ViewState } from "./view";
 const PILL = "inline-block rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
 
 export function NoticeStateBadge({ s }: { s: NoticeState }) {
-  if (s.kind === "open") return <span className={`${PILL} border border-brand-sky text-brand-sky`}>{noticeStateText(s)}</span>;
+  if (s.kind === "open") return <span className={`${PILL} ${ddayTone(s.dDay)}`}>{noticeStateText(s)}</span>;
   if (s.kind === "canceled") return <span className={`${PILL} bg-line-soft text-ink`}>예고 취소</span>;
   if (s.kind === "check") return <span className={`${PILL} border border-line text-ink`}>{noticeStateText(s)}</span>;
   return <span className={`${PILL} bg-canvas text-ink ring-1 ring-line`}>종료</span>;
@@ -82,7 +82,7 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
 function NoticeMeta({ n }: { n: NoticeView }) {
   const parts = [
     // 83단계: 관보로만 받은 예고는 기간을 몰라 "원문 확인"
-    n.fromGazette && !n.endsOn ? `예고 기간 ${GAZETTE_DUE_TEXT}` : `예고 기간 ${dotDate(n.startsOn)} ~ ${dotDate(n.endsOn)}`,
+    n.status === "취소" ? "예고 취소" : !n.endsOn ? `예고 기간 ${GAZETTE_DUE_TEXT}` : `예고 기간 ${dotDate(n.startsOn)} ~ ${dotDate(n.endsOn)}`,
     [n.ministry, n.department].filter(Boolean).join(" "),
     `공고 ${dotDate(n.noticedOn)}`,
     n.status === "수정" ? "예고 내용 수정됨" : "",
@@ -131,7 +131,7 @@ export function NoticeOpenLine({ notices, today }: { notices: NoticeView[]; toda
   const first = open[0];
   return (
     <span
-      className={`${PILL} border border-brand-sky text-brand-sky`}
+      className={`${PILL} ${ddayTone(first.s.dDay)}`}
       title={`${first.n.role} ${first.n.title} · 의견 마감 ${dotDate(first.n.endsOn)}${open.length > 1 ? ` 외 ${open.length - 1}건` : ""}`}
     >
       예고 중 · 의견 마감 D-{first.s.dDay}
@@ -150,6 +150,7 @@ export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; r
       <DetailTags kind="예고" detail={n.agency ? `행정예고 · ${n.agency}` : `${n.kind}예고`} badges={
           <>
             <NoticeStateBadge s={noticeState(n, today)} />
+            {n.status !== "취소" && (noticeEvent(n.title) || n.status) && <span className="text-tag font-semibold text-brand-navy">{noticeEvent(n.title) || n.status}</span>}
             {/* 70단계: 저장된 예고 내용에 우리 품목이 나오는지 */}
             {n.mentionNote && (
               <span className={`rounded px-1.5 py-px text-tag font-semibold whitespace-nowrap ${n.mentionNote === "품목 언급 없음" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
@@ -162,13 +163,19 @@ export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; r
       <DateBoxes
         boxes={[
           { label: n.fromGazette ? "관보 발행" : "공고", value: dotDate(n.noticedOn) },
-          { label: "의견 마감", value: n.fromGazette && !n.endsOn ? GAZETTE_DUE_TEXT : dotDate(n.endsOn) },
+          { label: "의견 마감", value: n.status === "취소" ? "예고 취소" : !n.endsOn ? GAZETTE_DUE_TEXT : dotDate(n.endsOn) },
         ]}
       />
-      <DetailSection title="적용 여부">
-        <p>
-          <AppliesBadge applies={n.applies} /> <span className="text-ink">{APPLIES_MEANING[n.applies]}</span>
-        </p>
+      {n.followUp && (
+        <DetailSection title="후속 공포·발령 후보">
+          <a className="underline text-brand-navy" href={n.followUp.url} target="_blank" rel="noopener noreferrer">
+            {dotDate(n.followUp.date)} 제{n.followUp.no}호{n.followUp.effective && ` · 시행 ${dotDate(n.followUp.effective)}`} 원문 ↗
+          </a>
+          <p>마감 후 같은 이름으로 처음 공포·발령된 문서입니다. 이 예고가 확정됐는지는 두 원문을 대조하세요.</p>
+        </DetailSection>
+      )}
+      <DetailSection title="적용 여부" titleExtra={<AppliesExtra applies={n.applies} lawName={n.lawName} />}>
+        <AppliesValue applies={n.applies} lawName={n.lawName} />
       </DetailSection>
       <DetailSection title="관련 품목">
         <RelatedList related={related} view={view} />

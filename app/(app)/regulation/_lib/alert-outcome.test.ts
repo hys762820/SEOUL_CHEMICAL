@@ -1,7 +1,8 @@
 // 111단계: 알림 메일 보낼지·note(받는 사람 0명, 실패, 성공)와 여러 품목 줄 거르기. 메일·DB 를 쓰지 않는다.
 import { describe, expect, it } from "vitest";
 import { MAIL_RUN_NOTE_WORDS, NO_RECIPIENT_NOTE, isMailRunNote, planNotify, sentOutcome } from "./alert-outcome";
-import { changeAlertsOn, changeItemNos, withChangeItems } from "./change-items";
+import { changeAlertsOff } from "./alert-scope";
+import { changeItemNos, withChangeItems } from "./change-items";
 
 describe("받는 사람 0명", () => {
   it("메일 내용이 있어도 보내지 않는다(모의·실제 같은 규칙)", () => {
@@ -41,18 +42,19 @@ describe("보낸 뒤", () => {
 
 describe("여러 품목 줄(반덤핑·관보 반덤핑·매점매석)", () => {
   const off = new Set([5, 7]);
+  const line = (item_no: number | null) => ({ source: "law", field: "덤핑방지관세 부과", name_ko: "예시 규칙", item_no });
   it("품목 하나라도 알림이 켜져 있으면 넣는다(첫 품목이 꺼져 있어도)", () => {
-    const c = withChangeItems({ item_no: 5 as number | null }, [5, 9]);
+    const c = withChangeItems(line(5), [5, 9]);
     expect(changeItemNos(c)).toEqual([5, 9]);
-    expect(changeAlertsOn(c, off)).toBe(true);
+    expect(changeAlertsOff(c, off, undefined)).toBe(false);
   });
   it("걸린 품목이 모두 꺼졌을 때만 뺀다", () => {
-    expect(changeAlertsOn(withChangeItems({ item_no: 5 as number | null }, [5, 7]), off)).toBe(false);
+    expect(changeAlertsOff(withChangeItems(line(5), [5, 7]), off, undefined)).toBe(true);
   });
   it("품목 하나 줄·관련 품목 없는 줄은 예전과 같다", () => {
-    expect(changeAlertsOn({ item_no: 5 }, off)).toBe(false);
-    expect(changeAlertsOn({ item_no: 9 }, off)).toBe(true);
-    expect(changeAlertsOn({ item_no: null }, off)).toBe(true);
+    expect(changeAlertsOff(line(5), off, undefined)).toBe(true);
+    expect(changeAlertsOff(line(9), off, undefined)).toBe(false);
+    expect(changeAlertsOff(line(null), off, undefined)).toBe(false);
     // 하나만 적으면 따로 두지 않는다(item_no 로 충분), 겹침·잘못된 번호는 버린다
     const one = withChangeItems({ item_no: 9 as number | null }, [9, 9, 0]);
     expect(changeItemNos(one)).toEqual([9]);

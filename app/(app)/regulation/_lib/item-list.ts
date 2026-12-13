@@ -7,6 +7,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { REGULATION_ITEMS } from "./items";
 import type { HskCandidate, RegulationItem } from "./items";
+import { removedName } from "./removed-item";
 import { OVERSEAS_NAME_STATUSES, type OverseasNameSet, type OverseasNameStatus } from "./overseas-name-lookup";
 
 export const CUSTOM_ITEMS_TABLE = "regulation_custom_items";
@@ -24,7 +25,12 @@ export type CustomOverseasNames = OverseasNameSet & {
 };
 
 /** 목록의 한 품목. custom = 화면에서 더한 품목(빼기 가능). overseasNames = 추가 품목의 해외 검색 이름(기본 28종은 없음). */
-export type ListItem = RegulationItem & { custom: boolean; overseasNames?: CustomOverseasNames };
+export type ListItem = RegulationItem & {
+  custom: boolean;
+  overseasNames?: CustomOverseasNames;
+  /** 추가 품목을 더한(되살린) 시각. 표의 updated_at 은 더하기·되살리기·빼기 때만 바뀐다. 기본 28종은 없음 */
+  addedAt?: string;
+};
 
 export type CustomItemRow = {
   itemNo: number;
@@ -122,19 +128,31 @@ export function toListItem(r: CustomItemRow): ListItem {
     use: r.use,
     note: r.note,
     custom: true,
+    addedAt: r.updatedAt,
     ...(r.overseasNames ? { overseasNames: r.overseasNames } : {}),
   };
 }
 
-/** 기본 28종만(DB 없이 돌 때). */
+/** 뺀 추가 품목의 번호 → "이름 (뺀 품목)". 지난 기록·목록에 번호만 보이지 않게(2026-12-13). 못 읽으면 빈 표 */
+export async function loadRemovedNames(db: SupabaseClient): Promise<Map<number, string>> {
+  const rows = await loadCustomItems(db, { includeInactive: true }).catch((e: unknown) => {
+    console.error("[규제] 뺀 품목 이름 읽기 실패:", e instanceof Error ? e.message : e);
+    return [];
+  });
+  return new Map(rows.filter((r) => !r.isActive).map((r) => [r.itemNo, removedName(r.nameKo)]));
+}
+
+export function mergeWatchItems(custom: ListItem[]): ListItem[] {
+  const items = [...baseItemList(), ...custom];
+  return items.sort((a, b) => a.no - b.no);
+}
+
+/** 회사 원본의 기본 28종. */
 export function baseItemList(): ListItem[] {
   return REGULATION_ITEMS.map((it) => ({ ...it, custom: false }));
 }
 
-/** 지금 품목 목록: 기본 28종 + 추가 품목(켜진 것), 번호 순. db가 없으면 28종만. */
+/** 회사 기본 품목과 활성 추가 품목을 번호 순으로 반환한다. */
 export async function loadItemList(db: SupabaseClient | null): Promise<ListItem[]> {
-  const base = baseItemList();
-  if (!db) return base;
-  const custom = (await loadCustomItems(db)).map(toListItem);
-  return [...base, ...custom].sort((a, b) => a.no - b.no);
+  return mergeWatchItems(db ? (await loadCustomItems(db)).map(toListItem) : []);
 }

@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { dateTxt, fmt, hm, REGION_NAME, STAGE_NAMES, whenTxt } from "@/lib/weather/forecast";
 import { batches, jobTime, type Batch } from "@/lib/weather/history";
 import { formatDate, formatDateTime } from "@/lib/shared/date-format";
+import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
 import { CH, KIND_NAME, type Channel, type JobRow } from "@/lib/weather/types";
 import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
@@ -267,17 +268,20 @@ export function HistoryView() {
             </div>
           </div>
           <div className="htools">
-            <div className="seg" id="hTabs">
+            <div className={`${TAB_LIST} htabs`} id="hTabs" role="tablist" aria-label="발송 상태">
               {HTABS.map(([k, l]) => (
                 <button
                   key={k}
-                  className={tab === k ? "on" : ""}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === k}
+                  className={`team-tab ${tabClass(tab === k)}`}
                   onClick={() => {
                     setTab(k);
                     setPage(1);
                   }}
                 >
-                  {l} <span className="tc">{cnt(k)}</span>
+                  {l} <span>{cnt(k)}</span>
                 </button>
               ))}
             </div>

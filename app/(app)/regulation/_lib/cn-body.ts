@@ -1,3 +1,5 @@
+import { chemicalIn } from "./chemical-match";
+
 // 중국 2곳(국무원·응급관리부) 본문 검색 규칙(20-2단계, 2026-12-03 담당자 결정). 요청 없음, 받은 글자만 다룬다.
 // 중국 규제 문서는 제목에 물질 이름이 거의 없어(예: "将3-氯丙炔等5种化学品纳入《危险化学品目录》") 올해 문서 본문을 한 번씩 열어
 // (1) 품목 중국어 이름, (2) 화학물질 규제 단어를 찾는다. 첨부 파일(PDF·WPS)은 보지 않는다.
@@ -24,6 +26,8 @@ export const CN_RULE_KO: Record<string, string> = {
   易制爆: "폭발물 원료로 쓰일 수 있는 화학품",
   监控化学品: "감시 대상 화학품",
   化学品目录: "화학품 목록",
+  出口管制: "수출 통제", 出口许可: "수출 허가", 出口配额: "수출 쿼터",
+  禁止出口: "수출 금지", 出口检验: "수출 검사", 法定检验: "법정 검사",
 };
 
 export type BodyMatch = {
@@ -45,8 +49,8 @@ export function matchCnBody(title: string, body: string, names: { no: number; zh
   const m: BodyMatch = { nameHits: [], ruleHits: [], snippets: {}, reasons: [] };
   for (const n of names) {
     if (!n.zh) continue;
-    const inTitle = title.includes(n.zh);
-    if (inTitle || text.includes(n.zh)) {
+    const inTitle = chemicalIn(title, n.zh);
+    if (inTitle || chemicalIn(text, n.zh)) {
       m.nameHits.push(n);
       m.snippets[n.zh] = inTitle ? title : snippetOf(text, n.zh);
       m.reasons.push(`품목 ${n.no}. ${n.zh}(${inTitle ? "제목" : "본문"})`);
@@ -58,6 +62,14 @@ export function matchCnBody(title: string, body: string, names: { no: number; zh
       m.snippets[w] = title.includes(w) ? title : snippetOf(text, w);
       m.reasons.push(`${w}(${title.includes(w) ? "제목" : "본문"})`);
     }
+  }
+  // 포괄적인 비료·화학품 공지는 같은 문장에 수출 제한 근거가 있을 때만 검토 후보로 남긴다.
+  const clause = (title + "。" + text).match(/(?:化肥|磷肥|氮肥|化学品|化工产品)[^。！？；]{0,50}?(出口管制|出口许可|出口配额|禁止出口|出口检验|法定检验)|(出口管制|出口许可|出口配额|禁止出口|出口检验|法定检验)[^。！？；]{0,50}?(?:化肥|磷肥|氮肥|化学品|化工产品)/);
+  if (clause) {
+    const word = clause[1] || clause[2];
+    m.ruleHits.push(word);
+    m.snippets[word] = clause[0];
+    m.reasons.push(word + "(비료·화학품 공고)");
   }
   if (title.includes(CN_HAZCHEM)) {
     m.ruleHits.push(CN_HAZCHEM);

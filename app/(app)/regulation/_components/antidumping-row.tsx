@@ -14,6 +14,7 @@ import type { AntidumpingView } from "../_lib/antidumping-screen";
 import type { NoticeView } from "../_lib/notice-view";
 import { AppliesBadge } from "./applies-badge";
 import { RelatedList } from "./change-item";
+import { ddayTone } from "./dday-badge";
 import { Meta, SourceLink } from "./list-parts";
 import { DateBoxes, DetailSection, DetailTags, DetailTitle } from "./master-detail";
 import { NoticeList, NoticeOpenLine } from "./notice-parts";
@@ -26,7 +27,7 @@ export function AdPeriodBadge({ p, today }: { p: AdPeriod; today: string }) {
   const left = adDaysLeft(p, today);
   if (left == null) return null;
   if (left < 0) return <span className={`${PILL} bg-canvas text-ink ring-1 ring-line`}>끝남</span>;
-  return <span className={`${PILL} border border-brand-sky text-brand-sky`}>부과 중 · D-{left}</span>;
+  return <span className={`${PILL} ${ddayTone(left)}`}>부과 중 · D-{left}</span>;
 }
 
 /** 부과 기간 글자: "2026.11.06 ~ 2027.03.05" / "2023.04.28 ~ 2028.04.28(5년 계산)" / "원문 확인" */
