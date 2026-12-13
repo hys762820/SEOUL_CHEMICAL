@@ -1,7 +1,7 @@
 // 국내 법령 판 줄 화면 글자 시험(107단계). 약사법 2026 개정 이력 모양(공개 법령 정보)으로.
 import { describe, expect, it } from "vitest";
 import { groupLaws } from "./law-groups";
-import { inForceText, inForceVersion, versionPairLabels, versionsOfLaw } from "./law-in-force";
+import { inForceLinkLabel, inForceText, inForceVersion, versionLines, versionPairLabels, versionsOfLaw } from "./law-in-force";
 import { LAW_WATCH } from "./law-watch";
 import type { LawRowView } from "./screen-data";
 
@@ -71,5 +71,29 @@ describe("상세 판 비교에 보일 판", () => {
   it("판 줄이 아니면 빈 목록", () => {
     const bill = row(1, "2026-09-15", 10, { field: "국회 본회의 가결" });
     expect(versionsOfLaw(bill, [bill, row(2, "2026-10-20", 12)])).toEqual([]);
+  });
+});
+
+describe("상세 화면 글자(2026-12-13)", () => {
+  it("판 글자의 공포·시행을 두 줄로, 뒤에 붙은 줄과 다른 '/'는 그대로", () => {
+    expect(versionLines("공포 2026-09-22 제21963호 (일부개정) / 시행 2026-12-23 (시행 예정)\n품목 직접 관련: 가성소다")).toBe(
+      "공포 2026-09-22 제21963호 (일부개정)\n시행 2026-12-23 (시행 예정)\n품목 직접 관련: 가성소다",
+    );
+    expect(versionLines("지금 시행 중: 발령 2026-01-02 제2026-2호 / 시행 2026-01-05")).toBe("지금 시행 중: 발령 2026-01-02 제2026-2호\n시행 2026-01-05");
+    expect(versionLines("수입 / 시행 기관 확인")).toBe("수입 / 시행 기관 확인");
+  });
+
+  it("'지금 시행 중인 …' 이름: 법률은 법, 나머지는 종류 이름", () => {
+    expect(inForceLinkLabel("법률", "일부개정", "2026-12-23", TODAY)).toBe("지금 시행 중인 법");
+    expect(inForceLinkLabel("시행령", "일부개정", "2026-10-01", TODAY)).toBe("지금 시행 중인 시행령");
+    expect(inForceLinkLabel("고시", null, null, TODAY)).toBe("지금 시행 중인 고시");
+  });
+
+  it("시행 중인 판이 없을 줄은 null(원래 이름을 쓴다)", () => {
+    expect(inForceLinkLabel("법률", "제정", "2027-01-01", TODAY)).toBeNull();
+    expect(inForceLinkLabel("법률", "제정", "2026-10-01", TODAY)).toBe("지금 시행 중인 법");
+    expect(inForceLinkLabel("고시", "폐지", "2026-10-01", TODAY)).toBeNull();
+    expect(inForceLinkLabel("고시", "폐지", "2027-01-01", TODAY)).toBe("지금 시행 중인 고시");
+    expect(inForceLinkLabel("법률", "일부개정", "2026-10-01", TODAY, true)).toBeNull();
   });
 });

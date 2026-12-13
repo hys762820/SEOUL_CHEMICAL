@@ -2,8 +2,9 @@ import Link from "next/link";
 import { Suspense, cache } from "react";
 import { Pager } from "./pager";
 import { lawPageUrl, lawVersionUrls } from "../_adapters/law-go-kr";
-import { SOURCE_INFO, parseLawVersionText } from "../_lib/change-words";
-import { isDesignationField } from "../_lib/designation-view";
+import { LAW_ENDED_FIELD, SOURCE_INFO, parseLawVersionText } from "../_lib/change-words";
+import { designationVersionOf, isDesignationField } from "../_lib/designation-view";
+import { inForceLinkLabel } from "../_lib/law-in-force";
 import { LAW_WATCH } from "../_lib/law-watch";
 import { adLawKind } from "../_lib/antidumping-view";
 import {
@@ -146,6 +147,21 @@ export function ChangesTab({
     }
     const info = SOURCE_INFO[c.source];
     return info.url ? { label: `${info.short} 원문`, url: info.url } : null;
+  };
+  // 법령 판 줄의 제목 옆 "이번 개정 판"(그 공포 판 원문)과 아래 줄의 "지금 시행 중인 법"(2026-12-13).
+  // 공포(발령) 판 번호가 없는 줄은 null → 원문 링크 하나만 제목 옆에(sourceLinkFor)
+  const versionLinksFor = (c: ChangeRow): { version: { label: string; url: string }; currentLabel: string | null } | null => {
+    const name = c.nameKo ?? "";
+    if (c.source !== "law" || !name) return null;
+    const desig = isDesignationField(c.field);
+    const v = desig ? designationVersionOf(c.afterValue ?? c.beforeValue) : parseLawVersionText(c.afterValue);
+    if (!v?.no || !v.promulgatedOn) return null;
+    const kind = desig ? "admrul" : (LAW_WATCH.find((w) => w.name === name)?.kind ?? adLawKind(name));
+    const revisionType = "revisionType" in v ? v.revisionType : null;
+    return {
+      version: { label: "이번 개정 판", url: lawVersionUrls(kind, name, v.no, v.promulgatedOn).page },
+      currentLabel: inForceLinkLabel(desig ? "고시" : lawRole(name), revisionType, c.effectiveOn, today, c.field === LAW_ENDED_FIELD),
+    };
   };
   // 법령 줄 관련 품목: 법령 이름으로(law-items.ts). 관보 공고(37단계)는 이름이 공고 제목이라 — 무역위원회·덤핑 공고는 걸린 품목, 정정 공고는 제목에 든 감시 법령의 관련 품목
   const relatedFor = (c: ChangeRow): LawItems | null => {
@@ -453,6 +469,7 @@ export function ChangesTab({
         related: sel.source === "law" ? relatedFor(sel) : undefined,
         view,
         sourceLink: sourceLinkFor(sel),
+        versionLinks: versionLinksFor(sel),
         versions,
         openVersion: data.selIsOld === true,
         groupFold,

@@ -24,6 +24,19 @@ export function inForceVersion(texts: readonly (string | null | undefined)[], to
 /** "지금 시행 중: 공포 2026-05-26 제21692호 / 시행 2026-11-27"(행정규칙은 "발령") */
 export const inForceText = (v: LawVersionParts) => `지금 시행 중: ${v.word} ${v.promulgatedOn}${v.no ? ` 제${v.no}호` : ""} / 시행 ${v.effectiveOn}`;
 
+/** 판 글자의 "공포 … / 시행 …"을 화면에서 두 줄로(2026-12-13). 판 글자가 아닌 "/"는 그대로 */
+export const versionLines = (text: string) => text.replace(/((?:공포|발령) [^\n/]*?) \/ (?=시행 )/g, "$1\n");
+
+/**
+ * "지금 시행 중인 법 ↗"(법령 이름 주소 = 국가법령정보센터의 현행 판) 이름. 시행 중인 판이 없을 줄이면 null:
+ * 아직 시행 전인 제정 판, 이미 시행된 폐지 판, 현행 목록에서 빠진 법령(ended)
+ */
+export function inForceLinkLabel(role: string, revisionType: string | null, effectiveOn: string | null, today: string, ended = false): string | null {
+  const before = effectiveOn != null && effectiveOn > today;
+  if (ended || (before && /제정$/.test(revisionType ?? "")) || (!before && /폐지$/.test(revisionType ?? ""))) return null;
+  return `지금 시행 중인 ${role === "법률" ? "법" : role}`;
+}
+
 /**
  * 법령 판 줄의 두 칸 이름. after 가 판 글자가 아니면 null(다른 줄은 "변경 전 / 변경 후" 그대로).
  * sameDay: 두 판의 공포(발령)일이 같음 → note "같은 날 함께 공포(시행일 다름)"(시행일도 같으면 "같은 날 함께 공포")

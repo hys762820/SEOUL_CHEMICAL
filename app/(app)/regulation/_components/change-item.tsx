@@ -19,7 +19,7 @@ import { parseLawVersionText, type LawItems } from "../_lib/change-words";
 import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
 import { billProgressParts } from "../_lib/bill-view";
-import { versionPairLabels } from "../_lib/law-in-force";
+import { versionLines, versionPairLabels } from "../_lib/law-in-force";
 import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { changeInfo } from "./change-info";
@@ -148,6 +148,7 @@ export function ChangeDetailBody({
   related,
   view,
   sourceLink = null,
+  versionLinks = null,
   detail,
   pending = false,
   versions,
@@ -161,6 +162,8 @@ export function ChangeDetailBody({
   related?: LawItems | null; // 법령 줄: 관련 품목(law-items.ts). 규제 줄은 undefined
   view: ViewState;
   sourceLink?: { label: string; url: string } | null; // 원문 링크(도착지 이름, 예: "시행령 원문")
+  /** 법령 판 줄: 제목 옆에 둘 그 공포 판 원문 + sourceLink 를 아래 줄에서 부를 이름(없으면 sourceLink 이름 그대로). 판 번호가 없으면 null */
+  versionLinks?: { version: { label: string; url: string }; currentLabel: string | null } | null;
   detail: ChangeDetail | null; // 서버가 읽은 원문 글(못 읽으면 null)
   pending?: boolean; // 원문 글을 읽는 중
   versions: VersionItem[]; // 법령 "개정" 줄의 판들(최근 판 먼저, 하나면 하나). 다른 줄은 빈 목록
@@ -170,10 +173,13 @@ export function ChangeDetailBody({
   const info = changeInfo(c, today);
   const failed = !pending && (detail == null || !detail.ok);
   // 원문 링크: 줄의 원문 링크 + 상세의 링크(같은 주소는 한 번)
-  const links = [...(sourceLink ? [sourceLink] : []), ...(detail?.ok ? detail.links : [])].filter(
-    (l, i, all) => all.findIndex((x) => x.url === l.url) === i,
+  // 제목 옆: 법령 판 줄은 "이번 개정 판"(그 공포 판), 판 번호가 없는 법령 줄은 원문 하나. 나머지는 아래 링크 줄(2026-12-13):
+  //   지금 시행 중인 법 · 신구법 비교 · 바뀌게 한 법령 원문
+  const titleLink = info.isLaw ? (versionLinks?.version ?? sourceLink) : null;
+  const firstLink = sourceLink && versionLinks?.currentLabel ? { ...sourceLink, label: versionLinks.currentLabel } : sourceLink;
+  const links = [...(firstLink ? [firstLink] : []), ...(detail?.ok ? detail.links : [])].filter(
+    (l, i, all) => l.url !== titleLink?.url && all.findIndex((x) => x.url === l.url) === i,
   );
-  const titleLink = info.isLaw ? sourceLink : null;
   // 규제 줄의 관련 품목 = 그 품목 하나
   // 유해화학물질 지정 고시 줄(50단계 3)은 법령 줄이지만 품목 하나에 걸린다
   const desig = isDesignationField(c.field);
@@ -258,7 +264,7 @@ export function ChangeDetailBody({
       <div className="mb-3">
         <RelatedTags related={shownRelated} view={view} max={8} extra={reasons ? <InfoTip label="관련 품목" text={reasons} /> : null} />
       </div>
-      <DetailLinks links={titleLink ? links.slice(1) : links} />
+      <DetailLinks links={links} />
 
       {pending && <p className="mb-4 text-ink">원문을 불러오는 중…</p>}
       {failed && <p className="mb-4 text-ink">원문을 불러오지 못했습니다.</p>}
@@ -339,7 +345,7 @@ export function ChangeDetailBody({
         <DetailSection title="지금 기준과 앞으로 바뀔 기준">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3">
             <dt className="text-muted">현재 적용</dt>
-            <dd className="whitespace-pre-line">{detail.inForce ? `${prettyDates(detail.inForce.replace(/^지금 시행 중:\s*/, "")).replace(" / 시행 ", "\n시행 ")} (저장된 개정 이력 기준)` : "저장된 이력에서 지금 시행 중인 판을 찾지 못했습니다. 원문에서 확인해 주세요."}</dd>
+            <dd className="whitespace-pre-line">{detail.inForce ? `${prettyDates(versionLines(detail.inForce.replace(/^지금 시행 중:\s*/, "")))} (저장된 개정 이력 기준)` : "저장된 이력에서 지금 시행 중인 판을 찾지 못했습니다. 원문에서 확인해 주세요."}</dd>
             <dt className="text-muted">{effLabel === "폐지 예정" ? effLabel : "바뀔 기준"}</dt>
             <dd>
               <div>{info.versionWord} {dotDate(info.promulgatedOn)}</div>
@@ -470,7 +476,7 @@ function VersionList({
   const many = versions.length > 1;
   return (
     <>
-      {mainDetail?.ok && mainDetail.inForce && <p className="mb-2 font-semibold">{prettyDates(mainDetail.inForce)}</p>}
+      {mainDetail?.ok && mainDetail.inForce && <p className="mb-2 font-semibold whitespace-pre-line">{prettyDates(versionLines(mainDetail.inForce))}</p>}
       <ul className="space-y-3">
         {versions.map(({ row, url, compareUrl, inList }) => {
           const info = changeInfo(row, today);
@@ -591,7 +597,7 @@ function BeforeAfter({ c, labels }: { c: ChangeRow; labels?: { before: string; a
     value == null ? null : (
       <div className={`rounded-card border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
         <p className="mb-0.5 text-tag font-semibold text-ink">{label}</p>
-        <p className="whitespace-pre-wrap text-ink">{prettyDates(value)}</p>
+        <p className="whitespace-pre-wrap text-ink">{prettyDates(versionLines(value))}</p>
       </div>
     );
   const both = (

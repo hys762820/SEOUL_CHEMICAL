@@ -21,7 +21,7 @@ import type { ListKind, OverseasCountry, ViewState } from "./view";
 // 지금 그 화면(그 구분이 걸린 변경 내역, 해외 규제 탭)이면 카드 테두리를 남색으로.
 // 오른쪽(좁은 화면은 아래)에 "해당 품목"·"나라" 태그: "19. 글리세린 · 2건", "미국 · 2건". 건수 많은 순, 한 줄에 들어가는 만큼만 넘으면 "+N"(그 자리에서 펼치고 "접기", one-line-tags.tsx).
 //   품목 태그는 그 카드 구분 + 그 품목으로 거른 변경 내역(최근 7일), 나라 태그는 그 나라로 거른 해외 규제(최근 7일). "모든 품목" 태그는 누를 수 없다.
-// 0건이면 숫자 "0 건"만(설명 글은 2026-12-08 뺐다). 위쪽 띠는 모든 카드 남색 계열(건수가 있으면 진하게, 0건이면 옅게).
+// 0건이면 숫자 "0 건"만(설명 글은 2026-12-08 뺐다). 위쪽 띠는 모든 카드 남색 계열(건수가 있으면 진하게). 0건이면 띠·숫자·"건"이 회색(2026-12-13, 배차 화면의 0곳 카드와 같은 색).
 // 빨간색·흐린 회색 글씨를 쓰지 않는다. 휴대폰 폭에서는 카드가 세로로 쌓인다.
 
 const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
@@ -159,7 +159,9 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
         const at = checks[side];
         const health = cardHealth({ count: c.count, failed: checks.failed?.[side] ?? [], lastSuccessDay: at ? seoulDay(at) : null, today: checks.today });
         // UI 통일 2단계: 강조 띠는 카드 위쪽 테두리 4px(예전 안쪽 6px 막대). 고른 카드·마우스를 올려도 띠 색은 그대로
-        const strip = c.count > 0 ? "border-t-brand-navy hover:border-t-brand-navy" : "border-t-brand-navy/15 hover:border-t-brand-navy/15";
+        // 0건(수집은 됨): 배차 화면 0곳 카드와 같은 회색(quote/delivery plan-view.tsx TILE_TONE.gray). "–"(수집 실패로 모름)는 그대로
+        const zero = health.known && c.count === 0;
+        const strip = zero ? "border-t-[#dde1ea] hover:border-t-[#dde1ea]" : c.count > 0 ? "border-t-brand-navy hover:border-t-brand-navy" : "border-t-brand-navy/15 hover:border-t-brand-navy/15";
         return (
           <div
             key={c.key}
@@ -177,7 +179,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
                 <span className="min-w-0 truncate text-card leading-tight font-bold tracking-[-0.04em] text-ink" title={c.title}>
                   {c.title}
                 </span>
-                <span className="shrink-0 text-num leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">
+                <span className={`shrink-0 text-num leading-none font-bold tracking-[-0.03em] tabular-nums ${zero ? "text-faint" : "text-ink"}`}>
                   {health.known ? c.count : "–"}
                   <span className="ml-0.5 text-card font-bold tracking-normal">건</span>
                 </span>
