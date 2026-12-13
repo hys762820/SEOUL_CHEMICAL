@@ -53,14 +53,30 @@ export function ApproveFlow({ M }: { M: ModalState }) {
 
   // 4 최종 확인 및 발송을 마치면 다시 1 채널 고르기로
   const flowIdx = step === "check" ? 1 : step === "preview" ? 2 : step === "approve" ? 3 : 0;
+  const [outputBusy, setOutputBusy] = useState(false);
+  const locked = !!M.busy || (step === "approve" && outputBusy);
   const flow = (
     <div className="af-flow">
-      {/* 네 칸 밑줄 탭 (2026-12-09 알림 미리보기 추가): 지금 단계에 남색 밑줄 · 끝난 단계는 ✓. 순서만 보여 주고 누를 수는 없다 */}
-      {STEPS.map((t, i) => (
-        <span key={t} className={i === flowIdx ? "on" : i < flowIdx ? "done" : ""} aria-current={i === flowIdx ? "step" : undefined}>
-          {i < flowIdx ? `✓ ${t}` : `${i + 1}. ${t}`}
-        </span>
-      ))}
+      {STEPS.map((t, i) => {
+        if (i >= flowIdx) return (
+          <span key={t} className={i === flowIdx ? "on" : ""} aria-current={i === flowIdx ? "step" : undefined}>
+            {i + 1}. {t}
+          </span>
+        );
+        const target = (["home", "check", "preview"] as const)[i];
+        return (
+          <button
+            key={t}
+            className="done"
+            type="button"
+            disabled={locked}
+            aria-label={t + " 단계로 돌아가기"}
+            onClick={() => W.setModal({ ...M, step: target, auto: target === "home" ? false : M.auto })}
+          >
+            ✓ {t}
+          </button>
+        );
+      })}
     </div>
   );
   const xBtn = (
@@ -316,7 +332,7 @@ export function ApproveFlow({ M }: { M: ModalState }) {
   } else if (step === "preview" && ch) {
     body = <PreviewStep M={M} ch={ch} bundleLabel={bundleLabel} sigGroups={sigGroups} />;
   } else if (step === "approve" && ch) {
-    body = <ApproveStep M={M} ch={ch} items={items} sigGroups={sigGroups} />;
+    body = <ApproveStep onOutputBusy={setOutputBusy} M={M} ch={ch} items={items} sigGroups={sigGroups} />;
   }
 
   return (
@@ -503,11 +519,13 @@ function PreviewStep({
  * 팝업에서 이전·다음 지역으로 넘겨 볼 수 있고, 본 곳은 버튼에 ✓. 오른쪽 '알림 미리보기'도 그 지역을 따라 바뀐다
  */
 function ApproveStep({
+  onOutputBusy,
   M,
   ch,
   items,
   sigGroups,
 }: {
+  onOutputBusy: (busy: boolean) => void;
   M: ModalState;
   ch: Channel;
   items: ReturnType<ReturnType<typeof useWeather>["flowItems"]>;
@@ -631,7 +649,12 @@ function ApproveStep({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saving?.id]);
-  const busy = !!M.busy || !!printing || !!saving;
+  const outputBusy = !!printing || !!saving;
+  useEffect(() => {
+    onOutputBusy(outputBusy);
+    return () => onOutputBusy(false);
+  }, [onOutputBusy, outputBusy]);
+  const busy = !!M.busy || outputBusy;
   const ALL = "__all__";
   const LEFT = "__left__";
   const pv = (g: (typeof tabs)[number], to?: string) => {

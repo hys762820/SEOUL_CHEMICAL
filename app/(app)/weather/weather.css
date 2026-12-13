@@ -1130,9 +1130,12 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 .modal .sigs-vals .sv i{font-style:normal;color:#fff;background:var(--color-red-700);border-radius:5px;padding:0 5px;font-size:var(--text-tag);font-weight:700}
 /* 묶음 발송 승인 창 — 채널별 단계 승인 (2026-12-07, approve-flow.tsx) */
 .modal.af .af-flow{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--color-line)}
-.modal.af .af-flow span{text-align:center;padding:8px 0 9px;font-size:var(--text-body);font-weight:400;color:var(--color-faint);border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap;cursor:default}
+.modal.af .af-flow :is(span,button.done){text-align:center;padding:8px 0 9px;font-size:var(--text-body);font-weight:400;color:var(--color-faint);border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap;cursor:default}
 .modal.af .af-flow span.on{font-weight:700;color:var(--color-brand-navy);border-bottom-color:var(--color-brand-navy);background:#f1f3f7;border-radius:8px 8px 0 0} /* lib/shared/tab-style.ts 켜진 탭과 같은 모양 */
-.modal.af .af-flow span.done{color:var(--color-brand-navy)}
+.modal.af .af-flow button.done{color:var(--color-brand-navy);cursor:pointer}
+.modal.af .af-flow button.done:not(:disabled):hover{background:#f1f3f7;border-radius:8px 8px 0 0}
+.modal.af .af-flow button.done:focus-visible{outline:2px solid var(--color-brand-navy);outline-offset:-3px}
+.modal.af .af-flow button.done:disabled{cursor:default}
 .modal.af .af-sub{font-weight:600;color:var(--color-muted);font-size:var(--text-body);margin-left:6px}
 .modal.af .sigs-box.sigs-vals{max-height:none}
 .modal.af .sigs-vals .sv.plain{cursor:default}
