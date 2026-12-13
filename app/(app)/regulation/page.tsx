@@ -28,6 +28,7 @@ import { loadHiddenBisIds } from "./_lib/india-bis";
 import type { ListItem } from "./_lib/item-list";
 import { alertingStreaks, failureStreaks, loadRecentRuns } from "./_lib/failure-streak";
 import type { FailureStreak, RunRecord } from "./_lib/failure-streak";
+import { failureNotice, safeItem } from "./_lib/failure-cause";
 import { FailurePopup } from "./_components/failure-popup";
 import type { PopupFailure } from "./_components/failure-popup";
 import { ChangesTab } from "./_components/changes-tab";
@@ -299,13 +300,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 }
 
 /**
- * 팝업에 보일 연속 실패: 출처 이름, 품목(있으면), 연속 날 수, 처음 실패한 날. 품목 열쇠(HS 10자리, CAS)를 지금 품목 목록에서 찾아
+ * 팝업에 보일 연속 실패: 제목·설명(failure-cause.ts), 출처 이름, 품목(있으면), 연속 날 수, 처음 실패한 날. 품목 열쇠(HS 10자리, CAS)를 지금 품목 목록에서 찾아
  * "번호. 품명"으로 바꾼다(법령은 법령 이름, 못 찾으면 열쇠 그대로). 오류 원문·주소·키는 넘기지 않는다.
  */
 function popupFailures(streaks: FailureStreak[], items: ListItem[]): PopupFailure[] {
   return streaks.map((st) => {
     const hit = st.key ? items.find((it) => it.cas === st.key || it.hsk10.some((h) => h.code === st.key)) : undefined;
-    return { label: st.label, item: hit ? `${hit.no}. ${hit.nameKo}` : st.key, days: st.days, firstDay: st.firstDay };
+    const item = hit ? `${hit.no}. ${hit.nameKo}` : safeItem(st.key);
+    return { label: st.label, item, cause: st.cause, days: st.days, firstDay: st.firstDay, ...failureNotice(st, item) };
   });
 }
 

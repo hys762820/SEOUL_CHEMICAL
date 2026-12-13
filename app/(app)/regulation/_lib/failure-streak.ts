@@ -11,6 +11,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SITES, SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
 import { CHEM_SOURCES_SHORT, SOURCE_INFO } from "./change-words";
+import { BACKUP_SOURCES, causeOf, type FailureCause } from "./failure-cause";
 
 const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
 const seoulDate = (d: Date) => SEOUL_DAY.format(d);
@@ -34,6 +35,9 @@ export type RunRecord = { source: string; startedAt: string; success: boolean; e
 export type FailureKey = { label: string; key: string };
 
 export type FailureStreak = FailureKey & {
+  source: string; // 실행 기록 출처(collection_runs.source)
+  cause: FailureCause; // 가장 최근 실패의 원인(failure-cause.ts). 날 수를 세는 데는 쓰지 않는다
+  backupOk: boolean; // 같은 나라의 새 법령을 받는 다른 공식 출처가 그날 이후 모두 성공(BACKUP_SOURCES 에 있는 출처만)
   days: number; // 연속 실패 날 수
   firstDay: string; // 이어진 실패의 처음 날(서울 YYYY-MM-DD)
   lastDay: string; // 가장 최근 실패 날
@@ -127,8 +131,19 @@ export function failureStreaks(records: RunRecord[]): FailureStreak[] {
     if (!prev || prev.startedAt < r.startedAt) days.set(day, r);
     bySource.set(r.source, days);
   }
+  /** 다른 공식 출처들의 마지막 기록이 모두 성공이고, 이 실패 날보다 오래되지 않았을 때만 참 */
+  const backupOk = (source: string, day: string): boolean => {
+    const others = BACKUP_SOURCES[source] ?? [];
+    return (
+      others.length > 0 &&
+      others.every((o) => {
+        const last = [...(bySource.get(o)?.entries() ?? [])].sort((a, b) => (a[0] < b[0] ? 1 : -1))[0];
+        return last != null && last[0] >= day && last[1].success;
+      })
+    );
+  };
   const out: FailureStreak[] = [];
-  for (const days of bySource.values()) {
+  for (const [source, days] of bySource) {
     const ordered = [...days.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)); // 최근 날 먼저
     if (ordered.length === 0) continue;
     const [latestDay, latest] = ordered[0];
@@ -141,7 +156,7 @@ export function failureStreaks(records: RunRecord[]): FailureStreak[] {
         count += 1;
         first = day;
       }
-      out.push({ ...k, days: count, firstDay: first, lastDay: latestDay });
+      out.push({ ...k, source, cause: causeOf(latest.error, k.key), backupOk: backupOk(source, latestDay), days: count, firstDay: first, lastDay: latestDay });
     }
   }
   return out.sort((a, b) => b.days - a.days || a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
@@ -171,9 +186,3 @@ export async function loadRecentRuns(db: SupabaseClient): Promise<RunRecord[]> {
     error: r.error == null ? null : String(r.error),
   }));
 }
-
-/** 화면·메일 문장: "세관장확인(관세청) · 1. 염화칼슘 출처를 3일째 불러오지 못했습니다." */
-export function streakSentence(label: string, itemLabel: string, days: number): string {
-  return `${label}${itemLabel ? ` · ${itemLabel}` : ""} 출처를 ${days}일째 불러오지 못했습니다.`;
-}
-export const STREAK_HINT = "키가 만료됐거나 사이트 주소가 바뀌었을 수 있습니다.";

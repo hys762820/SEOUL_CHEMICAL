@@ -21,7 +21,7 @@ import { IMPFOOD_SITE, MFDS_ORG, isImpfoodField, isMfdsField, mfdsBoardWord } fr
 import { isFeedImportField } from "./feed-view";
 import { isStrategicField } from "./strategic-view";
 import { BILL_PASSED_FIELD } from "./law-bills";
-import { STREAK_HINT, streakSentence } from "./failure-streak";
+import { groupNotices } from "./failure-cause";
 import { isLong, shorten } from "./line-diff";
 import { hazmatTitle, isHazmatField } from "./hazmat-view";
 import { revisionCauseText, type RevisionCause } from "./law-check";
@@ -45,7 +45,7 @@ export type AlertLawNotice = { kind: "입법" | "행정"; title: string; endsOn:
 export type AlertOverseasDoc = { due?: string | null; comment?: boolean; withdrawn?: boolean; country: string; items: string[]; title: string; kind: string; url: string; id?: number; day?: string; /** 111단계: 화학물질 전반 줄(all-chem-view.ts) */ allChem?: boolean };
 
 /** 매일 확인에서 FAILURE_STREAK_ALERT번 이상 이어진 조회 실패(화면 팝업과 같은 것) */
-export type AlertFailure = { label: string; itemLabel: string; days: number; firstDay: string };
+export type AlertFailure = { title: string; lines: string[]; days: number; firstDay: string };
 
 /** 변경 내역 줄의 규제 화면 줄 번호와 감지한 날(서울). 저장 뒤 run-check.ts 가 DB 에서 읽어 넘긴다 */
 export type ChangeRef = { id: number; day: string };
@@ -374,7 +374,8 @@ export function buildRegulationAlert(opts: {
     : `이번 수집에서 규제 변경 ${lines.length}건을 확인했습니다.`;
   const detailed = (l: MailLine) => /[?&]sel=/.test(l.href);
   const basis = `${urgent ? "긴급 " + urgent + "건 · " : ""}이번 수집에서 확인한 변경입니다. 등급은 검토 우선순위입니다.`;
-  const failureLines = failures.map((f) => `${streakSentence(f.label, f.itemLabel, f.days)} (처음 실패 ${f.firstDay})`);
+  // 까닭이 같은 실패는 묶어 설명을 한 번만(화면 팝업과 같은 문구, failure-cause.ts)
+  const failureGroups = groupNotices(failures).map((g) => ({ titles: g.items.map((f) => `${f.title} (${f.days}일째, 처음 실패 ${f.firstDay})`), body: g.lines.join(" ") }));
   const home = `${site}/regulation`;
 
   // ---- 글자 본문 ----
@@ -385,10 +386,10 @@ export function buildRegulationAlert(opts: {
     for (const l of sec.shown) text.push(` · ${l.text}  [${detailed(l) ? "자세히 보기" : "목록 보기"}] ${l.href}`);
     if (sec.rest > 0) text.push(` 외 ${sec.rest}건은 규제 화면에서 보기: ${sec.moreHref}`);
   }
-  if (failureLines.length > 0) {
+  if (failureGroups.length > 0) {
     text.push("", "오래 불러오지 못한 출처");
-    for (const f of failureLines) text.push(` · ${f}`);
-    text.push(` ${STREAK_HINT} 불러오지 못한 동안 이 출처의 기준은 그대로 둡니다.`);
+    for (const g of failureGroups) text.push(...g.titles.map((t) => ` · ${t}`), `   ${g.body}`);
+    text.push(` 불러오지 못한 동안 이 출처의 기준은 그대로 둡니다.`);
   }
   if (notices.length > 0) {
     text.push("", "확인할 것");
@@ -430,10 +431,10 @@ export function buildRegulationAlert(opts: {
     }
     if (sec.rest > 0) html.push(`<p><a href="${esc(sec.moreHref)}">외 ${sec.rest}건 목록 보기</a></p>`);
   }
-  if (failureLines.length > 0) {
+  if (failureGroups.length > 0) {
     html.push(`<h3 style="margin:16px 0 6px;color:${NAVY};font-size:15px">오래 불러오지 못한 출처</h3><ul style="margin:0;padding-left:20px">`);
-    for (const f of failureLines) html.push(`<li>${esc(f)}</li>`);
-    html.push(`</ul><p style="margin:4px 0 0">${esc(STREAK_HINT)} 불러오지 못한 동안 이 출처의 기준은 그대로 둡니다.</p>`);
+    for (const g of failureGroups) html.push(`<li>${g.titles.map(esc).join("<br>")}<br>${esc(g.body)}</li>`);
+    html.push(`</ul><p style="margin:4px 0 0">불러오지 못한 동안 이 출처의 기준은 그대로 둡니다.</p>`);
   }
   if (notices.length > 0) {
     html.push(`<h3 style="margin:16px 0 6px;color:${NAVY};font-size:15px">확인할 것</h3><ul style="margin:0;padding-left:20px">`);

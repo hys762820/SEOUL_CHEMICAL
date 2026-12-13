@@ -75,6 +75,7 @@ import { QUOTA_TABLE_LABEL, TARIFF_QUOTA_LAW, loadQuotaHits, quotaChangeNotice, 
 import { DESIGNATION_RUN_SOURCE, checkDesignations, designationNote, loadDesignationState, newDesignationChanges } from "./chem-designation";
 import { loadLawItems } from "./law-items";
 import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
+import { failureNotice, safeItem } from "./failure-cause";
 import { getLawmakingAdapter, LawmakingAccessError, noticePageUrl } from "../_adapters/lawmaking";
 import type { AlertLawNotice } from "./alert";
 import { fetchDailyNotices, planNotices, saveNotices } from "./law-notices";
@@ -811,7 +812,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   // 할당관세 규정(50단계, 53단계 고침): 우리 품목 대상·세율이 앞 판과 달라진 개정만 변경 내역에 남고(runLawStep),
   // 그때만 메일 "■ 확인할 것"에 새 판 우리 품목과 바뀐 것을 한 줄
   if (law.quotaFailure) {
-    notices.push(`${law.quotaFailure} (실패 출처 목록에도 남깁니다)`);
+    notices.push(`${law.quotaFailureNotice ?? law.quotaFailure} (실패 출처 목록에도 남깁니다)`);
     noteParts.push("할당관세 규정 별표 확인 실패");
   }
   if (law.quotaNotice) {
@@ -827,8 +828,8 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   // 다시 시도·실패 기록·"못 가져온 출처는 기준을 그대로 둔다" 규칙은 그대로다.
   const runAt = startedAt.toISOString();
   const thisRun: RunRecord[] = [
-    { source: COLLECTION_SOURCE.customs, startedAt: runAt, success: customs.failures.length === 0, error: customs.failures.map((f) => `${f.hsCode}: -`).join("\n") || null },
-    { source: COLLECTION_SOURCE.chem, startedAt: runAt, success: chem.failures.length === 0, error: chem.failures.map((f) => `${f.source} ${f.cas}: -`).join("\n") || null },
+    { source: COLLECTION_SOURCE.customs, startedAt: runAt, success: customs.failures.length === 0, error: customs.failures.map((f) => `${f.hsCode}: ${f.error}`).join("\n") || null },
+    { source: COLLECTION_SOURCE.chem, startedAt: runAt, success: chem.failures.length === 0, error: chem.failures.map((f) => `${f.source} ${f.cas}: ${f.error}`).join("\n") || null },
     ...(law.mode === "real" ? [{ source: COLLECTION_SOURCE.law, startedAt: runAt, success: law.success, error: law.errorText ?? null }] : []),
   ];
   let pastRuns: RunRecord[] = [];
@@ -843,7 +844,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   log("");
   log("== 연속 실패");
   log(`${FAILURE_STREAK_ALERT}일 이상 연속 실패: ${streaks.length}곳`);
-  for (const st of streaks) log(`  ${st.label}${st.key ? ` ${st.key}` : ""}: ${st.days}일째 (처음 ${st.firstDay})`);
+  for (const st of streaks) log(`  ${st.label}${st.key ? ` ${st.key}` : ""}: ${st.days}일째 (처음 ${st.firstDay}) 원인 ${st.cause}`);
 
   // ---- 6. 알림 메일 ----
   const notification: RunResult["notification"] = { sent: false, mode: null, recipients: 0 };
@@ -854,11 +855,10 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     const itemLabel = (key: string) => {
       if (!key) return "";
       const hit = items.find((it) => it.cas === key || it.hsk10.some((h) => h.code === key));
-      return hit ? `${hit.no}. ${hit.nameKo}` : key;
+      return hit ? `${hit.no}. ${hit.nameKo}` : safeItem(key);
     };
     const alertFailures: AlertFailure[] = streaks.map((st) => ({
-      label: st.label,
-      itemLabel: itemLabel(st.key),
+      ...failureNotice(st, itemLabel(st.key)),
       days: st.days,
       firstDay: st.firstDay,
     }));
@@ -1060,6 +1060,7 @@ type LawStepResult = {
   quotaNotice?: string;
   /** 할당관세 규정 별표를 읽지 못함(54단계): 실행 기록 오류 줄 "할당관세 규정 별표: …" + 그날 메일 "확인할 것" */
   quotaFailure?: string;
+  quotaFailureNotice?: string; // 메일용: 오류 원문을 뺀 같은 문장
   /** 82단계: 이번에 읽은 전략물자 별표 결과(판이 바뀐 날·처음만). 쓰는 실행이면 실행 기록 regulation-strategic 에 남긴다 */
   strategicState?: StrategicState;
   strategicError?: string;
@@ -1166,12 +1167,14 @@ async function runLawStep(ctx: {
     const qOld = qu ? existing.find((r) => r.id === qu.id) : undefined;
     if (qi >= 0 && qu && qOld) {
       const label = `${qu.version.promulgatedOn ?? "-"} 공포, ${qu.version.effectiveOn ?? "-"} 시행`;
-      const fail = (why: string) => {
+      const fail = (why: string, raw = "") => {
         plan.changes.splice(qi, 1);
         plan.update = plan.update.filter((u) => u !== qu);
         plan.touch.push(qu.id);
-        result.quotaFailure = `${QUOTA_TABLE_LABEL}: ${label} 판 ${why}. 우리 품목 대상·세율을 확인하지 못해 다음 실행에서 다시 확인합니다.`;
-        log(`할당관세 규정 개정(${label}): ${why} → 변경 내역 없음, 판은 그대로(확인 실패)`);
+        const text = (w: string) => `${QUOTA_TABLE_LABEL}: ${label} 판 ${w}. 우리 품목 대상·세율을 확인하지 못해 다음 실행에서 다시 확인합니다.`;
+        result.quotaFailure = text(raw ? `${why}(${raw})` : why);
+        result.quotaFailureNotice = text(why);
+        log(`할당관세 규정 개정(${label}): ${why}${raw ? `(${raw})` : ""} → 변경 내역 없음, 판은 그대로(확인 실패)`);
       };
       try {
         const before = await loadQuotaHits(adapter, qOld.versionKey, ctx.items);
@@ -1183,7 +1186,7 @@ async function runLawStep(ctx: {
           log(`할당관세 규정 개정(${label}): 우리 품목 대상·세율이 그대로라 변경 내역·메일에 남기지 않습니다(판만 새로).`);
         } else result.quotaNotice = quotaChangeNotice(d.diff, after, label);
       } catch (e) {
-        fail(`별표 본문을 받지 못함(${(e instanceof Error ? e.message : String(e)).slice(0, 120)})`);
+        fail("별표 본문을 받지 못함", (e instanceof Error ? e.message : String(e)).slice(0, 120));
       }
     }
     // 70단계: 개정이 나온 날 새 판의 제·개정 이유 1번 → 우리 품목 이름·CAS·HS 가 있으면 "품목 직접 관련: ○○", 없으면 "법령 전체 개정"
