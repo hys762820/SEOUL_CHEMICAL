@@ -132,6 +132,7 @@ export async function loadNoticesPage(
     page: number;
     pageSize?: number;
     match?: (n: NoticeView) => boolean; // 검색창(61단계, ?q=): true 인 예고만
+    hide?: (n: NoticeView) => boolean; // 알림 끈 품목만 걸린 예고(alert-scope.ts)
     sel?: string | null; // 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽
   },
 ): Promise<NoticesPage> {
@@ -141,6 +142,7 @@ export async function loadNoticesPage(
   const hits = (await loadNotices(db))
     .filter((n) => !opts.query.applies || n.applies === opts.query.applies)
     .filter((n) => opts.query.items.length === 0 || laws.has(n.lawName) || n.mentionNos?.some(no => opts.query.items.includes(no)))
+    .filter((n) => !opts.hide?.(n))
     .filter((n) => !opts.match || opts.match(n));
   // 기간은 시각 값으로 비교한다(DB 글자 "+00:00" 과 기간 글자 "Z" 가 달라서, 61단계에 고침)
   const rows = hits.filter((n) => inPeriod(n.firstSeenAt, opts.range)).sort((a, b) => compareByDeadline(a, b, opts.query.sort, today));

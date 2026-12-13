@@ -13,6 +13,8 @@
 //   처음 본 날: 매일 실행에서 찾은 시각, 올해 이력 불러오기는 공포일 09:00(서울)(overseas-check.ts).
 
 import { formatDate } from "../../../../lib/shared/date-format";
+import { allAlertsOff } from "./alert-scope";
+import { loadRemovedNames } from "./item-list";
 import { isAllChemRow } from "./all-chem-view";
 import { MAIL_RUN_NOTE_WORDS } from "./alert-outcome";
 import { BROAD_TERMS_CS } from "./chem-broad";
@@ -199,6 +201,9 @@ async function loadOverseasRuns(db: SupabaseClient): Promise<{
   return { lastCheckedAt, auAccessedOn };
 }
 
+/** 문서의 관련 품목이 모두 알림이 꺼졌는지(관련 품목 없는 문서는 아님) */
+export const docAlertsOff = (r: { item_nos: unknown }, off: ReadonlySet<number>) => allAlertsOff(Array.isArray(r.item_nos) ? (r.item_nos as number[]) : [], off);
+
 export async function loadOverseasPage(
   db: SupabaseClient,
   opts: {
@@ -221,6 +226,8 @@ export async function loadOverseasPage(
     sel?: string | null;
     /** 111단계(?new=1): 카드 "새 해외 문서"와 같은 줄만(isNewOverseasDoc). 카드를 눌러 오면 켜진다 */
     newOnly?: boolean;
+    /** 알림 끈 품목: 관련 품목이 모두 꺼진 문서는 뺀다(alert-scope.ts) */
+    alertsOff?: ReadonlySet<number>;
   },
 ): Promise<OverseasPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
@@ -242,6 +249,7 @@ export async function loadOverseasPage(
   const allKeys = (keysRes.data ?? [])
     .filter((r) => !(r.source === "vn-congbao" && vanbanNos.has(normDocNo(congbaoNumberOf(String(r.doc_type ?? ""))))))
     .filter((r) => !hiddenBis.has(Number(r.id)))
+    .filter((r) => !opts.alertsOff || !docAlertsOff(r, opts.alertsOff))
     // 111단계: 카드에서 왔으면(?new=1) 카드와 같은 함수로 거른다(참고 줄도 뺌)
     .filter((r) => !opts.newOnly || isNewOverseasDoc(r, { hiddenBis, vanbanNos }))
     .map((r) => {
@@ -501,7 +509,7 @@ export type OverseasSummary = {
   auAccessedOn: string | null; // 호주 자료를 마지막으로 받은 날(화면 맨 아래 출처의 호주 CC BY 표기, 모든 탭)
 };
 
-export async function loadOverseasSummary(db: SupabaseClient, today: string): Promise<OverseasSummary> {
+export async function loadOverseasSummary(db: SupabaseClient, today: string, alertsOff: ReadonlySet<number>): Promise<OverseasSummary> {
   const since = periodStart(OVERSEAS_NEW_DAYS, today);
   const [runs, res, india, vanbanNos] = await Promise.all([
     loadOverseasRuns(db),
@@ -515,6 +523,7 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
   const by = new Map<string, number>();
   let referenceCount = 0;
   for (const r of res.data ?? []) {
+    if (docAlertsOff(r, alertsOff)) continue;
     const cls = overseasDocClass(r, ctx);
     if (cls === "reference") referenceCount += 1;
     if (cls !== "new") continue;
@@ -547,7 +556,7 @@ export async function loadOverseasAlertDocs(
     .order("first_seen_at")
     .limit(1000);
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
-  const name = new Map(items.map((it) => [it.no, `${it.no}. ${it.nameKo}`]));
+  const name = new Map([...(await loadRemovedNames(db)), ...items.map((it) => [it.no, `${it.no}. ${it.nameKo}`] as const)]);
   // 86단계: 인도 표준국 줄과 화학부 줄이 같은 명령이면 메일은 한 번만(화학부 줄로). 짝의 다른 줄이 이번 기간 앞에 처음 보였으면 이미 메일에 나간 것으로 본다
   // 같은 QCO 의 명령·시행 예정 줄은 보이는 줄(처음 본 날이 늦은 줄)만: 시행일이 바뀌면 그 시각에 한 번(india-bis.ts mergeUpcoming)
   const [india, vanbanNos] = await Promise.all([loadIndiaView(db), loadVanbanNumbers(db)]);
@@ -555,11 +564,7 @@ export async function loadOverseasAlertDocs(
   for (const p of india.pairs) if (Date.parse(p.bis.first_seen_at) < Date.parse(sinceIso)) skipIndia.add(p.dcpc.id);
   // 111단계: 카드·목록(?new=1)과 같은 함수(isNewOverseasDoc). 메일은 인도 짝이 기간 앞에 이미 나간 경우도 뺀다(skipIndia)
   const notRef = (data ?? []).filter((r) => isNewOverseasDoc(r, { hiddenBis: skipIndia, vanbanNos }));
-  const offOnly = (r: { item_nos: unknown }) => {
-    const nos = (Array.isArray(r.item_nos) ? r.item_nos : []) as number[];
-    return nos.length > 0 && nos.every((no) => alertsOff.has(Number(no)));
-  };
-  const rows = notRef.filter((r) => !offOnly(r));
+  const rows = notRef.filter((r) => !docAlertsOff(r, alertsOff));
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const docs = rows.map((r) => ({
     comment: r.source === DRAFT_SOURCE,

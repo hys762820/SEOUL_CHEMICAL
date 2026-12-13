@@ -11,6 +11,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { REMOVED_LABEL, splitRemoved } from "../_lib/removed-item";
 import { hazmatKind } from "../_lib/hazmat-view";
 import { designationBasisText, isDesignationBasisField, isDesignationField } from "../_lib/designation-view";
 import { StatusBadge } from "./law-group-row";
@@ -66,7 +67,7 @@ export function RelatedTags({
     };
     body = (
       <>
-        {related.items.slice(0, showAll ? undefined : max).map((i) => (
+        {related.items.slice(0, showAll ? undefined : max).map((i) => splitRemoved(i.nameKo).removed ? <RemovedItem key={i.no} text={i.nameKo} /> : (
           <Link
             key={i.no}
             href={viewHref(view, { tab: "items", item: i.no })}
@@ -102,6 +103,15 @@ export function RelatedTags({
   );
 }
 
+/** 뺀 품목: 품목 상세가 없어 링크가 아니라 글자로. 이름 옆 작은 회색 "(뺀 품목)" */
+function RemovedItem({ text }: { text: string }) {
+  return (
+    <span className="text-body text-ink">
+      {splitRemoved(text).name} <span className="text-sub text-muted">{REMOVED_LABEL}</span>
+    </span>
+  );
+}
+
 /** 상세의 관련 품목 목록: 품목 태그(누르면 품목 상세) + 까닭 한 줄. 모든 품목이면 "모든 품목 · 까닭" */
 export function RelatedList({ related, view }: { related: LawItems | null | undefined; view: ViewState }) {
   const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
@@ -117,13 +127,17 @@ export function RelatedList({ related, view }: { related: LawItems | null | unde
     <ul className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
       {related.items.map((i) => (
         <li key={i.no} className="min-w-0">
-          <Link
-            href={viewHref(view, { tab: "items", item: i.no })}
-            title={`${i.no}. ${i.nameKo} 품목 상세 보기`}
-            className={`${tag} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`}
-          >
-            {i.no}. {i.nameKo}
-          </Link>
+          {splitRemoved(i.nameKo).removed ? (
+            <RemovedItem text={i.nameKo} />
+          ) : (
+            <Link
+              href={viewHref(view, { tab: "items", item: i.no })}
+              title={`${i.no}. ${i.nameKo} 품목 상세 보기`}
+              className={`${tag} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`}
+            >
+              {i.no}. {i.nameKo}
+            </Link>
+          )}
           {i.reason && <span className="mt-0.5 block text-body break-words text-ink">{i.reason}</span>}
         </li>
       ))}
@@ -142,7 +156,6 @@ export type VersionItem = { row: ChangeRow; url: string | null; compareUrl: stri
 export function ChangeDetailBody({
   c,
   itemName = null,
-  alertsOff,
   today,
   related,
   view,
@@ -157,7 +170,6 @@ export function ChangeDetailBody({
 }: {
   c: ChangeRow;
   itemName?: string | null; // 줄의 품목 이름(품목 목록에서). 지정 고시 줄은 c.nameKo 가 고시 이름이라 따로 받는다
-  alertsOff: boolean; // 알림 꺼진 품목(규제 줄)
   today: string;
   related?: LawItems | null; // 법령 줄: 관련 품목(law-items.ts). 규제 줄은 undefined
   view: ViewState;
@@ -234,10 +246,6 @@ export function ChangeDetailBody({
             </span>
           ) : info.isLaw && c.lawNote ? (
             <LawNote note={c.lawNote} />
-          ) : !info.isLaw && alertsOff ? (
-            <span className="rounded-full bg-line-soft px-1.5 py-px text-tag font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">
-              알림 꺼짐
-            </span>
           ) : null
         }
       />

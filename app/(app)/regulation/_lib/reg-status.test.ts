@@ -16,7 +16,6 @@ import {
   importStatus,
   isNoData,
   judgeDesignationChange,
-  riskOverall,
   seaStatus,
   type StatusRow,
 } from "./reg-status";
@@ -106,13 +105,6 @@ describe("GHS·소방·해상", () => {
     expect(seaStatus([row("E", "UN 번호", NOT_APPLICABLE, "MSDS")]).status).toBe("정보 없음");
     expect(seaStatus([row("E", "", NOT_FOUND, "UN 9999")]).status).toBe("확인 필요");
     expect(seaStatus([row("E", "IMDG 등급", "8", "UN 1823")]).status).toBe("해당");
-  });
-
-  it("위험 점은 모두 비해당일 때만 비해당", () => {
-    const no = { status: "비해당", basis: "" } as const;
-    expect(riskOverall([no, no, no])).toBe("비해당");
-    expect(riskOverall([no, { status: "정보 없음", basis: "" }])).toBe("확인 안 됨");
-    expect(riskOverall([no, { status: "수집 오류", basis: "" }, { status: "조건부 해당", basis: "" }])).toBe("해당");
   });
 });
 

@@ -5,7 +5,7 @@
 import { CHEM_SOURCE_LIST, type ChemSource } from "../_lib/chem-baseline";
 import { SOURCE_INFO } from "../_lib/change-words";
 import type { FailureKey } from "../_lib/failure-streak";
-import { byUseStatus, designationStatus, designationsOf, fireStatus, ghsStatus, importStatus, riskOverall, seaStatus, type Judged } from "../_lib/reg-status";
+import { byUseStatus, designationStatus, designationsOf, fireStatus, ghsStatus, importStatus, seaStatus, type Judged } from "../_lib/reg-status";
 import type { ItemDetail } from "../_lib/screen-data";
 
 /** 채도를 낮춘 하늘색(용도에 따라). 공용 색 표(globals.css)에는 없어 값으로 쓴다 */
@@ -119,17 +119,6 @@ function failedSourcesOf(d: ItemDetail, failures: readonly FailureKey[]): Set<Ch
     else if (f.label.startsWith("화학물질 출처")) for (const s of CHEM_SOURCE_LIST) out.add(s);
   }
   return out;
-}
-
-/** 위험 점: 유해화학물질·해상 운송·소방 위험물. 하나라도 해당하면 해당, 모두 비해당일 때만 비해당 */
-export function riskOf(d: ItemDetail, today: string, failures: readonly FailureKey[] = []) {
-  const s = itemStatuses(d, today, failures);
-  return riskOverall([s.designation, s.sea, s.fire]);
-}
-
-/** 수입 요건 점: 항상 있으면 "must", 용도에 따라만 있으면 "byUse", 없으면 null */
-export function importLevel(d: ItemDetail): "must" | "byUse" | null {
-  return mustRows(d).length ? "must" : byUseRows(d).length ? "byUse" : null;
 }
 
 type LawLine = { text: string; url: string; more?: string[] };

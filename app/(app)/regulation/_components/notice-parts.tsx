@@ -2,7 +2,7 @@
 
 // 입법예고·행정예고 화면 조각(2026-12-04, 27단계). 관련 법령 탭(접힌 줄 한 줄, 펼친 곳 "입법예고·행정예고" 칸)과
 // 변경 내역 탭 구분 "예고" 줄이 같이 쓴다. 우리가 요약하지 않는다: 예고명·기간·원문 링크, 예고 내용은 [자세히 보기]에서 원문 그대로.
-// 색: 예고 중은 "시행 예정"과 같은 계열(하늘색 테두리), 종료는 "시행 중"과 같은 옅은 모양, 예고 취소는 회색. 빨간색은 쓰지 않는다.
+// 색: 예고 중은 D-N 배지 색(dday-badge.tsx), 종료는 "시행 중"과 같은 옅은 모양, 예고 취소는 회색. 빨간색은 쓰지 않는다.
 
 import { useState, useTransition } from "react";
 import type { LawItems } from "../_lib/change-words";
@@ -11,6 +11,7 @@ import { noticeEvent, GAZETTE_DUE_TEXT, noticeState, noticeStateText } from "../
 import type { NoticeState, NoticeView } from "../_lib/notice-view";
 import { AppliesExtra, AppliesValue } from "./applies-value";
 import { RelatedList } from "./change-item";
+import { ddayTone } from "./dday-badge";
 import { SourceLink } from "./list-parts";
 import { DateBoxes, DetailSection, DetailSource, DetailTags, DetailTitle } from "./master-detail";
 import { dotDate } from "./view";
@@ -19,7 +20,7 @@ import type { ViewState } from "./view";
 const PILL = "inline-block rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
 
 export function NoticeStateBadge({ s }: { s: NoticeState }) {
-  if (s.kind === "open") return <span className={`${PILL} border border-brand-sky text-brand-sky`}>{noticeStateText(s)}</span>;
+  if (s.kind === "open") return <span className={`${PILL} ${ddayTone(s.dDay)}`}>{noticeStateText(s)}</span>;
   if (s.kind === "canceled") return <span className={`${PILL} bg-line-soft text-ink`}>예고 취소</span>;
   if (s.kind === "check") return <span className={`${PILL} border border-line text-ink`}>{noticeStateText(s)}</span>;
   return <span className={`${PILL} bg-canvas text-ink ring-1 ring-line`}>종료</span>;
@@ -130,7 +131,7 @@ export function NoticeOpenLine({ notices, today }: { notices: NoticeView[]; toda
   const first = open[0];
   return (
     <span
-      className={`${PILL} border border-brand-sky text-brand-sky`}
+      className={`${PILL} ${ddayTone(first.s.dDay)}`}
       title={`${first.n.role} ${first.n.title} · 의견 마감 ${dotDate(first.n.endsOn)}${open.length > 1 ? ` 외 ${open.length - 1}건` : ""}`}
     >
       예고 중 · 의견 마감 D-{first.s.dDay}

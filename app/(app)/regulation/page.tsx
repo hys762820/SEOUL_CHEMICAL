@@ -34,7 +34,7 @@ import type { PopupFailure } from "./_components/failure-popup";
 import { ChangesTab } from "./_components/changes-tab";
 import { ItemsTab } from "./_components/items-tab";
 import { OverseasTab } from "./_components/overseas-tab";
-import { loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
+import { docAlertsOff, loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
 import { SiteSources } from "./_components/site-sources";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
@@ -44,7 +44,8 @@ import { Tabs } from "./_components/tabs";
 import { ScheduleTab } from "./_components/schedule-tab";
 import { loadSchedule, type ScheduleData } from "./_lib/schedule-load";
 import { APPLIES_CODES, parseView, shortDateTime } from "./_components/view";
-import { loadItemList } from "./_lib/item-list";
+import { loadItemList, loadRemovedNames } from "./_lib/item-list";
+import { changeAlertsOff, noticeAlertsOff } from "./_lib/alert-scope";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 import { loadNotices, loadNoticesPage } from "./_lib/notice-screen";
 import { adGazetteLines, adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
@@ -94,7 +95,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const today = seoulDate(new Date());
   // 지금 품목 목록(기본 28종 + 추가 품목)은 item-list.ts 하나로 읽는다.
-  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt, lastSuccess, recipients] = await Promise.all([
+  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt, lastSuccess, recipients, removed] = await Promise.all([
     view.tab === "items" ? loadLastRun(db) : null,
     loadItemSettings(db),
     loadItemList(db),
@@ -104,6 +105,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     loadLastFinishedAt(db),
     loadLastSuccessAt(db), // 카드 위 한 줄(국내·해외 마지막 성공 확인)
     view.tab === "recipients" ? loadRecipients(db) : [],
+    loadRemovedNames(db), // 뺀 품목 번호 → "이름 (뺀 품목)"
   ]);
   const checkedText = lastFinishedAt ? shortDateTime(lastFinishedAt) : null;
   // ?item=: 지금 품목 목록에 없는 번호는 무시한다(item = 남은 것 중 첫 번호, 품목 탭은 이것 하나를 고른 것으로 본다).
@@ -140,7 +142,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const antidumpingLoad = loadAntidumpingView(db, today);
   const lawLoad = Promise.all([loadLawView(db), loadNotices(db)]);
   const scheduleLoad: Promise<ScheduleData | null> = Promise.all([lawLoad, antidumpingLoad])
-    .then(([[laws, notices], ad]) => loadSchedule(db, today, { laws: laws.rows, notices, antidumping: ad, lawItems, items }))
+    .then(([[laws, notices], ad]) => loadSchedule(db, today, { laws: laws.rows, notices, antidumping: ad, lawItems, items, removed, alertsOff }))
     .catch((e: unknown) => {
       console.error("[규제] 시행·대응 일정 읽기 실패:", e instanceof Error ? e.message : e);
       return null;
@@ -161,7 +163,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       : null;
   const [summary, overseasSummary, changesPage, noticesPage] = await Promise.all([
     loadSummary(db, alertsOff, today, lawItems),
-    loadOverseasSummary(db, today),
+    loadOverseasSummary(db, today, alertsOff),
     listView && !noticeList
       ? loadChangesPage(db, {
           query: listQuery,
@@ -169,6 +171,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           page: view.page,
           pageSize: view.size,
           match: searchCtx ? matcher(searchCtx, changeHaystack) : undefined,
+          hide: alertsOff.size ? (r) => changeAlertsOff({ source: r.source, item_no: r.itemNo, name_ko: r.nameKo, field: r.field }, alertsOff, lawItems) : undefined,
           sel: view.sel, // 75단계: 고른 줄이 있는 쪽을 연다
           newerOfSel: view.period === "range" && view.from != null && view.from === view.to, // 메일 [자세히 보기] 주소(하루)
         })
@@ -180,6 +183,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           page: view.page,
           pageSize: view.size,
           match: searchCtx ? matcher(searchCtx, noticeHaystack) : undefined,
+          hide: alertsOff.size ? (n) => noticeAlertsOff(n, alertsOff, lawItems) : undefined,
           sel: view.sel,
         })
       : null,
@@ -233,10 +237,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         <ChangesTab
           data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: view.size }}
           view={view}
-          alertsOff={alertsOff}
           today={today}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo, use: it.use }))}
           lawItems={lawItems}
+          removed={removed}
           checkedText={checkedText}
           notices={noticesPage}
           laws={lawData}
@@ -259,12 +263,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             today,
             lawItems,
             items.map((it) => it.no),
+            alertsOff,
           )}
           lawCounts={new Map(items.map((it) => [it.no, lawGroupCountForItem(lawItems, it.no)]))}
           adLines={adItemLines(antidumping)}
           adGazette={adGazetteLines(antidumping)}
           lawLines={await loadOverseasLawLines(db, items)}
-          overseasCounts={await loadOverseasItemCounts(db, today)}
+          overseasCounts={await loadOverseasItemCounts(db, today, alertsOff)}
           strategic={await loadStrategicState(db)}
           supply={await loadSupplyState(db)}
         />
@@ -285,10 +290,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             today,
             match: searchCtx ? matcher(searchCtx, overseasHaystack) : undefined,
             sel: view.sel,
+            alertsOff,
             newOnly: view.newOnly, // 111단계: 카드에서 오면 카드와 같은 줄만
           })}
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
+          removed={removed}
           today={today}
           auAccessedOn={overseasSummary.auAccessedOn ?? today}
         />
@@ -334,7 +341,7 @@ function withDemoFailures(runs: RunRecord[], on: boolean, today: string): RunRec
  * 품목 상세 "해외 규제 탭에 이 품목 문서 N건 (최근 90일)"(2026-12-08, 71단계). 읽기만.
  * 해외 규제 목록 [최근 90일]과 같은 조건: 켜진 줄, 처음 본 날(first_seen_at) 최근 90일, 화학 전반(숨김) 줄 빼고, 관련 품목에 그 품목.
  */
-async function loadOverseasItemCounts(db: ReturnType<typeof createSupabaseAdminClient>, today: string): Promise<Map<number, number>> {
+async function loadOverseasItemCounts(db: ReturnType<typeof createSupabaseAdminClient>, today: string, alertsOff: Set<number>): Promise<Map<number, number>> {
   const out = new Map<number, number>();
   const { data, error } = await db
     .from(OVERSEAS_TABLE)
@@ -346,7 +353,7 @@ async function loadOverseasItemCounts(db: ReturnType<typeof createSupabaseAdminC
   if (error) return out; // 못 읽으면 칸을 그리지 않는다
   const hiddenBis = await loadHiddenBisIds(db).catch(() => new Set<number>()); // 86단계: 화학부 줄과 같은 명령인 인도 표준국 줄은 목록처럼 뺀다
   for (const r of data ?? []) {
-    if (hiddenBis.has(Number(r.id))) continue;
+    if (hiddenBis.has(Number(r.id)) || docAlertsOff(r, alertsOff)) continue;
     for (const no of (r.item_nos as number[] | null) ?? []) out.set(no, (out.get(no) ?? 0) + 1);
   }
   return out;

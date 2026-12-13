@@ -16,7 +16,8 @@ import { seoulDate } from "./alert";
 import { loadAntidumpingView } from "./antidumping-screen";
 import { AD_GROUP_NAME, adDaysLeft, adPeriod } from "./antidumping-view";
 import { alertingStreaks, loadRecentRuns } from "./failure-streak";
-import { loadItemList } from "./item-list";
+import { loadItemList, loadRemovedNames } from "./item-list";
+import { allAlertsOff, lawAlertsOff, noticeAlertsOff } from "./alert-scope";
 import { alertsOffItemNos, loadItemSettings } from "./item-settings";
 import { groupLaws, hasUpcoming } from "./law-groups";
 import type { LawGroup } from "./law-groups";
@@ -68,7 +69,8 @@ export async function getRegulationSummary(): Promise<RegulationSummary> {
   const db = createSupabaseAdminClient();
   const today = seoulDate(new Date());
   const [settings, lawItems, runs] = await Promise.all([loadItemSettings(db), loadLawItems(db), loadRecentRuns(db)]);
-  const [summary, overseas] = await Promise.all([loadSummary(db, alertsOffItemNos(settings), today, lawItems), loadOverseasSummary(db, today)]);
+  const off = alertsOffItemNos(settings);
+  const [summary, overseas] = await Promise.all([loadSummary(db, off, today, lawItems), loadOverseasSummary(db, today, off)]);
   const base = parseView({});
   const streaks = alertingStreaks(runs);
   return {
@@ -118,10 +120,14 @@ function lawsHref(base: ViewState, li: ItemSet, soon: boolean): string {
 /** 오늘(서울) 이후의 기한 전부(가까운 날짜 순). getRegulationDeadlines 가 기간으로 자른다 */
 async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
   const db = createSupabaseAdminClient();
-  const [lawView, notices, ad, items] = await Promise.all([loadLawView(db), loadNotices(db), loadAntidumpingView(db, today), loadItemList(db)]);
+  const [lawView, notices, ad, items, removed, settings, lawItems] = await Promise.all([
+    loadLawView(db), loadNotices(db), loadAntidumpingView(db, today), loadItemList(db), loadRemovedNames(db), loadItemSettings(db), loadLawItems(db),
+  ]);
+  const off = alertsOffItemNos(settings); // 알림 끈 품목만 걸린 기한은 뺀다(2026-12-13, alert-scope.ts)
   const base = parseView({});
   const out: RegulationDeadline[] = [];
   const pushNotice = (n: NoticeView, li: ItemSet) => {
+    if (noticeAlertsOff(n, off, lawItems)) return;
     const s = noticeState(n, today);
     // 111단계: 의견 마감 줄은 그 예고를 바로 연다(예전에는 관련 법령 전체 목록 ?watch=1)
     if (s.kind === "open" && n.endsOn) out.push({ kind: "의견 마감", name: n.title, items: itemsText(li), date: n.endsOn, dDay: s.dDay, href: noticeHref(base, n.id) });
@@ -131,7 +137,8 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
   // 관련 법령 탭 묶음: 시행 예정(묶음 상태) + 묶음에 걸린 예고의 의견 마감
   for (const g of groupLaws(lawView.rows, today, notices)) {
     if (!counts(g) || !g.related) continue;
-    if (hasUpcoming(g) && g.status.date && g.status.dDay != null) {
+    const lawOff = lawAlertsOff(g.related, off);
+    if (!lawOff && hasUpcoming(g) && g.status.date && g.status.dDay != null) {
       out.push({
         kind: g.status.kind === "partial" ? "일부 조항 시행" : "시행 예정",
         name: g.name,
@@ -142,7 +149,7 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
       });
     }
     // 2026-12-13: 같은 법령에 먼저 시행될 공포 판이 더 있으면 시행일마다 한 줄(규제 시행·대응 일정과 같은 계산, deadlines.ts)
-    for (const m of g.members) {
+    for (const m of lawOff ? [] : g.members) {
       const row = lawRows.get(m.name);
       for (const v of row ? pendingVersions(row, today) : []) {
         if (out.some((d) => d.name === m.name && d.date === v.effectiveOn)) continue;
@@ -154,11 +161,11 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
   }
 
   // 덤핑방지관세 묶음: 우리 품목에 "걸림"인 규칙의 부과 종료 + 그 묶음 예고의 의견 마감("확인 필요"만인 규칙은 뺀다)
-  const nameOf = new Map(items.map((it) => [it.no, it.nameKo]));
+  const nameOf = new Map([...removed, ...items.map((it) => [it.no, it.nameKo] as const)]);
   const adItems = new Map<number, string>();
   for (const r of ad?.hits ?? []) {
     const hit = r.matched.filter((m) => m.level === "걸림");
-    if (!hit.length) continue;
+    if (!hit.length || allAlertsOff(hit.map((m) => m.no), off)) continue;
     for (const m of hit) adItems.set(m.no, nameOf.get(m.no) ?? String(m.no));
     const li = { all: false, items: hit.map((m) => ({ no: m.no, nameKo: nameOf.get(m.no) ?? String(m.no) })) };
     const p = adPeriod(r);
@@ -181,7 +188,7 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
     .gte("effective_on", today)
     .limit(200);
   for (const r of dz.data ?? []) {
-    if (r.item_no == null || !r.effective_on) continue;
+    if (r.item_no == null || !r.effective_on || off.has(Number(r.item_no))) continue;
     const li = { all: false, items: [{ no: Number(r.item_no), nameKo: nameOf.get(Number(r.item_no)) ?? String(r.item_no) }] };
     const date = String(r.effective_on).slice(0, 10);
     const dDay = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);

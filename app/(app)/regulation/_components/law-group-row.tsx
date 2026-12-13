@@ -8,6 +8,7 @@
 import Link from "next/link";
 import type { LawGroup, LawStatus } from "../_lib/law-groups";
 import { AppliesExtra, AppliesValue } from "./applies-value";
+import { DdayBadge } from "./dday-badge";
 import { DateCell, Meta } from "./list-parts";
 import { NoticeList, NoticeOpenLine } from "./notice-parts";
 import { BillList } from "./bill-parts";
@@ -152,11 +153,10 @@ export function LawGroupDetail({ g, today, compact = false }: { g: LawGroup; tod
   );
 }
 
-/** 시행 상태 표시(관련 법령 탭·변경 내역 탭 같이): 30일 안 "곧 시행 · D-N", 그 뒤 "시행 예정 · D-N", 시행 중, 확인 전 */
+/** 시행 상태 표시(관련 법령 탭·변경 내역 탭 같이): 시행 전이면 D-N(dday-badge.tsx), 시행 중, 확인 전 */
 export function StatusBadge({ s }: { s: LawStatus }) {
   const base = "inline-block rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
-  if (s.kind === "soon") return <span className={`${base} bg-brand-navy text-white`}>D-{s.dDay}</span>;
-  if (s.kind === "upcoming") return <span className={`${base} border border-brand-sky text-brand-sky`}>D-{s.dDay}</span>;
+  if ((s.kind === "soon" || s.kind === "upcoming") && s.dDay != null) return <DdayBadge days={s.dDay} />;
   // 날짜 칸 위에 시행일(법 전체)이 이미 있으므로 "일부 시행 중"만(2026-12-03)
   if (s.kind === "startedPartly") return <span className={`${base} border border-brand-sky text-brand-sky`}>일부 시행 중</span>;
   if (s.kind === "partial")

@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { OVERSEAS_COUNTRIES, noticeHref, parseView, viewHref } from "../_components/view";
 import type { AntidumpingView } from "./antidumping-screen";
 import { parseLawVersionText, type LawItems } from "./change-words";
+import { allAlertsOff, noticeAlertsOff } from "./alert-scope";
 import { extraDates } from "./deadline-data";
 import { domesticDates, schedule, type Schedule } from "./deadlines";
 import type { ListItem } from "./item-list";
@@ -44,12 +45,16 @@ async function versionRows(db: SupabaseClient, rows: Schedule[]): Promise<Map<st
 export async function loadSchedule(
   db: SupabaseClient,
   today: string,
-  src: { laws: LawRowView[]; notices: NoticeView[]; antidumping: AntidumpingView | null; lawItems: Map<string, LawItems>; items: ListItem[] },
+  src: { laws: LawRowView[]; notices: NoticeView[]; antidumping: AntidumpingView | null; lawItems: Map<string, LawItems>; items: ListItem[]; removed: Map<number, string>; alertsOff: ReadonlySet<number> },
 ): Promise<ScheduleData> {
   const extra = await extraDates(db, today);
-  const rows = schedule([...domesticDates(src.laws, src.notices, src.lawItems, src.antidumping?.rules), ...extra.rows], today);
+  // 알림 끈 품목만 걸린 일정은 뺀다(alert-scope.ts). 예고는 본문에 나온 품목까지 본다
+  const noticesOn = src.notices.filter((n) => !noticeAlertsOff(n, src.alertsOff, src.lawItems));
+  const rows = schedule([...domesticDates(src.laws, noticesOn, src.lawItems, src.antidumping?.rules), ...extra.rows], today).filter(
+    (r) => r.id.startsWith("notice:") || r.all || !allAlertsOff(r.items, src.alertsOff),
+  );
   const changes = await versionRows(db, rows);
-  const nameOf = new Map(src.items.map((i) => [i.no, i.nameKo]));
+  const nameOf = new Map([...src.removed, ...src.items.map((i) => [i.no, i.nameKo] as const)]);
   const words = itemWordsMap(src.items);
   const noticeOf = new Map(src.notices.map((n) => [n.id, n]));
   const base = parseView({});

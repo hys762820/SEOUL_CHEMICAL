@@ -30,6 +30,7 @@ import { ChangeDetailBody } from "./change-item";
 import type { VersionItem } from "./change-item";
 import { changeInfo, lawRole } from "./change-info";
 import { ConditionChips } from "./condition-chips";
+import { DdayBadge } from "./dday-badge";
 import type { Chip } from "./condition-chips";
 import { ItemMultiSelect } from "./item-multi-select";
 import { MasterDetail, MasterHead, type MasterRow } from "./master-detail";
@@ -89,7 +90,7 @@ const changeDetailOnce = cache(async (id: number) => {
 export function ChangesTab({
   data,
   view,
-  alertsOff,
+  removed,
   today,
   items,
   lawItems,
@@ -103,7 +104,7 @@ export function ChangesTab({
   data: ChangesPage;
   notices?: NoticesPage | null; // 구분 "예고"일 때만(page.tsx). 그때는 data 대신 이것을 그린다
   view: ViewState;
-  alertsOff: Set<number>; // 알림 꺼진 품목: 목록에는 보이고 상세에 "알림 꺼짐"
+  removed: Map<number, string>; // 뺀 품목 번호 → "이름 (뺀 품목)"(item-list.ts loadRemovedNames)
   today: string; // 서울 오늘 YYYY-MM-DD ("시행 예정" 표시용)
   items: { no: number; nameKo: string; use?: string }[]; // 지금 품목 목록(품목 거르기, "용도에 따라" 질문의 등록된 용도)
   lawItems: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts)
@@ -122,6 +123,7 @@ export function ChangesTab({
   const outside = noticeMode ? notices.outside : data.outside;
   const terms = searchTerms(view.q);
   const itemByNo = new Map(items.map((it) => [it.no, it]));
+  const nameOf = (no: number) => itemByNo.get(no)?.nameKo ?? removed.get(no);
 
   // 원문 링크(도착지 이름): 법령은 그 법령 원문(법률·시행령·시행규칙·고시), MSDS·위험물은 그 출처 화면. 세관장확인·화학물질 정보는 상세 링크만
   const sourceLinkFor = (
@@ -172,7 +174,7 @@ export function ChangesTab({
         items: [
           {
             no: c.itemNo,
-            nameKo: itemByNo.get(c.itemNo)?.nameKo ?? "",
+            nameKo: nameOf(c.itemNo) ?? "",
             reason: "",
           },
         ],
@@ -196,7 +198,7 @@ export function ChangesTab({
         ? [one]
         : [];
     if (nos.length === 0) return "-";
-    const first = itemByNo.get(nos[0])?.nameKo ?? savedName ?? String(nos[0]);
+    const first = nameOf(nos[0]) ?? savedName ?? String(nos[0]);
     return nos.length > 1 ? `${first} 외 ${nos.length - 1}` : first;
   };
   // 품목 칸 두 줄용 전체 이름(2026-12-08, master-detail.tsx MasterRow.itemNames). 모든 품목·하나뿐이면 undefined
@@ -456,8 +458,7 @@ export function ChangesTab({
   const detailProps = sel
     ? {
         c: sel,
-        itemName: sel.itemNo != null ? (itemByNo.get(sel.itemNo)?.nameKo ?? null) : null,
-        alertsOff: sel.itemNo != null && alertsOff.has(sel.itemNo),
+        itemName: sel.itemNo != null ? (nameOf(sel.itemNo) ?? null) : null,
         today,
         related: sel.source === "law" ? relatedFor(sel) : undefined,
         view,
@@ -529,7 +530,7 @@ function LawDates({ effectiveOn, promulgatedOn, word, today }: { effectiveOn: st
       <span className="flex flex-wrap items-center gap-x-1 md:justify-end">
         <span className="whitespace-nowrap">{effectiveOn ? `시행 ${dotDate(effectiveOn)}` : "시행일 미확인"}</span>
         {days != null && days >= 0 && days <= 30 && (
-          <span className="rounded-full bg-brand-navy px-1.5 text-tag leading-4 font-semibold whitespace-nowrap text-white">{days === 0 ? "오늘" : `D-${days}`}</span>
+          <DdayBadge days={days} small />
         )}
       </span>
       {promulgatedOn && (

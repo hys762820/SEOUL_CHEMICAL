@@ -6,7 +6,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { EmailMessage } from "../_adapters/email";
 import { alertSiteUrl, buildRegulationAlert, type AlertLawNotice, type ChangeRef } from "./alert";
-import { changeAlertsOn } from "./change-items";
+import { changeAlertsOff, noticeAlertsOff } from "./alert-scope";
 import { isMailableChangeRow, noticeRowToAlert } from "./check-run-record";
 import { loadItemList } from "./item-list";
 import { alertsOffItemNos, loadItemSettings } from "./item-settings";
@@ -33,6 +33,7 @@ export async function buildTestAlert(opts: { to: string[]; now?: Date; log?: (li
   const db = createSupabaseAdminClient();
   const [items, settings] = await Promise.all([loadItemList(db), loadItemSettings(db)]);
   const alertsOff = alertsOffItemNos(settings);
+  const offLawItems = alertsOff.size > 0 ? await loadLawItems(db).catch(() => undefined) : undefined;
 
   // 1) 국내 변경 내역(메일에 넣는 줄만: 과거 이력·화학 전반·관보 정정 X, 알림 꺼진 품목만 걸린 줄 X)
   const refs = new Map<Change, ChangeRef>();
@@ -49,7 +50,7 @@ export async function buildTestAlert(opts: { to: string[]; now?: Date; log?: (li
     for (const r of data ?? []) {
       if (!isMailableChangeRow(r)) continue;
       const c: Change = { source: r.source, change_type: r.change_type, item_no: r.item_no == null ? null : Number(r.item_no), name_ko: r.name_ko, key: r.key, field: r.field, before_value: r.before_value, after_value: r.after_value, applies: r.applies, revised_on: r.revised_on ?? null, effective_on: r.effective_on ?? null };
-      if (!changeAlertsOn(c, alertsOff)) continue;
+      if (changeAlertsOff(c, alertsOff, offLawItems)) continue;
       out.push(c);
       refs.set(c, { id: Number(r.id), day: seoulDay(new Date(String(r.detected_at))) });
     }
@@ -71,7 +72,7 @@ export async function buildTestAlert(opts: { to: string[]; now?: Date; log?: (li
       if (r.status === "취소") continue;
       const n = noticeRowToAlert({ id: Number(r.id), kind: String(r.kind), title: String(r.title), ends_on: r.ends_on ?? null, url: String(r.url), law_name: String(r.law_name ?? ""), agency: r.agency ?? null, first_seen_at: String(r.first_seen_at) });
       const key = `${n.kind}|${n.lawName ?? ""}|${n.title.replace(/[「」｢｣\s]/g, "")}`;
-      if (seen.has(key)) continue;
+      if (seen.has(key) || noticeAlertsOff(n, alertsOff, offLawItems)) continue;
       seen.add(key);
       out.push(n);
     }
@@ -81,7 +82,7 @@ export async function buildTestAlert(opts: { to: string[]; now?: Date; log?: (li
   // 3) 새 해외 문서(카드·메일과 같은 규칙 isNewOverseasDoc, 알림 꺼진 품목만 걸린 문서 X)
   const overseas = await widen(now, async (since) => (await loadOverseasAlertDocs(db, since, items, 500, alertsOff)).docs);
 
-  const lawItems = changes.rows.some((c) => c.source === "law") || notices.rows.length ? await loadLawItems(db).catch(() => undefined) : undefined;
+  const lawItems = offLawItems ?? (changes.rows.some((c) => c.source === "law") || notices.rows.length ? await loadLawItems(db).catch(() => undefined) : undefined);
   const siteUrl = alertSiteUrl(log);
   const message = buildRegulationAlert({
     changes: changes.rows,

@@ -7,6 +7,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { REGULATION_ITEMS } from "./items";
 import type { HskCandidate, RegulationItem } from "./items";
+import { removedName } from "./removed-item";
 import { OVERSEAS_NAME_STATUSES, type OverseasNameSet, type OverseasNameStatus } from "./overseas-name-lookup";
 
 export const CUSTOM_ITEMS_TABLE = "regulation_custom_items";
@@ -130,6 +131,15 @@ export function toListItem(r: CustomItemRow): ListItem {
     addedAt: r.updatedAt,
     ...(r.overseasNames ? { overseasNames: r.overseasNames } : {}),
   };
+}
+
+/** 뺀 추가 품목의 번호 → "이름 (뺀 품목)". 지난 기록·목록에 번호만 보이지 않게(2026-12-13). 못 읽으면 빈 표 */
+export async function loadRemovedNames(db: SupabaseClient): Promise<Map<number, string>> {
+  const rows = await loadCustomItems(db, { includeInactive: true }).catch((e: unknown) => {
+    console.error("[규제] 뺀 품목 이름 읽기 실패:", e instanceof Error ? e.message : e);
+    return [];
+  });
+  return new Map(rows.filter((r) => !r.isActive).map((r) => [r.itemNo, removedName(r.nameKo)]));
 }
 
 export function mergeWatchItems(custom: ListItem[]): ListItem[] {

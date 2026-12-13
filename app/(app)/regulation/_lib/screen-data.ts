@@ -11,7 +11,8 @@ import { APPLIES_ORDER } from "./alert";
 import { hsIndex, loadHsList } from "./hs-codes";
 import { activeCodes, loadSettingLog, slotsFor } from "./item-settings";
 import type { ItemSetting, SettingLogRow } from "./item-settings";
-import { loadItemList } from "./item-list";
+import { loadItemList, loadRemovedNames } from "./item-list";
+import { changeAlertsOff } from "./alert-scope";
 import type { ListItem } from "./item-list";
 import { lawPageUrl } from "../_adapters/law-go-kr";
 import { LAW_WATCH } from "./law-watch";
@@ -290,6 +291,8 @@ export async function loadChangesPage(
      * 검색이 있으면 기간을 빼고 한 번 읽어 "기간 밖에 N건"(outside)도 센다. 화학 전반 줄은 DB 거르기에서 이미 빠진다.
      */
     match?: (r: ChangeRow) => boolean;
+    /** 목록에서 뺄 줄(알림 끈 품목만 걸린 줄, alert-scope.ts) */
+    hide?: (r: ChangeRow) => boolean;
     /** 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽을 연다 */
     sel?: string | null;
     /** 메일 링크(하루만 보는 목록)로 왔을 때: 고른 판보다 새 판이 있는지도 읽는다 */
@@ -314,7 +317,7 @@ export async function loadChangesPage(
     if (!data || data.length < BATCH) break;
   }
   const inRange = (r: ChangeRow) => inPeriod(r.detectedAt, opts.range);
-  const dated = await withLawVersionDates(db, all);
+  const dated = await withLawVersionDates(db, opts.hide ? all.filter((r) => !opts.hide!(r)) : all);
   let rows = dated;
   let outside: number | undefined;
   if (opts.match) {
@@ -518,13 +521,14 @@ export async function loadRecentItemChangeCounts(
   today: string,
   lawItems: Map<string, LawItems>,
   itemNos: number[],
+  alertsOff: Set<number>, // 알림 끈 품목만 걸린 줄은 세지 않는다(목록과 같게)
 ): Promise<Map<number, number>> {
   const since = periodStart(SUMMARY_DAYS, today);
-  const rows: { source: string; item_no: number | null; name_ko: string | null }[] = [];
+  const rows: { source: string; item_no: number | null; name_ko: string | null; field: string }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from("regulation_changes")
-      .select("source, item_no, name_ko")
+      .select("source, item_no, name_ko, field")
       .gte("detected_at", since)
       .order("id")
       .range(from, from + 999);
@@ -534,6 +538,7 @@ export async function loadRecentItemChangeCounts(
   }
   const out = new Map<number, number>(itemNos.map((no) => [no, 0]));
   for (const r of rows) {
+    if (changeAlertsOff(r, alertsOff, lawItems)) continue;
     if (r.source === "law") {
       const li = lawItems.get(r.name_ko ?? "");
       if (!li) continue;
@@ -557,7 +562,7 @@ export const SUMMARY_DAYS = 7;
 /**
  * 요약 카드 숫자: detected_at이 최근 7일인 줄 수(DB에서 셈만). reviewed와 상관없이 센다.
  * 불러온 개정 이력 줄도 똑같이 센다(그 줄의 detected_at은 공포·발령일이라 "그 기간에 바뀐 것"과 같은 뜻).
- * 알림 꺼진 품목은 바뀐 규제에서 뺀다(목록에는 보인다). 법령은 품목 알림 규칙과 상관없다.
+ * 알림 끈 품목만 걸린 줄은 규제·법령 모두 뺀다(2026-12-13, 목록·메일과 같은 규칙 alert-scope.ts).
  */
 export async function loadSummary(
   db: SupabaseClient,
@@ -581,6 +586,7 @@ export async function loadSummary(
 
   // 해당 품목 태그: 같은 7일 줄의 품목 번호·법령 이름만 읽어 센다(카드 숫자와 같은 기준, 알림 꺼진 품목은 규제에서 뺀다).
   const tagRows: { source: string; item_no: number | null; name_ko: string | null; field: string }[] = [];
+  let lawsOff = 0; // 알림 끈 품목만 걸린 법령 줄(카드 숫자에서 뺌)
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from("regulation_changes")
@@ -589,7 +595,10 @@ export async function loadSummary(
       .order("id")
       .range(from, from + 999);
     if (error) throw new Error(`요약 읽기 실패: ${error.message}`);
-    tagRows.push(...(data ?? []));
+    for (const row of data ?? []) {
+      if (!changeAlertsOff(row, alertsOff, lawItems)) tagRows.push(row);
+      else if (row.source === "law" && !isBroadChangeField(row.field)) lawsOff += 1;
+    }
     if (!data || data.length < 1000) break;
   }
   const regTags = new Map<number, CardItemTag>();
@@ -605,6 +614,7 @@ export async function loadSummary(
         continue;
       }
       for (const it of li.items) {
+        if (alertsOff.has(it.no)) continue;
         const t = lawTagMap.get(it.no) ?? { no: it.no, label: it.nameKo, count: 0 }; // 카드 태그는 번호 없이(2026-12-03)
         t.count += 1;
         lawTagMap.set(it.no, t);
@@ -627,7 +637,7 @@ export async function loadSummary(
     m.count += t.count;
     merged.set(k, m);
   }
-  const nameOfItem = new Map((await loadItemList(db)).map((it) => [it.no, it.nameKo]));
+  const nameOfItem = new Map([...(await loadRemovedNames(db)), ...(await loadItemList(db)).map((it) => [it.no, it.nameKo] as const)]);
   const hzTags = new Map<number, CardItemTag>();
   let hzCount = 0;
   let hsCount = 0;
@@ -664,12 +674,13 @@ export async function loadSummary(
     .gte("effective_on", today);
   if (up.error) throw new Error(`요약 읽기 실패: ${up.error.message}`);
 
+  const changedLaws = Math.max(0, (l.count ?? 0) - lawsOff);
   return {
     changedRegulations: r.count ?? 0,
-    changedLaws: l.count ?? 0,
+    changedLaws,
     regulationItems: sortTags([...regTags.values()]),
     lawItems: sortTags(lawTags),
-    domestic: { count: (r.count ?? 0) + (l.count ?? 0), items: sortTags([...merged.values()]) },
+    domestic: { count: (r.count ?? 0) + changedLaws, items: sortTags([...merged.values()]) },
     hazmat: { count: hzCount, upcoming: up.count ?? 0, items: sortTags([...hzTags.values()]) },
     hs: {
       count: hsCount + hsCodeCount,

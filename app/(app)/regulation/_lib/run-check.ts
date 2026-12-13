@@ -11,7 +11,7 @@
 
 import { ABORTED_ERROR, DOMESTIC_MAIL_LIMIT_MS, DOMESTIC_STEP_LIMIT_MS, DOMESTIC_TIME_SKIP_NOTE, checkRunNote, closeStaleRuns, finishCheckRun, loadLastMail, loadMissedChanges, loadMissedNotices, startCheckRun, type MissedRow, type StepTime } from "./check-run-record";
 import { NO_RECIPIENT_NOTE, planNotify, sentOutcome } from "./alert-outcome";
-import { changeAlertsOn } from "./change-items";
+import { changeAlertsOff, noticeAlertsOff } from "./alert-scope";
 import { getFoodAdditiveAdapter } from "../_adapters/food-additive";
 import { FOOD_LABEL, FOOD_RUN_SOURCE, newFoodItemCas, runFoodStep } from "./food-additive";
 import { getCustomsRequirementsAdapter } from "../_adapters/customs-requirements";
@@ -866,7 +866,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     // dry-run이어도 표는 읽기만 한다. 샘플 실행(db 없음)은 환경 변수 주소만.
     const recipients = await getAlertRecipientEmails(db, getAlertRecipients());
     const to = recipients.emails;
-    // 알림 꺼진 품목의 변경 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
+    // 알림 꺼진 품목의 변경 내역은 메일과 화면에서 뺀다(기록은 그대로).
     // 111단계: 품목이 여럿인 줄(반덤핑·관보 반덤핑·매점매석)은 그중 하나라도 알림이 켜져 있으면 넣는다(change-items.ts, 모두 꺼졌을 때만 뺌)
     // 112단계: 지난 메일 뒤 DB 에 저장됐지만 메일에 안 들어간 변경 내역(300초에 잘린 날 등)도 넣는다(check-run-record.ts).
     //   기준 = 묶음 기록의 "메일 줄 ~N"(예전 기록은 regulation-customs 메일 실행이 끝난 시각), 72시간 상한. 이번 실행이 넣은 줄(번호 > 시작 때 번호)은 빼서 두 번 들어가지 않는다
@@ -882,7 +882,9 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       }
     }
     const mailCandidates = [...missed, ...allChanges];
-    const alertChanges = mailCandidates.filter((c) => changeAlertsOn(c, alertsOff));
+    // 2026-12-13: 법령·예고도 관련 품목이 모두 꺼졌으면 뺀다(화면과 같은 규칙, alert-scope.ts). 관련 품목을 못 읽으면 빼지 않고 보낸다
+    const offLawItems = db && alertsOff.size > 0 ? await loadLawItems(db).catch(() => undefined) : undefined;
+    const alertChanges = mailCandidates.filter((c) => !changeAlertsOff(c, alertsOff, offLawItems));
     // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
     // 83단계: 관보 예고도. 같은 예고(종류·법령·예고명)가 둘 다에 있으면 마감일을 아는 쪽 하나만(저장하는 실행은 관보 단계가 먼저 돌아 법제처 쪽이 "채움"이 된다)
     const noticeKey = (n: AlertLawNotice) => `${n.kind}|${n.lawName ?? ""}|${n.title.replace(/[「」｢｣\s]/g, "")}`;
@@ -899,10 +901,10 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       }
     }
     const lawNotices = [...noticeStep.newNotices, ...agency.newNotices, ...gazette.newNotices, ...missedNotices].filter(
-      (n, i, all) => all.findIndex((x) => noticeKey(x) === noticeKey(n)) === i,
+      (n, i, all) => all.findIndex((x) => noticeKey(x) === noticeKey(n)) === i && !noticeAlertsOff(n, alertsOff, offLawItems),
     );
     const lawItems =
-      db && (alertChanges.some((c) => c.source === "law") || lawNotices.length > 0) ? await loadLawItems(db).catch(() => undefined) : undefined;
+      offLawItems ?? (db && (alertChanges.some((c) => c.source === "law") || lawNotices.length > 0) ? await loadLawItems(db).catch(() => undefined) : undefined);
     // 타법개정 판(53단계): 바뀌게 한 법령을 찾는다(그런 줄마다 목록 1번). 실패하면 "다른 법 개정에 따라 바뀜"만
     const revisionCauses = new Map<string, RevisionCause | null>();
     for (const c of alertChanges) {

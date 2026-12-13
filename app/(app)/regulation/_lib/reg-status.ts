@@ -235,12 +235,6 @@ export function byUseStatus(rows: readonly CustomsRow[], failed = false, collect
   return { status: "비해당", basis: "용도에 따라 필요한 요건이 조회되지 않았습니다.", stale: failed || undefined };
 }
 
-/** 품목 목록의 "위험" 점: 하나라도 해당하면 해당, 모두 비해당일 때만 비해당, 그 밖은 확인이 끝나지 않음 */
-export function riskOverall(list: readonly Judged[]): "해당" | "비해당" | "확인 안 됨" {
-  if (list.some((j) => j.status === "해당" || j.status === "조건부 해당")) return "해당";
-  return list.every((j) => j.status === "비해당") ? "비해당" : "확인 안 됨";
-}
-
 // ---- 지정 고시 변경 줄: 물질과 제품을 나눠 판단 ----
 
 export type SubstanceProduct = {

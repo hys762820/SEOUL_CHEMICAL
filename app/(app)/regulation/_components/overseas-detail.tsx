@@ -3,6 +3,7 @@ import { ALL_CHEM_DETAIL, ALL_CHEM_NOTE, isAllChemRow } from "../_lib/all-chem-v
 import { BodyMatchInfo } from "./body-match-info";
 import { RelatedList } from "./change-item";
 import { EffectiveMultiInfo } from "./effective-multi-info";
+import { DdayBadge, ddayTone } from "./dday-badge";
 import { InfoTip } from "./info-tip";
 import { Fold } from "./fold";
 import { DetailLinks, DetailSection, DetailSource, DetailTags, DetailTitle, SummaryBoxes } from "./master-detail";
@@ -51,7 +52,7 @@ export function DraftStatusBadge({ status, to, today }: { status: "open" | "clos
   if (status === "closed") return <span className={`${base} bg-line-soft text-muted`}>마감</span>;
   if (status !== "open") return null;
   const d = to ? Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null;
-  return <span className={`${base} bg-brand-navy text-white`}>의견수렴 중{d != null && d >= 0 ? ` D-${d}` : ""}</span>;
+  return <span className={`${base} ${ddayTone(d)}`}>의견수렴 중{d != null && d >= 0 ? ` D-${d}` : ""}</span>;
 }
 
 /** 법령 초안 관련 품목 칸 (i) */
@@ -132,13 +133,10 @@ export function kindShort(r: Pick<OverseasRow, "kindLabel" | "isKotra">): string
   return r.kindLabel === "종류 없음" ? null : r.isKotra ? r.kindLabel : r.kindLabel.replace(/\s*\([^()]*[A-Za-z][^()]*\)\s*$/, "");
 }
 
-/** 시행 예정이면 D-N(관련 법령 탭과 같은 모양): 30일 안 채운 남색, 그 뒤 하늘색 테두리. 오늘이거나 지났으면 없음 */
-const SOON_DAYS = 30;
+/** 시행 예정이면 D-N(dday-badge.tsx). 오늘이거나 지났으면 없음 */
 export function EffectiveBadge({ day, today }: { day: string; today: string }) {
   const dDay = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
-  if (!(dDay > 0)) return null;
-  const base = "inline-block w-fit rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
-  return dDay <= SOON_DAYS ? <span className={`${base} bg-brand-navy text-white`}>D-{dDay}</span> : <span className={`${base} border border-brand-sky text-brand-sky`}>D-{dDay}</span>;
+  return dDay > 0 ? <DdayBadge days={dDay} /> : null;
 }
 
 /**

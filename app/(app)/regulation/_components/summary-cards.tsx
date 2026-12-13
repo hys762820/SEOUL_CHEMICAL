@@ -13,7 +13,7 @@ import type { ListKind, OverseasCountry, ViewState } from "./view";
 // 요약 카드 4개(2026-12-13): 국내 변경(규제 + 법령) / 위험물·HS 코드 변경 / 새 해외 문서 / 다가오는 일정.
 // 위험물·HS 카드 = 위험물·유해화학물질 지정 + HS 코드 변경의 합계(누르면 두 종류를 함께 거른 변경 내역 ?kind=class). 국내 변경 안의 일부라 국내 변경 카드에도 같이 세어진다.
 // 다가오는 일정 = 오늘부터 7일 이내 일정 수, 아래 줄 "30일 이내 N건". 일정 읽기를 기다리지 않게 이 카드만 나중에 채운다(Suspense).
-// 넓은 화면(1280px~) 한 줄 4개 같은 폭, 그보다 좁으면 2개씩, 휴대폰은 1개씩. 높이 약 76px.
+// 넓은 화면(1280px~) 한 줄 4개 같은 폭, 그보다 좁으면 2개씩, 휴대폰은 1개씩. 높이 약 90px(2026-12-13, 76px에서 늘림).
 // 홈 화면 값(public.ts)은 예전 카드 4개(view.ts SCREEN_CARD_LINKS) 그대로다. 위험물·HS 카드의 합계도 같은 숫자 함수(summary-card-counts.ts)로 센다.
 // (아래는 예전 설명: 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.)
 // "최근 7일" 기준과 확인 시각은 "규제" 제목 오른쪽 한 줄에 한 번만(CheckLine, 2026-12-12 카드 줄 위에서 옮김): "최근 7일 기준 · 국내 12/8 12:45 확인 · 해외 12/8 15:33 확인".
@@ -27,7 +27,7 @@ import type { ListKind, OverseasCountry, ViewState } from "./view";
 // 0건이면 숫자 "0 건"만(설명 글은 2026-12-08 뺐다). 위쪽 띠는 모든 카드 남색 계열(건수가 있으면 진하게). 0건이면 띠·숫자·"건"이 회색(2026-12-13, 배차 화면의 0곳 카드와 같은 색).
 // 빨간색·흐린 회색 글씨를 쓰지 않는다. 휴대폰 폭에서는 카드가 세로로 쌓인다.
 
-const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
+const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-normal text-brand-navy";
 const TAG_LINK = `${TAG} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`;
 
 type Card = {
@@ -192,7 +192,7 @@ function CardBox({ c }: { c: Card }) {
         c.active ? "border-brand-navy ring-2 ring-brand-sky-pale" : "border-line"
       } ${strip}`}
     >
-      <div className="flex min-h-[71px] flex-col justify-center gap-1 px-4 py-2">
+      <div className="flex min-h-[85px] flex-col justify-center gap-1.5 px-4 py-[14px]">
         {/* 제목과 숫자를 한 줄에(2026-12-12, 카드 높이 낮추기) */}
         <Link href={c.href} aria-current={c.active ? "true" : undefined} className="flex items-baseline justify-between gap-1 rounded focus-visible:outline-2 focus-visible:outline-brand-sky">
           <span className="min-w-0 truncate text-card leading-tight font-bold tracking-[-0.04em] text-ink" title={c.title}>
@@ -206,11 +206,11 @@ function CardBox({ c }: { c: Card }) {
         {c.tags?.length ? (
           // 한 줄: 이름표 · 태그(넘치면 "+N")
           <div className="flex min-w-0 items-start gap-2">
-            <p className="shrink-0 py-px text-body leading-snug font-bold whitespace-nowrap text-ink">{c.tagLabel}</p>
+            <p className="shrink-0 py-px text-body leading-snug font-normal whitespace-nowrap text-muted">{c.tagLabel}</p>
             <OneLineTags tags={c.tags} className={TAG} label={c.tagLabel ?? c.title} />
           </div>
         ) : (
-          c.line && <p className="py-px text-sub leading-snug text-muted tabular-nums">{c.line}</p>
+          c.line && <p className="py-px text-sub leading-snug font-normal text-muted tabular-nums">{c.line}</p>
         )}
       </div>
     </div>

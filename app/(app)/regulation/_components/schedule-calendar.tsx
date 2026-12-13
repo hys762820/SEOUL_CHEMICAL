@@ -5,7 +5,8 @@ import { viewHref } from "./view";
 import type { ViewState } from "./view";
 
 // 시행·대응 일정 탭 왼쪽 달력(2026-12-13). 서버에서 그린다(날짜·달 넘기기는 모두 주소 링크).
-// - 한 칸에 이름표 2개(화면 폭 1440px 이상) 또는 1개, 나머지는 날짜 숫자 오른쪽 "+N". 이름표는 칸 폭에서 자르고 마우스를 올리면 전체 이름.
+// - 이름표는 칸 높이에 들어가는 만큼(최대 8개) 보이고, 못 넣은 개수만 날짜 숫자 오른쪽 "+N". 이름표는 칸 폭에서 자르고 마우스를 올리면 전체 이름.
+//   몇 개 들어가는지는 CSS 가 칸 높이로 정한다(container query): 날짜 줄 20px + 이름표 하나에 20px.
 // - 날짜 칸을 누르면 오른쪽 목록이 그날만, 한 번 더 누르면 풀린다. 달을 넘겨도 목록은 그대로.
 // - 일정 계산이 30일 전까지만 주므로(deadlines.ts) 그보다 오래된 날은 비어 있다.
 
@@ -16,6 +17,28 @@ const LEGEND = [
   { text: "의견 마감", dot: "bg-[#e6bb12]" },
   { text: "해외", dot: "bg-[#7cbf2f]" },
   { text: "지난 일정", dot: "bg-[#c9cedb]" },
+];
+/** n번째 이름표(0부터)를 보일 칸 높이. 첫 이름표는 늘 보인다. Tailwind 가 읽게 글자를 풀어 쓴다 */
+const LABEL_AT = [
+  "block",
+  "hidden [@container(min-height:60px)]:block",
+  "hidden [@container(min-height:80px)]:block",
+  "hidden [@container(min-height:100px)]:block",
+  "hidden [@container(min-height:120px)]:block",
+  "hidden [@container(min-height:140px)]:block",
+  "hidden [@container(min-height:160px)]:block",
+  "hidden [@container(min-height:180px)]:block",
+];
+/** 이름표가 n+1개만 들어가는 칸 높이에서만 보이는 "+N" */
+const MORE_AT = [
+  "hidden [@container(max-height:59.9px)]:inline",
+  "hidden [@container(min-height:60px)_and_(max-height:79.9px)]:inline",
+  "hidden [@container(min-height:80px)_and_(max-height:99.9px)]:inline",
+  "hidden [@container(min-height:100px)_and_(max-height:119.9px)]:inline",
+  "hidden [@container(min-height:120px)_and_(max-height:139.9px)]:inline",
+  "hidden [@container(min-height:140px)_and_(max-height:159.9px)]:inline",
+  "hidden [@container(min-height:160px)_and_(max-height:179.9px)]:inline",
+  "hidden [@container(min-height:180px)]:inline",
 ];
 const NAV = "inline-grid size-7 place-items-center rounded text-body text-ink hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand-sky";
 
@@ -81,7 +104,7 @@ function DayCell({ day, items, outside, sunday, today, view, month }: { day: str
       prefetch={false}
       aria-label={`${m}월 ${d}일 일정 ${items.length}건${on ? ", 고른 날 풀기" : ""}`}
       aria-current={isToday ? "date" : undefined}
-      className={`flex min-w-0 flex-col gap-0.5 overflow-hidden border-r border-b border-line p-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+      className={`[container-type:size] flex min-w-0 flex-col gap-0.5 overflow-hidden border-r border-b border-line p-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
         on ? "bg-[#e8f4fb] ring-2 ring-brand-navy ring-inset" : isToday ? "bg-canvas" : "hover:bg-canvas"
       }`}
     >
@@ -95,16 +118,19 @@ function DayCell({ day, items, outside, sunday, today, view, month }: { day: str
         >
           {d}
         </span>
-        {items.length > 1 && <span className="text-tag text-muted min-[1440px]:hidden">+{items.length - 1}</span>}
-        {items.length > 2 && <span className="hidden text-tag text-muted min-[1440px]:inline">+{items.length - 2}</span>}
+        {MORE_AT.slice(0, Math.max(0, items.length - 1)).map((at, n) => (
+          <span key={at} className={`text-tag text-muted ${at}`}>
+            +{items.length - n - 1}
+          </span>
+        ))}
       </span>
-      {items.slice(0, 2).map((i, n) => {
+      {items.slice(0, LABEL_AT.length).map((i, n) => {
         const name = `${i.title} ${i.tag}`;
         return (
           <span
             key={i.id}
             title={name}
-            className={`truncate rounded-sm px-1 text-tag leading-[18px] font-normal ${i.days < 0 ? "bg-line-soft text-faint" : `${LABEL_BG[i.tone]} text-black`} ${n > 0 ? "hidden min-[1440px]:block" : "block"}`}
+            className={`truncate rounded-sm px-1 text-tag leading-[18px] font-normal ${i.days < 0 ? "bg-line-soft text-faint" : `${LABEL_BG[i.tone]} text-black`} ${LABEL_AT[n]}`}
           >
             {name}
           </span>

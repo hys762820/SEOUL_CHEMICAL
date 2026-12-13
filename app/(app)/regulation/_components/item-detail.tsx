@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { isRealSendOn } from "../_adapters/email";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import type { FailureKey } from "../_lib/failure-streak";
 import { REG_STATUS_MEANING, designationPhaseText, isNoData, msdsHazard, type Judged, type RegStatus } from "../_lib/reg-status";
@@ -36,7 +35,7 @@ import {
 // "현재 적용 규제" 탭 오른쪽 품목 상세(2026-12-08, 71단계에 한눈에 보이게 다시 그림). 서버에서 그린다. 값은 ItemDetail·page.tsx 가 이미 읽은 것만.
 // 위에서 아래로:
 //  1. 이름 줄: 품목 이름 크게, 아래 작은 글씨 "다른 이름 · CAS · HS 10자리(/로)". 오른쪽 "최근 7일 변경 N건 ›"(0건이면 옅게), 그 아래 작은 링크
-//     (관련 법령 N개 보기 · 전체 변경 내역), 메일 알림 상태(받음·끔, 읽기만)와 환경설정 안내 한 줄(110단계 3번). 예전 정보 4칸(CAS·HS·용도·마지막 확인)은 없앴다(마지막 확인은 맨 아래).
+//     (관련 법령 N개 보기 · 전체 변경 내역). 예전 정보 4칸(CAS·HS·용도·마지막 확인)은 없앴다(마지막 확인은 맨 아래).
 //  2. "지금 알아둘 것" 띠(있을 때만, 71단계 보완): 국내 덤핑방지관세 줄 · 관보 무역위원회·덤핑 공고 · 지정 고시 시행 예정 ·
 //     미국 무역위원회 진행 중 사건, 오른쪽 끝 링크(↗). 그 밖의 해외 법령·관보 줄은 7번 해외 칸(item-glance.ts splitLawLines).
 //  3. 한눈에 칸 5개(수입할 때 꼭 · 용도에 따라 · 유해화학물질 · 해상 운송 · 소방 위험물). 누르면 아래 해당 묶음으로.
@@ -203,7 +202,7 @@ export function ItemDetailView({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-title leading-tight font-extrabold tracking-[-0.02em] text-ink">
-            {item.no}. {item.nameKo}
+            {item.nameKo}
           </h2>
           <p className="mt-1 text-body break-words text-muted tabular-nums">
             {otherNames.length > 0 && <b className="font-bold text-ink">{otherNames.join(" · ")}</b>}
@@ -258,12 +257,6 @@ export function ItemDetailView({
               전체 변경 내역
             </Link>
           </p>
-          <div className="flex flex-wrap justify-end gap-2">
-            {/* 알림 상태는 읽기만(110단계 3번). 켜고 끄기·품목 빼기는 환경설정 톱니 › 규제 */}
-            <span className="inline-flex items-center rounded-md border border-line bg-white px-2.5 py-1 text-body font-semibold text-ink">
-              {`메일 알림 · ${d.alertsEnabled ? "받음" : "끔"}${d.alertsEnabled && !isRealSendOn() ? " · 현재 모의 발송" : ""}`}
-            </span>
-          </div>
         </div>
       </div>
 

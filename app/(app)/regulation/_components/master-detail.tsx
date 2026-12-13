@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { REMOVED_LABEL, splitRemoved } from "../_lib/removed-item";
 import { LIST_ANCHOR } from "./pager";
 import { FitFrame } from "./fit-frame";
 import { RowKeys } from "./row-keys";
@@ -112,8 +113,13 @@ export function MasterDetail({
                       {!noItem &&
                         (r.itemNames && r.itemNames.length > 1 ? (
                           <span className={categoryColumn ? `min-w-0 ${WIDE_CELL}` : "min-w-0"} title={r.itemNames.join(", ")}>
-                            <span className="block truncate text-body leading-normal font-normal text-ink">{markNode(r.itemNames[0], highlight)}</span>
+                            <span className="block truncate text-body leading-normal font-normal text-ink">{markNode(splitRemoved(r.itemNames[0]).name, highlight)}</span>
                             <span className="block text-sub leading-normal text-muted">외 {r.itemNames.length - 1}개</span>
+                          </span>
+                        ) : typeof r.item === "string" && splitRemoved(r.item).removed ? (
+                          <span className={categoryColumn ? `min-w-0 ${WIDE_CELL}` : "min-w-0"} title={r.item}>
+                            <span className="block truncate text-body leading-normal font-normal text-ink">{markNode(splitRemoved(r.item).name, highlight)}</span>
+                            <span className="block text-sub leading-normal text-muted">{REMOVED_LABEL}</span>
                           </span>
                         ) : (
                           <span title={typeof r.item === "string" ? r.item : undefined} className={`min-w-0 truncate text-body leading-normal font-normal text-ink ${categoryColumn ? WIDE_CELL : ""}`}>{markNode(r.item, highlight)}</span>

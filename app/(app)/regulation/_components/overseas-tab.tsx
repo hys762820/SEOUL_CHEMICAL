@@ -35,18 +35,20 @@ export function OverseasTab({
   data,
   view,
   items,
+  removed,
   today,
   auAccessedOn,
 }: {
   data: OverseasPage;
   view: ViewState;
   items: { no: number; nameKo: string }[];
+  removed: Map<number, string>; // 뺀 품목 번호 → "이름 (뺀 품목)"
   today: string;
   auAccessedOn: string; // 호주 CC BY 표기 날짜(상세 맨 아래 출처)
 }) {
   const { rows, total, page, pageCount } = data;
   const terms = searchTerms(view.q);
-  const nameOf = new Map(items.map((it) => [it.no, it.nameKo]));
+  const nameOf = new Map([...removed, ...items.map((it) => [it.no, it.nameKo] as const)]);
   const sel = rows.find((r) => String(r.id) === view.sel) ?? rows[0] ?? null;
 
   // 화면에서 뺀 거르기(문서 종류·정렬)가 예전 주소로 걸려 왔을 때, 그리고 "새 문서만"(111단계)일 때 칩

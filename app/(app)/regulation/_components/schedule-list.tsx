@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { inRange, nearestFirst, type ScheduleItem, type ScheduleTone } from "../_lib/schedule-view";
-import { StatusBadge } from "./law-group-row";
+import { DdayBadge } from "./dday-badge";
 import { Marked } from "./marked";
 import { MD_BORDER, MD_FIT_HEIGHT, MD_HEAD_BG } from "./master-detail";
 import { LIST_ANCHOR, Pager } from "./pager";
@@ -24,11 +24,10 @@ const TAG: Record<ScheduleTone, string> = {
   foreign: "bg-[#dcefc6] text-[#4d7f17]",
 };
 
-/** 상세 화면의 D-N 배지와 같은 부품. 이 목록에서는 7일 이내만 남색 채움, 지난 것은 회색 */
+/** 상세 화면과 같은 D-N 배지. 지난 것은 회색 */
 function DayBadge({ days }: { days: number }) {
-  if (days > 0) return <StatusBadge s={{ kind: days <= 7 ? "soon" : "upcoming", date: null, dDay: days }} />;
-  const base = "inline-block rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
-  return days === 0 ? <span className={`${base} bg-brand-navy text-white`}>오늘</span> : <span className={`${base} bg-line-soft text-muted`}>{-days}일 지남</span>;
+  if (days >= 0) return <DdayBadge days={days} />;
+  return <span className="inline-block rounded-full bg-line-soft px-2 py-0.5 text-body font-semibold whitespace-nowrap text-muted">{-days}일 지남</span>;
 }
 
 export function ScheduleList({ items, view, terms }: { items: ScheduleItem[]; view: ViewState; terms: readonly string[] }) {
