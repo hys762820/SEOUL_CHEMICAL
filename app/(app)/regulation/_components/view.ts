@@ -236,8 +236,8 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.q) p.set("q", v.q);
   if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
   if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
-  // 품목 탭 왼쪽 목록·알림 받는 사람도 10줄씩 쪽 넘김(2026-12-05)
-  if ((v.tab === "items" || v.tab === "recipients") && v.page > 1) p.set("page", String(v.page));
+  // 품목 탭 왼쪽 목록 쪽 넘김(2026-12-05)
+  if (v.tab === "items" && v.page > 1) p.set("page", String(v.page));
   if (v.tab === "schedule") {
     if (v.range !== 30) p.set("range", String(v.range));
     if (v.month) p.set("month", v.month);

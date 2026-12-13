@@ -30,9 +30,6 @@ export const MD_COLS = "grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-0.5 md:max-
 const CHANGE_COLS = "grid grid-cols-[minmax(0,1fr)_min(32%,110px)] items-center gap-x-2 gap-y-0.5 @min-[380px]:grid-cols-[74px_minmax(0,1fr)_56px_102px] @min-[450px]:grid-cols-[74px_minmax(0,1fr)_var(--md-cat,78px)_var(--md-date,102px)] @min-[570px]:gap-x-4";
 const WIDE_CELL = "col-span-2 @min-[380px]:col-span-1";
 
-/** 품목 칸이 없는 표(알림 받는 사람): 이름 + 작은 줄 | 오른쪽 */
-export const MD_COLS_2 = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5";
-
 /** 한 줄의 모양(왼쪽 표) */
 export type MasterRow = {
   key: string; // ?sel= 값
@@ -61,7 +58,6 @@ export function MasterDetail({
   above,
   categoryColumn = false,
   dateBadge = false,
-  noItem = false,
   size,
   page,
   highlight = [],
@@ -78,7 +74,6 @@ export function MasterDetail({
   above?: ReactNode; // 왼쪽 상자 머리줄 위(조건 칩 등)
   categoryColumn?: boolean; // 변경 내역의 보조 문구를 별도 구분 열에 표시
   dateBadge?: boolean; // 날짜 옆에 D-N 배지가 붙는 목록(변경 내역): 1440px 화면에서 날짜 칸을 넓히고 구분 칸을 줄인다
-  noItem?: boolean; // 품목 칸 없이 두 칸(알림 받는 사람)
   size: number; // 지금 한 쪽 줄 수(?size=)
   page: number; // 지금 쪽(줄 수가 바뀌면 보던 첫 줄이 든 쪽으로)
 }) {
@@ -106,12 +101,11 @@ export function MasterDetail({
                       scroll={false}
                       data-row
                       aria-current={on ? "true" : undefined}
-                      className={`${categoryColumn ? `${CHANGE_COLS} py-1.5 @min-[380px]:py-2` : `${noItem ? MD_COLS_2 : MD_COLS} py-2`} min-h-[50px] px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                      className={`${categoryColumn ? `${CHANGE_COLS} py-1.5 @min-[380px]:py-2` : `${MD_COLS} py-2`} min-h-[50px] px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
                         on ? MD_SELECTED_BG : "hover:bg-canvas"
                       }`}
                     >
-                      {!noItem &&
-                        (r.itemNames && r.itemNames.length > 1 ? (
+                      {r.itemNames && r.itemNames.length > 1 ? (
                           <span className={categoryColumn ? `min-w-0 ${WIDE_CELL}` : "min-w-0"} title={r.itemNames.join(", ")}>
                             <span className="block truncate text-body leading-normal font-normal text-ink">{markNode(splitRemoved(r.itemNames[0]).name, highlight)}</span>
                             <span className="block text-sub leading-normal text-muted">외 {r.itemNames.length - 1}개</span>
@@ -123,7 +117,7 @@ export function MasterDetail({
                           </span>
                         ) : (
                           <span title={typeof r.item === "string" ? r.item : undefined} className={`min-w-0 truncate text-body leading-normal font-normal text-ink ${categoryColumn ? WIDE_CELL : ""}`}>{markNode(r.item, highlight)}</span>
-                        ))}
+                        )}
                       <span className="min-w-0">
                         <span lang={r.titleLang} title={r.title} className={`${categoryColumn ? "line-clamp-2 break-keep [overflow-wrap:anywhere]" : "block truncate"} text-body leading-normal font-normal text-ink`}>
                           <Marked text={r.title} terms={highlight} />
@@ -135,7 +129,7 @@ export function MasterDetail({
                           {markNode(r.sub, highlight)}
                         </span>
                       )}
-                      {r.date ? <span className={`${categoryColumn ? WIDE_CELL : ""} min-w-0 ${categoryColumn ? "text-sub" : "text-body"} text-ink tabular-nums ${noItem ? "text-right whitespace-nowrap" : "break-keep [overflow-wrap:anywhere] md:text-right"}`}>{r.date}</span> : <span />}
+                      {r.date ? <span className={`${categoryColumn ? WIDE_CELL : ""} min-w-0 ${categoryColumn ? "text-sub" : "text-body"} text-ink tabular-nums break-keep [overflow-wrap:anywhere] md:text-right`}>{r.date}</span> : <span />}
                     </Link>
                     {/* 좁은 화면: 고른 줄 바로 아래 상세 */}
                     {r.key === mobileOpenKey && <div className="border-t border-line-soft bg-white px-4 py-4 [overflow-wrap:anywhere] md:hidden">{detail}</div>}
@@ -172,13 +166,13 @@ function anchorOf(rows: MasterRow[], explicitKey: string | null, size: number, p
 }
 
 /** 머리줄: 품목 | 이름 | 날짜 칸 이름(거르기 단추가 들어간다) */
-export function MasterHead({ item, title, category, date, noItem = false }: { category?: ReactNode; item?: ReactNode; title: ReactNode; date?: ReactNode; noItem?: boolean }) {
+export function MasterHead({ item, title, category, date }: { category?: ReactNode; item?: ReactNode; title: ReactNode; date?: ReactNode }) {
   return (
-    <div data-list-head className={`${category ? CHANGE_COLS : noItem ? MD_COLS_2 : MD_COLS} rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2.5 text-body font-semibold text-muted`}>
-      {!noItem && <div className={category ? `min-w-0 ${WIDE_CELL}` : "min-w-0"}>{item}</div>}
+    <div data-list-head className={`${category ? CHANGE_COLS : MD_COLS} rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2.5 text-body font-semibold text-muted`}>
+      <div className={category ? `min-w-0 ${WIDE_CELL}` : "min-w-0"}>{item}</div>
       <div className="min-w-0">{title}</div>
       {category && <div className="min-w-0">{category}</div>}
-      <div className={category ? `${WIDE_CELL} min-w-0 text-right` : noItem ? "text-right" : "md:text-right"}>{date}</div>
+      <div className={category ? `${WIDE_CELL} min-w-0 text-right` : "md:text-right"}>{date}</div>
     </div>
   );
 }

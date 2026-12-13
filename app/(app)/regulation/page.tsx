@@ -300,7 +300,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           auAccessedOn={overseasSummary.auAccessedOn ?? today}
         />
       )}
-      {view.tab === "recipients" && <RecipientsTab recipients={recipients} view={view} />}
+      {view.tab === "recipients" && <RecipientsTab recipients={recipients} />}
       <FailurePopup failures={popupFailures(streaks, items)} today={today} />
       {/* 맨 아래 출처(모든 탭 같은 한 줄 + 참고용 안내 + 펼치면 국내·해외 출처·라이선스, site-sources.tsx) */}
       <SiteSources auAccessedOn={overseasSummary.auAccessedOn ?? today} billCheckedOn={await loadBillCheckedOn(db)} />
