@@ -23,6 +23,7 @@ import type { PlaceSetting } from "./_lib/place-check";
 import { readDepots, removeDepotRow, writeDepot } from "./_lib/depot-db";
 import type { Depot } from "./_lib/depots";
 import type { LockRows } from "./_lib/lock-rows";
+import { liveStops } from "./_lib/locks";
 import { ackChanges, listChanges } from "./_lib/changes-db";
 import type { DeliveryChange } from "./_lib/changes";
 import { addressCandidates } from "./_lib/address";
@@ -425,7 +426,8 @@ async function keepLockedDates(changes: StoreChanges, who: string): Promise<{ ch
   if (!changes.dates.remove.length) return { changes, kept: {} };
   const now = await readStore();
   const locks = { ...now.locks, ...changes.locks };
-  const locked = new Set(Object.values(locks).flatMap((list) => list.flatMap((l) => l.stops.flatMap((s) => s.keys))));
+  // [빼기]로 뺀 곳은 대기 목록으로 돌아간 곳이라 지워도 된다
+  const locked = new Set(Object.values(locks).flatMap((list) => list.flatMap((l) => liveStops(l).flatMap((s) => s.keys))));
   const kept = changes.dates.remove.filter((k) => locked.has(k));
   if (!kept.length) return { changes, kept: {} };
   console.warn(`[배차] 확정 운행에 든 배송일 ${kept.length}건 지우기를 막음 (${who}): ${kept.slice(0, 10).join(", ")}`);
