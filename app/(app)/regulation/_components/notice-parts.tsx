@@ -9,8 +9,7 @@ import type { LawItems } from "../_lib/change-words";
 import { loadNoticeContent } from "../_lib/notice-actions";
 import { noticeEvent, GAZETTE_DUE_TEXT, noticeState, noticeStateText } from "../_lib/notice-view";
 import type { NoticeState, NoticeView } from "../_lib/notice-view";
-import { AppliesBadge } from "./applies-badge";
-import { APPLIES_MEANING } from "../_lib/applicability";
+import { AppliesExtra, AppliesValue } from "./applies-value";
 import { RelatedList } from "./change-item";
 import { SourceLink } from "./list-parts";
 import { DateBoxes, DetailSection, DetailSource, DetailTags, DetailTitle } from "./master-detail";
@@ -174,10 +173,8 @@ export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; r
           <p>마감 후 같은 이름으로 처음 공포·발령된 문서입니다. 이 예고가 확정됐는지는 두 원문을 대조하세요.</p>
         </DetailSection>
       )}
-      <DetailSection title="적용 여부">
-        <p>
-          <AppliesBadge applies={n.applies} /> <span className="text-ink">{APPLIES_MEANING[n.applies]}</span>
-        </p>
+      <DetailSection title="적용 여부" titleExtra={<AppliesExtra applies={n.applies} lawName={n.lawName} />}>
+        <AppliesValue applies={n.applies} lawName={n.lawName} />
       </DetailSection>
       <DetailSection title="관련 품목">
         <RelatedList related={related} view={view} />

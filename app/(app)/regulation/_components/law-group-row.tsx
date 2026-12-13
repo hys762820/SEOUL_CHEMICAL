@@ -7,7 +7,7 @@
 
 import Link from "next/link";
 import type { LawGroup, LawStatus } from "../_lib/law-groups";
-import { AppliesBadge } from "./applies-badge";
+import { AppliesExtra, AppliesValue } from "./applies-value";
 import { DateCell, Meta } from "./list-parts";
 import { NoticeList, NoticeOpenLine } from "./notice-parts";
 import { BillList } from "./bill-parts";
@@ -58,11 +58,10 @@ export function LawGroupDetail({ g, today, compact = false }: { g: LawGroup; tod
               ]}
             />
           </div>
-          <DetailSection title="적용 여부">
-            <p>
-              <AppliesBadge applies={g.applies} />
-              {g.appliesNote && <span className="ml-1.5 text-ink">{g.appliesNote}</span>}
-            </p>
+          {/* 따로 적은 설명(appliesNote)은 (i)에 넣지 않고 예전처럼 글로 보인다 */}
+          <DetailSection title="적용 여부" titleExtra={<AppliesExtra applies={g.applies} lawName={g.name} />}>
+            <AppliesValue applies={g.applies} lawName={g.name} />
+            {g.appliesNote && <p className="mt-0.5 text-ink">{g.appliesNote}</p>}
           </DetailSection>
           {/* 관련 품목 전부(잘리지 않게). 이름을 누르면 품목 상세 */}
           <div>

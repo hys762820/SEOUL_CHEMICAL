@@ -254,7 +254,7 @@ export type SubstanceProduct = {
   /** 고시에 적힌 조건 원문. 없으면 null */
   condition: string | null;
   /** 우리 제품에 적용되는지: 제품 함량 정보가 없으면 늘 확인 필요 */
-  product: { status: "확인 필요" | "비해당"; text: string };
+  product: { status: "확인 필요" | "비해당"; /** 상세 요약 칸의 짧은 한 줄(온전한 설명은 text) */ short: string; text: string };
 };
 
 export type DesignationChangeKind = "지정" | "기준 변경" | "해제";
@@ -289,13 +289,14 @@ export function judgeDesignationChange(basis: string, effectiveOn: string | null
     return {
       substance,
       condition,
-      product: { status: "확인 필요", text: "이 고시에서 빠졌습니다. 다른 고시·법령의 규제가 남아 있는지는 따로 확인해 주세요." },
+      product: { status: "확인 필요", short: "다른 규제가 남았는지 확인", text: "이 고시에서 빠졌습니다. 다른 고시·법령의 규제가 남아 있는지는 따로 확인해 주세요." },
     };
   return {
     substance,
     condition,
     product: {
       status: "확인 필요",
+      short: condition ? "제품 함량을 기준과 비교" : "고시 원문의 조건 확인",
       text: condition ? "우리 제품의 함량 정보가 없어 적용 여부를 정하지 않았습니다. 제품 시험성적서·MSDS 의 함량과 비교해 주세요." : "제품에 바로 적용되는지는 고시 원문의 조건을 확인해 주세요.",
     },
   };

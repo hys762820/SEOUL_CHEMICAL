@@ -470,6 +470,8 @@ export function ChangesTab({
         view,
         sourceLink: sourceLinkFor(sel),
         versionLinks: versionLinksFor(sel),
+        // 정정 공고는 제목에 든 감시 법령, 규제 줄(세관장확인)은 항목 앞의 법령 이름
+        appliesLaw: sel.source !== "law" ? sel.field : sel.field === GAZETTE_CORRECTION_FIELD ? gazetteLawName(sel.nameKo ?? "") : sel.nameKo,
         versions,
         openVersion: data.selIsOld === true,
         groupFold,

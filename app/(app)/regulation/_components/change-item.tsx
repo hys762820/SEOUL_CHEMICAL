@@ -11,7 +11,6 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { APPLIES_MEANING } from "../_lib/applicability";
 import { hazmatKind } from "../_lib/hazmat-view";
 import { designationBasisText, isDesignationBasisField, isDesignationField } from "../_lib/designation-view";
 import { StatusBadge } from "./law-group-row";
@@ -21,7 +20,7 @@ import { diffLines, isLong } from "../_lib/line-diff";
 import { billProgressParts } from "../_lib/bill-view";
 import { versionLines, versionPairLabels } from "../_lib/law-in-force";
 import type { ChangeRow } from "../_lib/screen-data";
-import { AppliesBadge } from "./applies-badge";
+import { AppliesExtra, AppliesValue, BadgeExtra, ShortValue } from "./applies-value";
 import { changeInfo } from "./change-info";
 import { effectiveLabel, hasTransition, judgeDesignationChange, phaseOf } from "../_lib/reg-status";
 import { Fold } from "./fold";
@@ -149,6 +148,7 @@ export function ChangeDetailBody({
   view,
   sourceLink = null,
   versionLinks = null,
+  appliesLaw = null,
   detail,
   pending = false,
   versions,
@@ -164,6 +164,7 @@ export function ChangeDetailBody({
   sourceLink?: { label: string; url: string } | null; // 원문 링크(도착지 이름, 예: "시행령 원문")
   /** 법령 판 줄: 제목 옆에 둘 그 공포 판 원문 + sourceLink 를 아래 줄에서 부를 이름(없으면 sourceLink 이름 그대로). 판 번호가 없으면 null */
   versionLinks?: { version: { label: string; url: string }; currentLabel: string | null } | null;
+  appliesLaw?: string | null; // "용도에 따라" 문장을 찾을 법령 이름(applicability.ts conditionOfLaw)
   detail: ChangeDetail | null; // 서버가 읽은 원문 글(못 읽으면 null)
   pending?: boolean; // 원문 글을 읽는 중
   versions: VersionItem[]; // 법령 "개정" 줄의 판들(최근 판 먼저, 하나면 하나). 다른 줄은 빈 목록
@@ -187,14 +188,6 @@ export function ChangeDetailBody({
     (!info.isLaw || desig) && c.itemNo != null ? { all: false, reason: "", items: [{ no: c.itemNo, nameKo: itemName ?? c.nameKo ?? "", reason: "" }] } : null;
   const shownRelated = info.isLaw && !desig ? related : itemRelated;
   const reasons = relatedReasons(shownRelated);
-  // 적용 설명 글은 (i) 안으로
-  const appliesNote = [
-    APPLIES_MEANING[c.applies],
-    c.applies === "용도에 따라" ? "식품·의약품 원료처럼 쓰는 용도에 따라 적용돼요." : null,
-    detail?.appliesNote ?? null,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
   const phase = phaseOf(c.effectiveOn, today);
   const effLabel = effectiveLabel(parseLawVersionText(c.afterValue)?.revisionType, c.effectiveOn, today);
   const dateBoxes = info.isBill
@@ -215,20 +208,12 @@ export function ChangeDetailBody({
     ...dateBoxes,
     judged ? {
       label: "우리 제품 적용",
-      value: (
-        <span className="inline-flex items-center">
-          <AppliesBadge applies="확인 필요" />
-          <InfoTip label="우리 제품 적용" text={judged.product.text} />
-        </span>
-      ),
+      labelExtra: <BadgeExtra applies="확인 필요" label="우리 제품 적용" tip={judged.product.text} />,
+      value: <ShortValue text={judged.product.short} />,
     } : {
       label: "적용 여부",
-      value: (
-        <span className="inline-flex items-center">
-          <AppliesBadge applies={c.applies} />
-          <InfoTip label="적용 여부" text={appliesNote} />
-        </span>
-      ),
+      labelExtra: <AppliesExtra applies={c.applies} lawName={appliesLaw} note={detail?.appliesNote} />,
+      value: <AppliesValue applies={c.applies} lawName={appliesLaw} note={detail?.appliesNote} />,
     },
   ];
 
@@ -260,7 +245,7 @@ export function ChangeDetailBody({
         <DetailTitle title={info.name} />
         {titleLink && <DetailLinks links={[titleLink]} />}
       </div>
-      <SummaryBoxes boxes={boxes} />
+      <SummaryBoxes boxes={boxes} wideLast={judged != null} />
       <div className="mb-3">
         <RelatedTags related={shownRelated} view={view} max={8} extra={reasons ? <InfoTip label="관련 품목" text={reasons} /> : null} />
       </div>

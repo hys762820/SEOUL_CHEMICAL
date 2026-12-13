@@ -229,12 +229,20 @@ export function DateBoxes({ boxes }: { boxes: { label: string; value: ReactNode;
 /**
  * 한눈에 보는 칸(2026-12-12): 공포일 · 시행일(D-N) · 적용 여부처럼 같은 폭의 작은 칸을 한 줄로(휴대폰 폭은 두 칸씩)
  */
-export function SummaryBoxes({ boxes }: { boxes: { label: string; value: ReactNode; badge?: ReactNode }[] }) {
+/** wideLast: 마지막 칸 제목이 길 때(지정 고시 "우리 제품 적용") 첫 칸을 줄이고 마지막 칸을 넓혀 1280 화면에서도 배지가 제목 옆에 들어가게 */
+export function SummaryBoxes({ boxes, wideLast = false }: { boxes: { label: string; labelExtra?: ReactNode; value: ReactNode; badge?: ReactNode }[]; wideLast?: boolean }) {
   return (
-    <div className={`mb-3 grid grid-cols-2 gap-2 ${boxes.length >= 3 ? "sm:grid-cols-3" : ""}`}>
+    <div className={`mb-3 grid grid-cols-2 gap-2 ${boxes.length < 3 ? "" : wideLast ? "sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.2fr)]" : "sm:grid-cols-3"}`}>
       {boxes.map((b) => (
         <div key={b.label} className="min-w-0 rounded-md bg-canvas px-3 py-2 [overflow-wrap:anywhere]">
-          <p className="text-sub font-semibold text-muted">{b.label}</p>
+          {b.labelExtra ? (
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sub font-semibold text-muted">
+              <p>{b.label}</p>
+              {b.labelExtra}
+            </div>
+          ) : (
+            <p className="text-sub font-semibold text-muted">{b.label}</p>
+          )}
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body font-semibold text-ink tabular-nums">
             {b.value}
             {b.badge}
@@ -267,10 +275,17 @@ export function DetailLinks({ links }: { links: { label: string; url: string }[]
 }
 
 /** 상세 한 칸(작은 남색 제목 + 내용) */
-export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
+export function DetailSection({ title, titleExtra, children }: { title: string; titleExtra?: ReactNode; children: ReactNode }) {
   return (
     <section className="mb-4 text-body text-ink">
-      <h3 className="mb-1 text-body font-bold text-brand-navy">{title}</h3>
+      {titleExtra ? (
+        <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-2">
+          <h3 className="text-body font-bold text-brand-navy">{title}</h3>
+          {titleExtra}
+        </div>
+      ) : (
+        <h3 className="mb-1 text-body font-bold text-brand-navy">{title}</h3>
+      )}
       {children}
     </section>
   );
