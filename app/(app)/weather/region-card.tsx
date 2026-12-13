@@ -188,9 +188,7 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
           <span className="wx-no">3</span>묶음 발송
         </b>
       </div>
-      {/* 2026-12-12: 빠른 선택은 '빠른 선택' 이름표 + 네모난 회색 단추로, 담은 지역 칩(흰 카드)과 모양을 다르게 */}
       <div className="bd-quick" id="bdQuick">
-        <span className="bd-lbl">빠른 선택</span>
         {(
           [
             ["all", "발송 준비 전체"],
@@ -223,7 +221,7 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
             <b>선택한 묶음이 없습니다</b>
             <span>
               발송 준비 지역 타일의 ○를 누르거나
-              <br />위 빠른 선택으로 한 번에 담아 보세요.
+              <br />위 버튼으로 한 번에 담아 보세요.
             </span>
           </div>
         }
