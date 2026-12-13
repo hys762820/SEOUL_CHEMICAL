@@ -9,7 +9,7 @@
 // - 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않는다.
 // 로그와 결과에는 키, DB 주소 같은 비밀 값을 넣지 않는다(요청 주소는 키를 가린 것만 쓴다).
 
-import { ABORTED_ERROR, DOMESTIC_MAIL_LIMIT_MS, DOMESTIC_STEP_LIMIT_MS, DOMESTIC_TIME_SKIP_NOTE, checkRunNote, closeStaleRuns, finishCheckRun, loadLastMail, loadMissedChanges, loadMissedNotices, startCheckRun, type MissedRow, type StepTime } from "./check-run-record";
+import { ABORTED_ERROR, DOMESTIC_MAIL_LIMIT_MS, DOMESTIC_STEP_LIMIT_MS, DOMESTIC_TIME_SKIP_NOTE, checkRunNote, closeStaleRuns, finishCheckRun, loadLastMail, loadToldFailures, loadMissedChanges, loadMissedNotices, startCheckRun, type MissedRow, type StepTime } from "./check-run-record";
 import { NO_RECIPIENT_NOTE, planNotify, sentOutcome } from "./alert-outcome";
 import { changeAlertsOff, noticeAlertsOff } from "./alert-scope";
 import { getFoodAdditiveAdapter } from "../_adapters/food-additive";
@@ -75,6 +75,7 @@ import { QUOTA_TABLE_LABEL, TARIFF_QUOTA_LAW, loadQuotaHits, quotaChangeNotice, 
 import { DESIGNATION_RUN_SOURCE, checkDesignations, designationNote, loadDesignationState, newDesignationChanges } from "./chem-designation";
 import { loadLawItems } from "./law-items";
 import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
+import { TELL_AGAIN_DAYS, failureId, failuresToTell, type ToldFailure } from "./failure-mail";
 import { failureNotice, safeItem } from "./failure-cause";
 import { getLawmakingAdapter, LawmakingAccessError, noticePageUrl } from "../_adapters/lawmaking";
 import type { AlertLawNotice } from "./alert";
@@ -175,7 +176,7 @@ const CHEM_SOURCES = CHEM_SOURCE_LIST;
 export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResult> {
   const log = opts.log ?? console.log;
   const startedAt = new Date();
-  const rec: CheckRecorder = { startedAt, t0: Date.now(), id: null, steps: [], lanes: [], mailNote: "", mailedUpTo: null, mailedNoticesUpTo: null, extra: "" };
+  const rec: CheckRecorder = { startedAt, t0: Date.now(), id: null, steps: [], lanes: [], mailNote: "", mailedUpTo: null, mailedNoticesUpTo: null, toldFailures: [], extra: "" };
   const writing = !(opts.dryRun ?? false) && getCustomsRequirementsAdapter().source === "real";
   const db = writing ? createSupabaseAdminClient() : null;
   if (db) {
@@ -197,7 +198,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 }
 
-type CheckRecorder = { startedAt: Date; t0: number; id: number | null; steps: StepTime[]; lanes: { name: string; seconds: number }[]; mailNote: string; mailedUpTo: number | null; mailedNoticesUpTo: number | null; extra: string };
+type CheckRecorder = { startedAt: Date; t0: number; id: number | null; steps: StepTime[]; lanes: { name: string; seconds: number }[]; mailNote: string; mailedUpTo: number | null; mailedNoticesUpTo: number | null; toldFailures: string[]; extra: string };
 
 const secSince = (t: number) => Math.round((Date.now() - t) / 100) / 10;
 
@@ -220,7 +221,7 @@ async function endCheckRun(db: SupabaseClient | null, rec: CheckRecorder, fatal:
   // 113단계: 단계는 묶음이 끝난 차례가 아니라 예전 순서로, 묶음 시간도 같이
   const steps = [...rec.steps].sort((x, y) => stepOrder(x.name) - stepOrder(y.name));
   const lanes = [...rec.lanes].sort((x, y) => x.name.localeCompare(y.name));
-  const note = checkRunNote({ steps, lanes, totalSeconds: secSince(rec.t0), mailNote: rec.mailNote, mailedUpTo: rec.mailedUpTo, mailedNoticesUpTo: rec.mailedNoticesUpTo, extra: rec.extra });
+  const note = checkRunNote({ steps, lanes, totalSeconds: secSince(rec.t0), mailNote: rec.mailNote, mailedUpTo: rec.mailedUpTo, mailedNoticesUpTo: rec.mailedNoticesUpTo, toldFailures: rec.toldFailures, extra: rec.extra });
   const error = [fatal ? `멈춤: ${fatal}` : "", failed.length ? `실패한 단계: ${failed.join(", ")}` : "", skippedNames.length ? `${DOMESTIC_TIME_SKIP_NOTE}: ${skippedNames.join(", ")}` : ""]
     .filter(Boolean)
     .join("\n");
@@ -857,7 +858,19 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       const hit = items.find((it) => it.cas === key || it.hsk10.some((h) => h.code === key));
       return hit ? `${hit.no}. ${hit.nameKo}` : safeItem(key);
     };
-    const alertFailures: AlertFailure[] = streaks.map((st) => ({
+    // 2026-12-13: 이미 메일로 알린 장애(같은 출처·품목·원인)는 7일 동안 다시 넣지 않는다(failure-mail.ts). 기록을 못 읽으면 거르지 않고 넣는다
+    let told: ToldFailure[] = [];
+    if (db && streaks.length > 0) {
+      try {
+        told = await loadToldFailures(db, startedAt);
+      } catch (e) {
+        log(`주의: 이미 알린 장애를 읽지 못해 모두 넣습니다: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    const oldestRunDay = pastRuns.length ? seoulDate(new Date(Math.min(...pastRuns.map((r) => Date.parse(r.startedAt))))) : null;
+    const tellStreaks = failuresToTell(streaks, told, seoulDate(startedAt), oldestRunDay);
+    if (tellStreaks.length < streaks.length) log(`이미 메일로 알린 장애 ${streaks.length - tellStreaks.length}곳은 이번 메일에서 뺐습니다(${TELL_AGAIN_DAYS}일마다 한 번).`);
+    const alertFailures: AlertFailure[] = tellStreaks.map((st) => ({
       ...failureNotice(st, itemLabel(st.key)),
       days: st.days,
       firstDay: st.firstDay,
@@ -996,6 +1009,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       notifyNote = outcome.note;
       // 112단계: 보낸 것으로 친 메일이면 지금까지의 변경 내역 줄 번호를 묶음 기록에 남긴다(다음 메일은 그 뒤 줄만 다시 본다)
       if (outcome.sent && db && !dryRun) {
+        rec.toldFailures = tellStreaks.map(failureId);
         rec.mailedUpTo = await maxChangeId(db).catch(() => null);
         rec.mailedNoticesUpTo = await maxNoticeId(db).catch(() => null);
       }

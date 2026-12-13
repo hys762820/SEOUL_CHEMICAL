@@ -8,8 +8,7 @@ export function ddayTone(days: number | null): string {
   return `border bg-white ${days != null && days <= SOON_DAYS ? "border-brand-sky text-[#13739f]" : "border-brand-navy text-brand-navy"}`;
 }
 
-/** "D-5"(당일은 "오늘"). small = 변경 내역 목록 날짜 옆 작은 배지 */
-export function DdayBadge({ days, small = false }: { days: number; small?: boolean }) {
-  const size = small ? "px-1.5 text-tag leading-[14px]" : "w-fit px-2 py-0.5 text-body";
-  return <span className={`inline-block rounded-full font-semibold whitespace-nowrap ${size} ${ddayTone(days)}`}>{days === 0 ? "오늘" : `D-${days}`}</span>;
+/** "D-5"(당일은 "오늘"). 상세와 시행·대응 일정 목록에만 쓴다(왼쪽 목록에는 두지 않음) */
+export function DdayBadge({ days }: { days: number }) {
+  return <span className={`inline-block w-fit rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap ${ddayTone(days)}`}>{days === 0 ? "오늘" : `D-${days}`}</span>;
 }

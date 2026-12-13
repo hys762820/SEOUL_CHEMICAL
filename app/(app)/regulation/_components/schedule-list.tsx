@@ -35,12 +35,12 @@ export function ScheduleList({ items, view, terms }: { items: ScheduleItem[]; vi
   const pageCount = Math.max(1, Math.ceil(shown.length / view.size));
   const page = Math.min(view.page, pageCount);
   const rows = shown.slice((page - 1) * view.size, page * view.size);
-  const head = view.day ? "고른 날 일정" : SCHEDULE_RANGES.find((r) => r.range === view.range)!.head;
   const [, m, d] = (view.day ?? "").split("-").map(Number);
+  const head = view.day ? `${m}월 ${d}일 일정` : SCHEDULE_RANGES.find((r) => r.range === view.range)!.head;
 
   return (
     <section id={LIST_ANCHOR} aria-label="일정 목록" data-list-box className={`flex min-w-0 scroll-mt-4 flex-col rounded-card border ${MD_BORDER} bg-white shadow-card ${MD_FIT_HEIGHT}`}>
-      <div data-list-head className={`flex items-center justify-between gap-2 rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2.5 text-body font-semibold text-muted`}>
+      <div data-list-head className={`flex items-center gap-1 rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2.5 text-body font-semibold text-muted`}>
         <h2 className="min-w-0 truncate tabular-nums">
           {head} · {shown.length}건
         </h2>
@@ -48,10 +48,11 @@ export function ScheduleList({ items, view, terms }: { items: ScheduleItem[]; vi
           <Link
             href={viewHref(view, { day: null, month: view.month ?? view.day.slice(0, 7) })}
             scroll={false}
-            aria-label={`${m}월 ${d}일 풀기`}
-            className="shrink-0 rounded font-semibold text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+            aria-label={`${m}월 ${d}일 고르기 풀기`}
+            title="날짜 고르기 풀기"
+            className="-my-1 inline-grid size-7 shrink-0 place-items-center rounded text-body text-muted hover:bg-white hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
-            {m}월 {d}일 ✕
+            ✕
           </Link>
         )}
       </div>
