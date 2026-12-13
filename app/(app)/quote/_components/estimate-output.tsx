@@ -237,7 +237,7 @@ export function FaxButton({
             setOpen(true);
           }}
         >
-          <FaxIcon /> {pdfBusy ? "만드는 중" : "FAX 보내기"}
+          <FaxIcon /> {pdfBusy ? "만드는 중…" : "FAX 보내기"}
         </button>
         {onPdf && (
           <>
@@ -344,7 +344,7 @@ export function AskSent({ detail, busy = false, onYes, onNo }: { detail: string;
       <p className="mt-0.5 break-words text-muted">{detail}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" disabled={busy} className={primaryButtonClass} onClick={onYes}>
-          {busy ? "기록하는 중" : "보냈음, 견적서 발송 체크"}
+          {busy ? "기록하는 중…" : "보냈음, 견적서 발송 체크"}
         </button>
         <button type="button" disabled={busy} className={buttonClass} onClick={onNo}>
           아직 안 보냄

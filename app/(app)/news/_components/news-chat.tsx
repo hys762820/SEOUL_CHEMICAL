@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { askNewsAction, type ChatReply } from "../_lib/chat-actions";
 import { CHAT_QUESTION_MAX, safeHref } from "../_lib/chat";
+import { buttonClass } from "@/lib/shared/button-style";
 
 type OkReply = Extract<ChatReply, { ok: true }>;
 type Message =
@@ -233,9 +234,9 @@ export function NewsChat() {
           <button
             type="submit"
             disabled={pending || input.trim().length < 2}
-            className="cursor-pointer rounded-lg bg-brand-navy px-4 py-2.5 text-body font-bold whitespace-nowrap text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-40"
+            className={buttonClass("lg", "primary")}
           >
-            {pending ? "답 기다리는 중" : "보내기"}
+            {pending ? "답 기다리는 중…" : "보내기"}
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-faint">
@@ -412,7 +413,8 @@ function Answer({
               type="button"
               disabled={disabled}
               onClick={onRetryChinese}
-              className="cursor-pointer rounded-lg border border-red-700 bg-white px-2.5 py-1 text-body font-bold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-40"
+              // '중국 원문 뉴스 전용'은 화면 전체에서 빨간색으로 구분한다(단추·딱지·답 테두리). 지우기가 아니지만 같은 빨간 테두리 모양을 빌린다
+              className={`${buttonClass("md", "danger")} !h-auto min-h-8 py-1 !whitespace-normal`}
             >
               중국 원문 뉴스 전용으로 다시 찾기
             </button>

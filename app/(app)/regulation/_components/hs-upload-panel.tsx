@@ -18,6 +18,7 @@ import {
   startHsUploadAction,
 } from "../_lib/hs-upload-actions";
 import type { HsCheck, HsListStatus } from "../_lib/hs-upload";
+import { buttonClass } from "@/lib/shared/button-style";
 
 const BUCKET = "regulation-hs-files";
 const MAX = 20 * 1024 * 1024;
@@ -139,7 +140,7 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className="rounded-md border border-brand-navy px-2.5 py-1 text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+            className={buttonClass("md", "outline")}
           >
             {open ? "닫기" : "새 파일 올리기"}
           </button>
@@ -178,7 +179,7 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
               type="button"
               onClick={doCheck}
               disabled={!file || busy}
-              className="rounded-md border border-brand-navy px-3 py-1 text-body font-semibold text-brand-navy hover:bg-canvas disabled:opacity-40"
+              className={buttonClass("md", "outline")}
             >
               확인
             </button>
@@ -191,7 +192,7 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
               type="button"
               onClick={doSave}
               disabled={!canSave || busy}
-              className="rounded-md bg-brand-navy px-4 py-1.5 text-body font-bold text-white hover:bg-brand-navy-hover disabled:opacity-40"
+              className={buttonClass("lg", "primary")}
             >
               저장
             </button>

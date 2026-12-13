@@ -1,11 +1,15 @@
 // 배차 화면에서 같이 쓰는 모양.
 
+import { buttonClass } from "@/lib/shared/button-style";
+
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky";
 
+// 버튼은 팀 공용 규격(lib/shared/button-style.ts, UI 통일 2026-12-13)을 쓴다. 이름은 예전 그대로 둔다.
+//   primary 남색 채움 32px · secondary 회색 테두리 32px · small 빽빽한 줄의 작은 회색 28px(예전 약 24px)
 export const btn = {
-  primary: `cursor-pointer rounded-md bg-brand-navy px-4 py-2 text-body font-bold text-white hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
-  secondary: `cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 text-body font-semibold text-brand-navy hover:bg-brand-sky-pale disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
-  small: `cursor-pointer rounded border border-line bg-white px-2 py-0.5 text-sub font-semibold text-muted hover:bg-brand-sky-pale hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
+  primary: buttonClass("md", "primary"),
+  secondary: buttonClass("md", "secondary"),
+  small: buttonClass("sm", "secondary"),
 };
 
 /** 마우스를 올리면 보이는 지우기 ✕ (부모에 group). 배차 화면 날짜 목록·관리자 모드 날짜 버튼에 같이 쓴다 */

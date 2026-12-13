@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { LIST_DEFAULT_PERIOD, rangeButtonText, viewHref } from "./view";
 import type { ViewState } from "./view";
+import { buttonClass } from "@/lib/shared/button-style";
 
 /** 날짜 칸 범위(연도 4자리) */
 export const DATE_MIN = "2000-01-01";
@@ -76,7 +77,7 @@ export function RangeForm({ view, onDone, className = "", id }: { view: ViewStat
         <button
           type="submit"
           disabled={badRange || reversed}
-          className="rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-40"
+          className={buttonClass("md", "primary")}
         >
           적용
         </button>

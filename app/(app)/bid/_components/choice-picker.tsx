@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/lib/shared/button-style";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -137,7 +138,7 @@ export function ChoicePicker({ groups, path, baseQuery, firstBoundQuery }: Props
               <button type="button" onClick={() => setOpen(false)} className="text-sub font-semibold text-muted underline">
                 취소
               </button>
-              <button type="button" onClick={apply} className="h-8 rounded-md bg-brand-navy px-3 text-body font-bold text-white hover:bg-brand-navy-hover">
+              <button type="button" onClick={apply} className={buttonClass("md", "primary")}>
                 적용
               </button>
             </div>

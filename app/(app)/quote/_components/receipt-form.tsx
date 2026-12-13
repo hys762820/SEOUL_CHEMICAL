@@ -855,7 +855,7 @@ export function ReceiptForm({ today }: { today: string }) {
               ) : (
                 // 마지막 단계에서는 다음 대신 저장 버튼을 둔다. 저장하면 '견적서 보기' 창이 뜬다.
                 <button type="button" className={smallPrimaryButtonClass} disabled={saving || loading} onClick={() => save()}>
-                  {saving ? "저장 중" : "작성 완료"}
+                  {saving ? "저장 중…" : "작성 완료"}
                 </button>
               )}
             </div>

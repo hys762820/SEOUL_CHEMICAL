@@ -9,6 +9,7 @@
 // 입찰은 2026-12-12(sanghyeop, 병합 담당 승인)부터 연동: 품목 켜기 = 수집(bid_items), 품목 추가는 입찰 탭에 있던 것과 같은 찾기·번호 확인(bid-add-panel.tsx),
 // 입찰 품목은 지우지 않고 끄기만 한다. 입찰 탭 위에 수집 반영 안내 한 줄을 둔다. 입찰 탭의 '품목 관리' 화면은 없앴다.
 
+import { SearchField } from "@/lib/shared/ui/search-field";
 import { useMemo, useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import { GearIcon, Modal } from "../../quote/_components/modal";
@@ -184,17 +185,7 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
             <button type="button" aria-expanded={adding} onClick={() => setAdding((v) => !v)} className={smallButtonClass}>
               {adding ? "추가 닫기" : "+ 품목 추가"}
             </button>
-            <label className="relative w-[220px] max-w-full max-[640px]:flex-1">
-              <SearchIcon />
-              <input
-                type="search"
-                aria-label="품목·키워드 찾기"
-                placeholder="품목·키워드 찾기"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className={`${smallInputClass} w-full pl-8`}
-              />
-            </label>
+            <SearchField className="w-[220px] max-w-full max-[640px]:flex-1" placeholder="품목·키워드 찾기" value={query} onChange={(v) => setQuery(v)} />
           </div>
         </div>
 
@@ -272,24 +263,6 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function SearchIcon() {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </svg>
-  );
-}
 
 /** 품목 하나: 스위치 + 이름 줄(누르면 바로 아래에 자세히가 열린다) */
 function ItemBlock({

@@ -6,6 +6,7 @@
 //         '주별 값 보기'(누르면 팝업이 옆으로 넓어지며 오른쪽에 표), 관세청 화면 바로가기. Esc · 바깥 · 닫기 버튼으로 닫는다.
 // 값은 서버(fx-strip.tsx)가 넘겨준 것만 쓴다.
 
+import { DIALOG_BACKDROP, DIALOG_PANEL } from "@/lib/shared/dialog-style";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FxCode, FxRate, FxWeek } from "../_adapters/customs-fx/types";
 import { formatDate, formatDateRange, formatDateWeekday } from "@/lib/shared/date-format";
@@ -130,7 +131,7 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
       aria-labelledby="fx-dialog-title"
-      className={`m-auto rounded-2xl border border-line bg-white p-0 text-ink shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] transition-[width] duration-200 backdrop:bg-[#1b2140]/30 backdrop:backdrop-blur-[2px] ${
+      className={`m-auto p-0 text-ink ${DIALOG_PANEL} ${DIALOG_BACKDROP} transition-[width] duration-200 ${
         showTable ? "w-[min(1000px,calc(100vw-24px))]" : "w-[min(600px,calc(100vw-24px))]"
       }`}
     >

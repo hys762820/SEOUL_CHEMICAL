@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/lib/shared/button-style";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -169,7 +170,7 @@ export function ItemPicker({
                     onClick={() =>
                       setDraft(allChosen ? [] : items.map((item) => item.id))
                     }
-                    className="h-6 rounded bg-brand-navy px-2 text-body font-bold text-white hover:bg-brand-navy-hover"
+                    className={buttonClass("sm", "secondary")}
                   >
                     {allChosen ? "전체 해제" : "전체 선택"}
                   </button>
@@ -306,7 +307,7 @@ export function ItemPicker({
                     ),
                   );
                 }}
-                className="h-8 rounded-md bg-brand-navy px-3 text-body font-bold text-white hover:bg-brand-navy-hover"
+                className={buttonClass("md", "primary")}
               >
                 적용
               </button>

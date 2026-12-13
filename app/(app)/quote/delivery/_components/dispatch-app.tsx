@@ -1,5 +1,6 @@
 "use client";
 
+import { DIALOG_OVERLAY, DIALOG_PANEL, DIALOG_PAD, DIALOG_TITLE } from "@/lib/shared/dialog-style";
 import { tripLabel } from "../_lib/trip-label";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
@@ -51,6 +52,7 @@ import { ListBuilder } from "./list-builder";
 import { PlanView } from "./plan-view";
 import { ResultView } from "./result-view";
 import { ReleaseDialog } from "./release-dialog";
+import { buttonClass } from "@/lib/shared/button-style";
 import { badge, btn, sectionTitle } from "./ui";
 import { formatDate, formatDateTime, formatDateWeekday } from "@/lib/shared/date-format";
 import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
@@ -304,6 +306,11 @@ function slimPath(v: RoutedVehicle): RoutedVehicle {
 }
 
 const dayLabel = (d: string) => (d ? formatDateWeekday(d) : "날짜 미선택");
+
+// 처음 화면의 두 줄짜리 고르기 단추(이력관리에서 불러오기 · 엑셀 올리기). 아래 작은 설명 줄이 있어 높이를 정하지 않는다.
+// 나머지 모양은 팀 공용 버튼 규격(모서리 8px, 흐림 50%)과 같게(UI 통일 2026-12-13).
+const PICK_PRIMARY = "inline-flex cursor-pointer flex-col items-center justify-center rounded-lg border px-5 py-3 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-50 border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover";
+const PICK_SECONDARY = "inline-flex cursor-pointer flex-col items-center justify-center rounded-lg border px-5 py-3 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-50 border-line bg-white text-ink hover:bg-brand-sky-pale hover:text-brand-navy";
 
 export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: { today: string; mode: DeliveryMode; realSend: boolean; /** 메일 보내는 계정 (공용 메일 설정 SMTP_USER, 없으면 null) */ mailFrom?: string | null; banner?: ReactNode }) {
   // 맨 먼저: 예전에 이 브라우저에 남긴 배차 기록을 한 번 비운다 (이제 DB 만 쓴다)
@@ -2723,9 +2730,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
         </div>
       )}
       {changesOpen && changes.length > 0 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="이력관리에서 바뀐 내용">
-          <div className="flex max-h-[85vh] w-full max-w-[640px] flex-col rounded-xl bg-white p-5 shadow-xl">
-            <h2 className="mb-1 text-card font-bold text-ink">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} role="dialog" aria-modal="true" aria-label="이력관리에서 바뀐 내용">
+          <div className={`flex max-h-[85vh] w-full max-w-[640px] flex-col ${DIALOG_PANEL} ${DIALOG_PAD}`}>
+            <h2 className={`mb-1 ${DIALOG_TITLE} text-ink`}>
               이력관리 알림 {changes.length}건
               <span className="ml-2 text-body font-semibold text-muted">
                 {[
@@ -2807,9 +2814,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
         </div>
       )}
       {addAsk && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="확정된 날에 넣기" onClick={() => setAddAsk(null)}>
-          <div className="w-full max-w-[540px] rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-card font-bold text-ink">{dayLabel(deliveryDate)}은 이미 확정됐어요</h2>
+        <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} role="dialog" aria-modal="true" aria-label="확정된 날에 넣기" onClick={() => setAddAsk(null)}>
+          <div className={`w-full max-w-[540px] ${DIALOG_PANEL} ${DIALOG_PAD}`} onClick={(e) => e.stopPropagation()}>
+            <h2 className={`${DIALOG_TITLE} text-ink`}>{dayLabel(deliveryDate)}은 이미 확정됐어요</h2>
             <p className="mt-1 text-body text-muted">
               <b className="text-ink">{addAsk.map((s) => s.apartment).join(", ")}</b>을(를) 어떻게 넣을까요?
             </p>
@@ -2850,9 +2857,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
         </div>
       )}
       {popup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="이미 배차된 건이 바뀜">
-          <div className="w-full max-w-[560px] rounded-xl bg-white p-5 shadow-xl">
-            <h2 className="mb-3 text-card font-bold text-red-700">이미 배차된 건이 바뀌었습니다</h2>
+        <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} role="dialog" aria-modal="true" aria-label="이미 배차된 건이 바뀜">
+          <div className={`w-full max-w-[560px] ${DIALOG_PANEL} ${DIALOG_PAD}`}>
+            <h2 className={`mb-3 ${DIALOG_TITLE} text-red-700`}>이미 배차된 건이 바뀌었습니다</h2>
             <ul className="flex flex-col gap-2 text-body">
               {popup.rows.map((r) => (
                 <li key={r.quoteNo} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${r.dateMoved && !r.done ? "border-red-200 bg-red-50" : "border-line"}`}>
@@ -2907,9 +2914,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
           const list = lateOf(lateAsk.ids);
           const reason = lateAsk.reason === "기타" ? lateAsk.other.trim() : lateAsk.reason;
           return (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label="약속 확인">
-              <div className="w-full max-w-[560px] rounded-xl bg-white p-5 shadow-xl">
-                <h3 className="text-body font-bold text-ink">{list.length ? `약속을 못 지키는 곳이 ${list.length}곳 있어요` : "이제 약속을 다 지킵니다"}</h3>
+            <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} role="dialog" aria-modal="true" aria-label="약속 확인">
+              <div className={`w-full max-w-[560px] ${DIALOG_PANEL} ${DIALOG_PAD}`}>
+                <h3 className={`${DIALOG_TITLE} text-ink`}>{list.length ? `약속을 못 지키는 곳이 ${list.length}곳 있어요` : "이제 약속을 다 지킵니다"}</h3>
                 {list.length > 0 ? (
                   <>
                     <p className="mt-1 text-sub text-muted">아파트와 통화해 시간을 바꿨으면 약속 시간을 고치세요. 고치면 바로 다시 계산합니다.</p>
@@ -2991,9 +2998,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
           );
         })()}
       {excelAsk && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label="엑셀 쓰는 방법">
-          <div className="w-full max-w-[440px] rounded-xl bg-white p-5 shadow-xl">
-            <h3 className="text-body font-bold text-ink">엑셀을 어떻게 쓸까요?</h3>
+        <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} role="dialog" aria-modal="true" aria-label="엑셀 쓰는 방법">
+          <div className={`w-full max-w-[440px] ${DIALOG_PANEL} ${DIALOG_PAD}`}>
+            <h3 className={`${DIALOG_TITLE} text-ink`}>엑셀을 어떻게 쓸까요?</h3>
             <p className="mt-1 text-sub text-muted">{excelAsk.name}</p>
             <ul className="mt-3 flex flex-col gap-1.5 text-body text-ink">
               <li>
@@ -3372,7 +3379,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 <>
                   <b className="text-body text-ink">{dayLabel(deliveryDate)} 배차할 접수 내역을 불러오세요</b>
                   <div className="mt-4 flex flex-wrap justify-center gap-3">
-                    <button type="button" className={`${btn.primary} px-5 py-3`} disabled={!deliveryDate} onClick={() => void onHistory()}>
+                    <button type="button" className={PICK_PRIMARY} disabled={!deliveryDate} onClick={() => void onHistory()}>
                       이력관리에서 불러오기
                       <span className="block text-sub font-normal opacity-80">추천 · 최신 접수 그대로</span>
                     </button>
@@ -3382,7 +3389,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                           엑셀 올리기
                           <span className="block text-sub font-normal text-muted">구글 시트 접수내역 파일</span>
                         </>,
-                        `${btn.secondary} px-5 py-3`,
+                        PICK_SECONDARY,
                       )}
                   </div>
                 </>
@@ -3425,7 +3432,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                   <div className="flex flex-col gap-2">
                     <button
                       type="button"
-                      className={`${btn.primary} h-11 w-full rounded-lg text-body shadow-[0_4px_12px_rgba(31,42,97,0.22)] disabled:shadow-none`}
+                      className={`${buttonClass("lg", "primary")} w-full shadow-[0_4px_12px_rgba(31,42,97,0.22)] disabled:shadow-none`}
                       disabled={!deliveryDate || (chosen.length === 0 && datedIssueStops.length === 0) || geocoding || allSent}
                       onClick={() => {
                         // 확인 필요가 있으면 누를 때 알림: 그곳은 이번 배차 계획에서 빠진다

@@ -5,6 +5,7 @@
 // 카드에 남는 높이는 배송 시간대 칸과 기사 줄(최대 78px)이 나눠 가진다(2026-12-09: 마지막 기사 아래 공백이 크지 않게).
 // 곳 목록은 예시 값(stops_)의 '맡은 기사'로 고른다. 실제 값에 곳 목록이 없으면 진행 숫자만.
 
+import { DIALOG_BACKDROP, DIALOG_PANEL } from "@/lib/shared/dialog-style";
 import { useEffect, useRef, useState } from "react";
 import type { DeliveryStop, DeliveryTrip } from "../_lib/preview";
 import { GoButton } from "./card";
@@ -104,7 +105,7 @@ function DriverDialog({ t, stops, href, onClose }: { t: DeliveryTrip; stops?: De
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
       aria-labelledby="driver-dialog-title"
-      className="m-auto w-[min(460px,calc(100vw-24px))] rounded-2xl border border-line bg-white p-0 text-ink shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] backdrop:bg-[#1b2140]/30 backdrop:backdrop-blur-[2px]"
+      className={`m-auto w-[min(460px,calc(100vw-24px))] p-0 text-ink ${DIALOG_PANEL} ${DIALOG_BACKDROP}`}
     >
       <div className="px-6 pt-5 pb-6 max-[560px]:px-4">
         {/* 머리: 이름표 · 기사 · 차 · 회전 · 상태 · 닫기 */}

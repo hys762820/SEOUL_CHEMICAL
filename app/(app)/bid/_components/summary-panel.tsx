@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/lib/shared/button-style";
 import { useActionState } from "react";
 import type { ActionState } from "../_lib/actions";
 import { confirmTonsAction, summarizeAction } from "../_lib/summary-actions";
@@ -48,7 +49,7 @@ export function ConfirmTonsForm({ noticeId, tons, confirmed }: { noticeId: numbe
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={noticeId} />
       {confirmed ? (
-        <button type="submit" name="clear" value="1" disabled={pending} className="h-8 rounded-md border border-line bg-white px-3 text-body font-bold text-brand-navy hover:bg-brand-sky-pale disabled:opacity-60">
+        <button type="submit" name="clear" value="1" disabled={pending} className={buttonClass("md", "secondary")}>
           확인 취소
         </button>
       ) : (
@@ -57,7 +58,7 @@ export function ConfirmTonsForm({ noticeId, tons, confirmed }: { noticeId: numbe
             톤수
             <input name="tons" required inputMode="decimal" defaultValue={tons ?? ""} className="h-8 w-28 rounded-md border border-line bg-white px-2 text-right text-body text-ink" />톤
           </label>
-          <button type="submit" disabled={pending} className="h-8 rounded-md bg-brand-navy px-3 text-body font-bold text-white hover:bg-brand-navy-hover disabled:opacity-60">
+          <button type="submit" disabled={pending} className={buttonClass("md", "primary")}>
             {pending ? "저장 중…" : "이 톤수로 확인"}
           </button>
         </>

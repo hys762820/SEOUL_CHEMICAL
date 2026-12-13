@@ -9,6 +9,7 @@
 
 import { useId, useState, useSyncExternalStore } from "react";
 import { STREAK_HINT, streakSentence } from "../_lib/failure-streak";
+import { buttonClass } from "@/lib/shared/button-style";
 
 export type PopupFailure = { label: string; item: string; days: number; firstDay: string };
 
@@ -77,14 +78,14 @@ export function FailurePopup({ failures, today }: { failures: PopupFailure[]; to
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((v) => !v)}
-          className="rounded-md border border-line px-2.5 py-1 font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className={buttonClass("md", "secondary")}
         >
           {open ? "접기" : "자세히"}
         </button>
         <button
           type="button"
           onClick={close}
-          className="rounded-md bg-brand-navy px-2.5 py-1 font-semibold text-white hover:bg-brand-navy-hover focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className={buttonClass("md", "primary")}
         >
           닫기
         </button>

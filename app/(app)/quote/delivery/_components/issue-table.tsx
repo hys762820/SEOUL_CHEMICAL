@@ -6,10 +6,12 @@ import { REGION_BY_ID, REGIONS } from "../_lib/regions";
 import { findIssues, formatKg, itemSummary, newAreaLabel } from "../_lib/stops";
 import { ISSUE_ACTION, ISSUE_HELP, ISSUE_LABEL, type IssueCode, type Stop } from "../_lib/types";
 import { AddressSearchButton } from "./address-search-button";
+import { buttonClass } from "@/lib/shared/button-style";
 import { badge, btn, input, rowToggle } from "./ui";
 
 /** 확인 필요 표의 입력 칸·버튼 높이 (모두 같게) */
-const cell = "h-9";
+// 같은 줄의 입력칸·고르기 칸과 높이를 맞춘다(36px). 버튼 규격의 32px보다 우선
+const cell = "!h-9";
 
 export type StopFix = {
   address: string;
@@ -278,7 +280,7 @@ function IssueRow({
         <div className="flex items-center">
         <button
           type="button"
-          className={`${check?.state === "ok" ? btn.primary : btn.secondary} ${cell} shrink-0 whitespace-nowrap px-4`}
+          className={`${check?.state === "ok" ? btn.primary : btn.secondary} ${cell} shrink-0`}
           onClick={() => void apply()}
           disabled={busy}
         >
@@ -287,7 +289,7 @@ function IssueRow({
         {onRemove && (
           <button
             type="button"
-            className={`${btn.secondary} ${cell} ml-1 shrink-0 px-2.5 text-red-700 hover:bg-red-50`}
+            className={`${buttonClass("md", "danger")} ${cell} ml-1 shrink-0`}
             onClick={onRemove}
             disabled={busy}
             aria-label={`${stop.apartment} 배차 목록에서 빼기`}

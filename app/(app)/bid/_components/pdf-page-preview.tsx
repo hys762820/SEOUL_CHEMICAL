@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/lib/shared/button-style";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
@@ -206,7 +207,7 @@ export function PdfPagePreview({
         <button
           type="button"
           onClick={openFull}
-          className="ml-auto flex-none rounded border border-brand-navy/30 bg-white px-1.5 py-px text-body font-bold whitespace-nowrap text-brand-navy hover:bg-brand-sky-pale"
+          className={`${buttonClass("sm", "outline")} ml-auto flex-none`}
         >
           PDF 원문 전체 미리보기
         </button>

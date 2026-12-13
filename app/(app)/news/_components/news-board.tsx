@@ -16,6 +16,7 @@
 // 필요 없는 기사는 품목·키워드 화면의 공통 제외어로 뺀다.
 // AI 가 "업무 관련 적음"으로 본 기사에는 작은 회색 "관련 적음(AI)" 표시가 붙고 목록 맨 뒤로 간다 (keywords.ts AI_FILTER_MODE = "mark" 동안).
 
+import { SearchField } from "@/lib/shared/ui/search-field";
 import { pressText } from "../_lib/paywall";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -85,6 +86,7 @@ import { BTN_GOV, BTN_PRODUCT, SECTIONS, placeDomestic, placeKotra, placeOversea
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, similarGroupIds } from "../_lib/text";
 import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
+import { buttonClass } from "@/lib/shared/button-style";
 import { HeadMenu, type HeadOption } from "./head-menu";
 import { PeriodPicker } from "./period-picker";
 import { CollectDialog, CollectToast } from "./collect-dialog";
@@ -373,17 +375,15 @@ export function NewsBoard({
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {/* 품목은 모든 기사 탭에. 나라 거르기는 표 머리줄 '나라 ▼' (2026-12-11 뉴스 3) */}
             {(isSection || tab === "kotra") && <ProductSelect filters={productFilters} value={product} onChange={setProduct} />}
-            <label className="relative w-[150px] max-w-full" title="제목에서 찾기 (예: 요소, 관세, HS 2815)">
-              <span className="sr-only">기사 검색</span>
-              <SearchIcon />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="제목·HS 검색"
-                className="w-full rounded-md border border-line bg-canvas py-1 pr-3 pl-9 text-body outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
-              />
-            </label>
+            {/* 검색칸: 팀 공용 검색칸(2026-12-13 검색칸 통일). 받은 기사 안에서 제목을 거르고, HS 코드면 그 품목 낱말로 넓힌다 */}
+            <SearchField
+              className="w-[150px] max-w-full"
+              title="제목에서 찾기 (예: 요소, 관세, HS 2815)"
+              ariaLabel="기사 검색"
+              placeholder="제목·HS 코드 찾기"
+              value={search}
+              onChange={(v) => setSearch(v)}
+            />
             {/* 스크랩은 기간과 상관없이 모아 두는 곳이라 기간 버튼을 두지 않는다 (제목 검색만) */}
             {tab !== "scrap" && (
               <PeriodPicker
@@ -528,8 +528,8 @@ function CollectButton({ status }: { status: CollectionStatus[] }) {
         type="button"
         onClick={onClick}
         disabled={pending}
-        // 2026-12-11 UI 세부(뉴스 1): 작게(높이 28px) · 글자 "수집", 돌아가는 화살표는 그대로. 뉴스 2: 남색 → 짙은 회색(마우스 올리면 옅은 회색 바탕)
-        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-[#4b5263] bg-white px-2.5 text-sub font-semibold text-[#4b5263] hover:bg-[#f1f3f7] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white"
+        // 2026-12-11 UI 세부(뉴스 1): 작게 · 글자 "수집", 돌아가는 화살표는 그대로. 2026-12-13 버튼 통일: 공용 작은 보조 버튼(sm·secondary, 28px 회색)
+        className={buttonClass("sm", "secondary")}
       >
         <RefreshIcon spinning={pending} />
         {pending ? "수집 중… (1~2분)" : "수집"}
@@ -1459,9 +1459,9 @@ function ScrapItem({ scrap: s, tab }: { scrap: Scrap; tab: string }) {
               }
             });
           }}
-          className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-sub font-semibold whitespace-nowrap text-muted hover:border-red-700 hover:text-red-700 disabled:opacity-60"
+          className={`${buttonClass("sm", "danger")} shrink-0`}
         >
-          {pending ? "…" : "스크랩 제외"}
+          {pending ? "제외 중…" : "스크랩 제외"}
         </button>
       </span>
     </li>
@@ -1525,21 +1525,3 @@ function RefreshIcon({ spinning }: { spinning: boolean }) {
   );
 }
 
-function SearchIcon() {
-  return (
-    <svg
-      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </svg>
-  );
-}

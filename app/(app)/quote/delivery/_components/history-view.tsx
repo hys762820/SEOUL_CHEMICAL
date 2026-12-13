@@ -5,6 +5,7 @@
 // 기간 · 기사 · 상태 · 검색으로 거르고, 칸 머리를 누르면 정렬, [엑셀 내려받기]는 거른 줄을 회사 배차 현황 양식으로(+ 도착 · 완료 · 메모).
 // 회사 이력 양식이 오면 칸만 맞춘다. 기록 보관 기한은 여기서 고른다 (기본 1년, 지난 기록 · 사진은 열 때 지움).
 
+import { SearchField } from "@/lib/shared/ui/search-field";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dispatchStatusExcel, loadDeliveryHistory, saveHistoryKeep } from "../link-actions";
 import { won } from "../_lib/freight";
@@ -276,7 +277,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
               </span>
             </button>
             {/* 그날 것만 내보내기 (엑셀 · 인쇄 · 팩스 · 이메일) */}
-            <button type="button" className={`${btn.secondary} mb-1.5 h-8 px-3 py-0 text-body`} onClick={() => setExp({ from: date, to: date, fixed: true })} title={`${formatDate(date)} 배송만 엑셀 · 인쇄 · 팩스 · 이메일로`}>
+            <button type="button" className={`${btn.secondary} mb-1.5`} onClick={() => setExp({ from: date, to: date, fixed: true })} title={`${formatDate(date)} 배송만 엑셀 · 인쇄 · 팩스 · 이메일로`}>
               내보내기
             </button>
             </div>
@@ -403,7 +404,8 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
             </option>
           ))}
         </select>
-        <input className={`${sel} w-[200px]`} placeholder="주소 · 견적번호" value={q} onChange={(e) => setQ(e.target.value)} aria-label="검색" />
+        {/* 검색칸(2026-12-13 검색칸 통일): 거래처명·견적번호를 화면에서 거른다(주소는 찾지 않아 안내 글을 고침) */}
+        <SearchField className="w-[200px]" placeholder="거래처·견적번호 찾기" value={q} onChange={(v) => setQ(v)} />
         {/* 엑셀 · 인쇄(팩스) · 이메일은 [내보내기] 하나로. 창 안에서 날짜 · 기간을 고른다 */}
         <button type="button" className={`${btn.primary} ml-auto`} disabled={!all.length} onClick={() => setExp({ from: from === "2000-01-01" ? all.reduce((m, r) => (r.date < m ? r.date : m), today) : from, to: toShown })}>
           내보내기

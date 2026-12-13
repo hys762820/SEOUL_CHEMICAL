@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { viewHref } from "./view";
 import type { ViewState } from "./view";
+import { buttonClass } from "@/lib/shared/button-style";
 
 /** align: 상자가 열리는 쪽(단추 오른쪽 끝에 맞추면 "right", 왼쪽 끝이면 "left") */
 export function ItemMultiSelect({
@@ -145,11 +146,11 @@ export function ItemMultiSelect({
             {shown.length === 0 && <li className="px-1.5 py-1 text-ink">맞는 품목이 없습니다.</li>}
           </ul>
           <div className="mt-2 flex items-center justify-between border-t border-line-soft pt-2">
-            <button type="button" onClick={() => setPicked([])} className="rounded-md border border-line px-2.5 py-1 font-semibold text-ink">
+            <button type="button" onClick={() => setPicked([])} className={buttonClass("md", "secondary")}>
               전체 해제
             </button>
             <span className="text-body text-ink">{picked.length ? `${picked.length}개 고름` : "전체 품목"}</span>
-            <button type="button" onClick={apply} className="rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover">
+            <button type="button" onClick={apply} className={buttonClass("md", "primary")}>
               적용
             </button>
           </div>

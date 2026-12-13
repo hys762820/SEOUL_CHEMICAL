@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/lib/shared/button-style";
 import { startTransition, useActionState } from "react";
 import { setReviewAction, type ActionState } from "../_lib/actions";
 import { REVIEW_STATUSES, type ReviewStatus } from "../_lib/format";
@@ -64,7 +65,7 @@ export function ReviewForm({ id, status, memo }: { id: number; status: ReviewSta
         />
       </label>
       <div className="flex items-center gap-2">
-        <button type="submit" disabled={pending} className="h-8 rounded-md bg-brand-navy px-3 text-body font-bold text-white hover:bg-brand-navy-hover disabled:opacity-60">
+        <button type="submit" disabled={pending} className={buttonClass("md", "primary")}>
           {pending ? "저장 중…" : "저장"}
         </button>
         {state && (

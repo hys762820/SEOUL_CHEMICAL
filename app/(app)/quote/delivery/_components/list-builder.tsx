@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchField } from "@/lib/shared/ui/search-field";
+import { buttonClass } from "@/lib/shared/button-style";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { soloLabel, soloOf } from "../_lib/dispatch";
 import type { NoteCheck } from "../_lib/notes";
@@ -219,7 +221,7 @@ export function ListBuilder({
         </header>
         {/* 찾기: 한 줄 (검색 · 권역 · 긴급만 · 발주일). 고른 것이 있으면 버튼이 남색 */}
         <div className="relative flex items-center gap-2 border-b border-line px-4 py-2.5">
-          <input className={`${input} h-8 min-w-0 flex-1`} placeholder="아파트·주소 검색" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="아파트·주소 검색" />
+          <SearchField className="min-w-0 flex-1" placeholder="거래처·주소 찾기" value={query} onChange={(v) => setQuery(v)} />
           <select className={`${input} h-8 w-[130px] ${region ? "border-brand-navy font-semibold text-brand-navy" : ""}`} value={region} onChange={(e) => setRegion(e.target.value)} aria-label="권역">
             <option value="">전체 보기</option>
             <option value={GROUP_ALL}>권역별로 보기</option>
@@ -347,7 +349,7 @@ export function ListBuilder({
                           {isIn ? (
                             <span className="w-[84px] shrink-0 text-center text-body font-semibold text-[#1e7a3c]">✓ {dateLabel.split(" ")[0]}에 넣음</span>
                           ) : (
-                            <button type="button" className="h-9 w-[84px] shrink-0 cursor-pointer rounded-lg bg-[#eef0f8] text-body font-bold text-brand-navy transition-colors hover:bg-brand-navy hover:text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-40" disabled={locked || noDate} onClick={() => addOne(s, g.list[idx + 1])} aria-label={`${s.apartment} ${dateLabel}에 넣기`}>
+                            <button type="button" className={`${buttonClass("md", "outline")} w-[84px] shrink-0`} disabled={locked || noDate} onClick={() => addOne(s, g.list[idx + 1])} aria-label={`${s.apartment} ${dateLabel}에 넣기`}>
                               + 넣기
                             </button>
                           )}

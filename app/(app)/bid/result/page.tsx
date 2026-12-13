@@ -1,3 +1,4 @@
+import { ServerSearchField } from "@/lib/shared/ui/search-field";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -135,15 +136,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               ],
             }}
           />
-          <form action="/bid/result" className="flex items-center gap-2">
-            {itemText && <input type="hidden" name="item" value={itemText} />}
-            {mineOnly && <input type="hidden" name="mine" value="1" />}
-            {awardedOnly && <input type="hidden" name="won" value="1" />}
-            <input type="search" name="q" defaultValue={keyword} placeholder="공고명 또는 수요기관" aria-label="공고명 또는 수요기관" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-body text-ink" />
-            <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-body font-bold text-brand-navy hover:bg-brand-sky-pale">
-              찾기
-            </button>
-          </form>
+          {/* 검색칸(2026-12-13 검색칸 통일): 공고명·수요기관을 DB에서 찾는다. 품목·우리 회사·낙찰만은 남기고 1쪽으로(예전 [찾기] 폼과 같게) */}
+          <ServerSearchField
+            value={keyword}
+            baseHref={`/bid/result?${new URLSearchParams([...(itemText ? [["item", itemText]] : []), ...(mineOnly ? [["mine", "1"]] : []), ...(awardedOnly ? [["won", "1"]] : [])]).toString()}`}
+            placeholder="공고명·수요기관 찾기"
+            maxLength={40}
+            className="w-56"
+          />
           <span className="ml-auto text-sub text-faint">개찰 전체 {formatNumber(counts.total)}건 · 낙찰 {formatNumber(counts.awarded)}건</span>
         </div>
         {rows.length === 0 ? (

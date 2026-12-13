@@ -5,7 +5,8 @@
 // 한 줄을 고르면 아직 안 고른 같은 품목 · 규격 줄도 같이 채운다. [창고 관리]에서 창고를 추가 · 고치기 · 지우기.
 // 확정한 운행에 든 곳은 잠근다 (기사님께 간 창고와 달라지지 않게. 바꾸려면 확정 목록에서 확정 취소).
 
-import { Fragment, useState } from "react";
+import { DIALOG_OVERLAY, DIALOG_PANEL, DIALOG_PAD } from "@/lib/shared/dialog-style";
+import { Fragment, useEffect, useState } from "react";
 import { isAutoLine, lineDepotOf, type LineAuto, type LineDepots } from "../_lib/line-depots";
 import { formatKg, rowWeightKg } from "../_lib/stops";
 import type { OrderRow, Stop } from "../_lib/types";
@@ -52,6 +53,13 @@ export function LineDepotsTable({
   const all = stops.flatMap((s) => s.orders.map((o) => ({ s, o, depot: lineDepotOf(map, o, ids, s.orders) })));
   const missing = all.filter((x) => !x.depot && !locked(x.s.id));
   const [win, setWin] = useState(false);
+  // 창고 관리 창: 바깥을 눌러도 닫지 않는다(고치던 이름·주소가 사라지지 않게). Esc·[닫기]로 닫는다(2026-12-13).
+  useEffect(() => {
+    if (!win) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setWin(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [win]);
   const autoN = all.filter((x) => x.depot && isAutoLine(auto, x.o)).length;
   const count = depots.map((d) => ({ d, n: all.filter((x) => x.depot === d.id).length })).filter((x) => x.n > 0);
 
@@ -159,8 +167,8 @@ export function LineDepotsTable({
       )}
 
       {win && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="창고 관리" onClick={() => setWin(false)}>
-          <div className="max-h-[90vh] w-full max-w-[860px] overflow-auto rounded-xl bg-white px-5 py-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} role="dialog" aria-modal="true" aria-label="창고 관리">
+          <div className={`max-h-[90vh] w-full max-w-[860px] overflow-auto ${DIALOG_PANEL} ${DIALOG_PAD}`} onClick={(e) => e.stopPropagation()}>
             <DepotAdmin onChanged={onDepotsChanged} startAdding={!depots.length} />
             <div className="mt-3 flex justify-end">
               <button type="button" className={btn.secondary} onClick={() => setWin(false)}>

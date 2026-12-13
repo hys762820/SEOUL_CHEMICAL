@@ -323,7 +323,7 @@ export function ResultView({
                   {v.truckId && !sent && (
                     <button
                       type="button"
-                      className={v.locked ? btn.small : `${btn.primary} px-3 py-1 text-body`}
+                      className={v.locked ? btn.small : btn.primary}
                       onClick={() => onToggleLock(v)}
                       title={v.locked ? "이 운행과 이 기사의 뒤 운행 확정을 풉니다" : "이 운행과 이 기사의 앞 운행을 확정합니다"}
                     >

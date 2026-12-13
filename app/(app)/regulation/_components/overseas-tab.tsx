@@ -15,6 +15,7 @@ import { inAltNotesOf } from "../_lib/overseas-names";
 import { draftItemWord } from "../_lib/vn-drafts";
 import { OVERSEAS_COUNTRIES, OVERSEAS_DEFAULT_PERIOD, viewHref } from "./view";
 import type { OverseasCountry, OverseasSort, ViewState } from "./view";
+import { buttonClass } from "@/lib/shared/button-style";
 
 // 해외 규제 탭(2026-12-05 왼쪽 표 + 오른쪽 상세, master-detail.tsx): 해외 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서.
 // 왼쪽 표: 품목 | 번역 제목(없으면 원문 제목) + 작은 줄 "나라 · 문서 종류" | 공포일(없으면 시행일, 둘 다 없으면 "-"). 한 쪽 10줄.
@@ -164,7 +165,7 @@ export function OverseasTab({
               <p>조건에 맞는 문서가 없습니다.</p>
               <Link
                 href={viewHref(view, { countries: [], docKind: null, itemList: [] })}
-                className="mt-2 inline-block rounded-md border border-brand-navy px-3 py-1 text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                className={`mt-2 ${buttonClass("md", "outline")}`}
               >
                 조건 지우기
               </Link>

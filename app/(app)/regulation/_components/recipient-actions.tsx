@@ -5,6 +5,7 @@
 
 import { useState, useTransition } from "react";
 import { deleteRecipientAction, setRecipientEnabledAction } from "../_lib/actions";
+import { buttonClass } from "@/lib/shared/button-style";
 
 export function RecipientSwitch({ id, enabled }: { id: number; enabled: boolean }) {
   const [pending, start] = useTransition();
@@ -52,7 +53,7 @@ export function RecipientDeleteButton({ id }: { id: number }) {
             setMsg(r.ok ? "" : r.message);
           })
         }
-        className="rounded-md border border-line px-3 py-1 text-body text-ink hover:border-brand-navy hover:text-brand-navy disabled:opacity-50"
+        className={buttonClass("md", "secondary")}
       >
         삭제
       </button>

@@ -5,9 +5,12 @@
 //   - CollectToast: 수집이 잘 끝났을 때의 알림. 5초 뒤 저절로 사라진다.
 // 브라우저의 <dialog>를 써서 뒤 화면은 눌리지 않고 Tab 도 팝업 안에서만 돈다. 새 패키지 없음.
 
+import { DIALOG_BACKDROP, DIALOG_PANEL, DIALOG_PAD, DIALOG_TITLE } from "@/lib/shared/dialog-style";
 import { useEffect, useId, useRef } from "react";
+import { buttonClass } from "@/lib/shared/button-style";
 
-const BTN = "inline-flex h-9 min-w-[72px] cursor-pointer items-center justify-center rounded-md border px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky";
+// 창의 마지막 결정이라 큰 버튼(40px). [확인]·[예]는 남색 채움, [아니오]는 회색 테두리
+const MIN_W = "min-w-[72px]";
 
 export function CollectDialog({
   title,
@@ -59,10 +62,10 @@ export function CollectDialog({
       onClick={(e) => {
         if (downOutside.current && e.target === e.currentTarget) onClose();
       }}
-      className="m-auto w-[400px] max-w-[calc(100vw-32px)] rounded-xl bg-white p-0 text-ink shadow-2xl backdrop:bg-black/40"
+      className={`m-auto w-[400px] max-w-[calc(100vw-32px)] p-0 text-ink ${DIALOG_PANEL} ${DIALOG_BACKDROP}`}
     >
-      <div className="p-5">
-        <h2 id={`${id}-title`} className="text-card font-bold">
+      <div className={DIALOG_PAD}>
+        <h2 id={`${id}-title`} className={DIALOG_TITLE}>
           {title}
         </h2>
         <div id={`${id}-body`}>
@@ -77,11 +80,11 @@ export function CollectDialog({
         </div>
         <div className="mt-5 flex justify-end gap-2">
           {cancel && (
-            <button type="button" onClick={onClose} className={`${BTN} border-line bg-white text-ink hover:bg-canvas`}>
+            <button type="button" onClick={onClose} className={`${buttonClass("lg", "secondary")} ${MIN_W}`}>
               {cancel}
             </button>
           )}
-          <button ref={right} type="button" onClick={onConfirm ?? onClose} className={`${BTN} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`}>
+          <button ref={right} type="button" onClick={onConfirm ?? onClose} className={`${buttonClass("lg", "primary")} ${MIN_W}`}>
             {confirm}
           </button>
         </div>

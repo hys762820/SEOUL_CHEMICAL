@@ -7,8 +7,10 @@
 // 코드에 들어 있는 기본값(회색 꼬리표)은 여기서 지울 수 없고, 화면에서 더한 것(파란 꼬리표)만 지울 수 있다.
 // 바꾼 내용은 DB에 저장되고 다음 수집부터 적용된다.
 
+import { SearchField } from "@/lib/shared/ui/search-field";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { buttonClass } from "@/lib/shared/button-style";
 import { DOMESTIC_COMMON_EXCLUDE, OVERSEAS_EXCLUDE_WORDS, PRODUCTS } from "../_lib/keywords";
 import type { ExtraExcludeWord, ProductOverride } from "../_lib/rules";
 import {
@@ -99,19 +101,12 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="품목 찾기 (예: 요소, urea)"
-          aria-label="품목 찾기"
-          className="w-full max-w-[280px] rounded-md border border-line bg-canvas px-3 py-1.5 text-body outline-none focus:border-brand-sky focus:bg-white"
-        />
+        <SearchField className="max-w-[280px]" ariaLabel="품목 찾기" placeholder="품목 찾기 (예: 요소, urea)" value={query} onChange={(v) => setQuery(v)} />
         <button
           type="button"
           onClick={() => setAdding((v) => !v)}
           aria-expanded={adding}
-          className="ml-auto cursor-pointer rounded-md bg-brand-navy px-3 py-1.5 text-body font-bold text-white hover:opacity-90"
+          className={`${buttonClass("md", "outline")} ml-auto`}
         >
           {adding ? "닫기" : "+ 품목 추가"}
         </button>
@@ -213,7 +208,7 @@ function AddProductForm({ pending, onAdd }: { pending: boolean; onAdd: (name: st
         국내 검색어 (선택)
         <input value={ko} onChange={(e) => setKo(e.target.value)} placeholder="비우면 품목 이름으로 찾음" className={input} />
       </label>
-      <button type="submit" disabled={pending} className="cursor-pointer rounded-md bg-brand-navy px-3 py-1.5 text-body font-bold text-white disabled:opacity-60">
+      <button type="submit" disabled={pending} className={buttonClass("md", "primary")}>
         더하기
       </button>
     </form>
@@ -249,7 +244,7 @@ function ProductRow(props: {
                 type="button"
                 onClick={props.onDelete}
                 disabled={pending}
-                className="ml-1 cursor-pointer text-sub font-semibold text-muted hover:text-red-700"
+                className={`${buttonClass("sm", "danger")} ml-1`}
               >
                 지우기
               </button>
@@ -274,7 +269,7 @@ function ProductRow(props: {
             type="button"
             onClick={props.onOpen}
             aria-expanded={isOpen}
-            className="ml-2 cursor-pointer rounded border border-line px-2 py-0.5 text-body font-semibold text-muted hover:border-brand-navy hover:text-brand-navy"
+            className={`${buttonClass("sm", "secondary")} ml-2`}
           >
             {isOpen ? "닫기" : "편집"}
           </button>
@@ -396,7 +391,7 @@ function AddForm({
       <button
         type="submit"
         disabled={pending || !value.trim()}
-        className="cursor-pointer rounded bg-brand-navy px-2.5 py-1 text-body font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+        className={buttonClass("md", "primary")}
       >
         더하기
       </button>
@@ -506,7 +501,7 @@ export function HiddenArticlesList({ hidden }: { hidden: HiddenArticle[] }) {
                 type="button"
                 disabled={pending}
                 onClick={() => act(() => unhideArticleAction(h.link))}
-                className="shrink-0 cursor-pointer rounded border border-line px-2 py-0.5 text-body font-semibold text-muted hover:border-brand-navy hover:text-brand-navy disabled:cursor-wait"
+                className={`${buttonClass("sm", "secondary")} shrink-0`}
               >
                 되돌리기
               </button>
@@ -547,7 +542,7 @@ export function AiExcludedList({ items }: { items: AiExcludedArticle[] }) {
                 type="button"
                 disabled={pending}
                 onClick={() => act(() => restoreAiExcludedAction(a.link))}
-                className="shrink-0 cursor-pointer rounded border border-line px-2 py-0.5 text-body font-semibold text-muted hover:border-brand-navy hover:text-brand-navy disabled:cursor-wait"
+                className={`${buttonClass("sm", "secondary")} shrink-0`}
               >
                 되돌리기
               </button>

@@ -29,6 +29,7 @@ import {
   splitLawLines,
   whenText,
 } from "./item-glance";
+import { buttonClass } from "@/lib/shared/button-style";
 
 // "현재 적용 규제" 탭 오른쪽 품목 상세(2026-12-08, 71단계에 한눈에 보이게 다시 그림). 서버에서 그린다. 값은 ItemDetail·page.tsx 가 이미 읽은 것만.
 // 위에서 아래로:
@@ -200,9 +201,7 @@ export function ItemDetailView({
         <div className="flex flex-col items-end gap-1.5">
           <Link
             href={recentHref}
-            className={`rounded-md border px-3 py-1.5 text-body font-bold whitespace-nowrap ${
-              recent > 0 ? "border-brand-navy text-brand-navy hover:bg-brand-navy hover:text-white" : "border-line text-muted hover:bg-canvas"
-            }`}
+            className={buttonClass("md", recent > 0 ? "outline" : "quiet")}
           >
             {recent > 0 ? `최근 7일 변경 ${recent}건 ›` : "최근 7일 변경 없음"}
           </Link>

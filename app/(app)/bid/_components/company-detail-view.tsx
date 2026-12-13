@@ -12,7 +12,7 @@ import { HelpTip } from "./help-tip";
 import { lastPageOf, PAGE_SIZE, Pager } from "./pager";
 import { CHART_US, CompanyCompareChart, type BidPoint, type ChartShow } from "./company-compare-chart";
 import { ChoicePicker } from "./choice-picker";
-import { Segmented } from "./segmented";
+import { PeriodPicker } from "./period-picker";
 import { CHART_BLUE } from "./trend-chart";
 
 export type BidRow = {
@@ -359,7 +359,7 @@ export function CompanyDetailView({
         </div>
 
         <div className="mb-2 flex flex-wrap justify-end gap-x-4 gap-y-2">
-          <Segmented label="기간" options={COMPANY_PERIODS.map((one) => ({ label: one.label, href: href(item.id, show, one.value), active: one.value === period.value }))} />
+          <PeriodPicker presets={COMPANY_PERIODS.map((one) => ({ label: one.label, href: href(item.id, show, one.value), active: one.value === period.value }))} />
         </div>
         <div className="mb-4 grid gap-3 sm:grid-cols-2">
           <Stat
