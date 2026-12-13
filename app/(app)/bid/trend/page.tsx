@@ -5,6 +5,7 @@ import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { SampleNotice } from "../_components/badges";
 import { ChoicePicker } from "../_components/choice-picker";
 import { HelpTip } from "../_components/help-tip";
+import { PeriodPicker } from "../_components/period-picker";
 import { Segmented } from "../_components/segmented";
 import { TrendChart } from "../_components/trend-chart";
 import { METHOD_GROUPS, parseMethodGroup, pickByMethod } from "../_lib/contract-method";
@@ -143,22 +144,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </HelpTip>
             </span>
           )}
-          {/* 기간 단추와 날짜 고르기는 한 묶음으로 오른쪽에 붙인다. */}
+          {/* 기간: 빠른 선택(1개월~전체) + [기간 설정] 상자(시작일·종료일). 오른쪽에 붙인다(기간 고르기 통일, 2026-12-13). */}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Segmented label="기간" options={PERIODS.map((p) => ({ label: p.label, href: href({ period: p.value }), active: !custom && p.value === period.value }))} />
-          {/* 날짜로 직접 고르기. 지금 거른 조건은 숨은 칸으로 그대로 넘긴다. */}
-          <form action="/bid/trend" className={`flex h-8 items-center gap-1 rounded-md border px-1.5 ${custom ? "border-brand-navy bg-brand-sky-pale" : "border-line bg-white"}`}>
-            {item && <input type="hidden" name="item" value={item.id} />}
-            <input type="hidden" name="method" value={method.value} />
-            {floor.value !== "all" && <input type="hidden" name="floor" value={floor.value} />}
-            {grade && <input type="hidden" name="grade" value={grade.value} />}
-            <input type="date" name="from" defaultValue={fromDate} aria-label="시작 날짜" className="h-6 rounded border-0 bg-transparent px-1 text-body text-ink" />
-            <span className="text-sub text-faint">~</span>
-            <input type="date" name="to" defaultValue={toDate} aria-label="끝 날짜" className="h-6 rounded border-0 bg-transparent px-1 text-body text-ink" />
-            <button type="submit" className="h-6 rounded bg-brand-navy px-2 text-sub font-bold text-white hover:opacity-90">
-              적용
-            </button>
-          </form>
+            <PeriodPicker
+              presets={PERIODS.map((p) => ({ label: p.label, href: href({ period: p.value }), active: !custom && p.value === period.value }))}
+              custom={{ from: fromDate, to: toDate, applyHref: href({ period: period.value }), resetHref: href({ period: PERIODS[3].value }) }}
+            />
           </div>
         </div>
 

@@ -7,6 +7,9 @@
 // 링크 만들기·카톡 복사·기사 바꾸기는 배차 화면 [확정 목록]에서만 한다. 여기는 지켜보기와 대신 입력만.
 // 20초마다 새로 읽는다 (그때 못 보낸 다음 차례 문자 · 늦음 경고도 서버에서 확인).
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
+import { DIALOG_OVERLAY } from "@/lib/shared/dialog-style";
 import { createClient } from "@supabase/supabase-js";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
@@ -389,10 +392,15 @@ export function TodayBoard({
           </button>
         </div>
       )}
-      {error && <p className="mb-3 text-body font-semibold text-red-700">{error}</p>}
+      {error && (
+        <p className={`mb-3 ${NOTICE_ERROR}`}>
+          <WarnIcon />
+          <span>{error}</span>
+        </p>
+      )}
       {/* 도착 위치가 주소와 먼 곳: 화면 가운데 빨간 알림. [확인]을 눌러야 사라진다 (DB 에 남아 다른 컴퓨터에서도 같음) */}
       {(state?.placeAlerts.length ?? 0) > 0 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="alertdialog" aria-modal="true" aria-labelledby="place-title">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} role="alertdialog" aria-modal="true" aria-labelledby="place-title">
           <div className="w-full max-w-[520px] rounded-2xl border-4 border-red-700 bg-white p-6 shadow-2xl">
             <h2 id="place-title" className="m-0 flex items-center gap-2 text-card font-bold text-red-700">
               도착 위치가 주소와 다릅니다

@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/lib/shared/button-style";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clock12, exactAt, exactWindow, isFree, koClock, parseDigitsClock, windowText, type Half, WINDOW_SOURCE_LABEL, windowLabel, type TimeWindow, type WindowSource } from "../_lib/time-window";
@@ -278,7 +279,7 @@ function TimeGrid({
           type="button"
           disabled={!typedFrom}
           title="부터 칸에 적은 시각 하나로 (앞뒤 30분 여유)"
-          className="h-8 cursor-pointer rounded-md border border-line px-2.5 text-body font-semibold text-brand-navy hover:bg-brand-sky-pale disabled:cursor-default disabled:opacity-40"
+          className={buttonClass("md", "secondary")}
           onClick={applyExact}
         >
           딱 이 시간
@@ -297,7 +298,7 @@ function TimeGrid({
           type="button"
           disabled={source !== "manual"}
           title={sheetValue ? `직접 정한 값을 지우고 엑셀·메모 값(${windowText(sheetValue)})으로` : "직접 정한 값을 지우기"}
-          className="ml-auto h-8 cursor-pointer rounded-md border border-line px-3 text-body font-semibold text-red-700 hover:bg-red-50 disabled:cursor-default disabled:opacity-40"
+          className={`${buttonClass("md", "danger")} ml-auto`}
           onClick={() => {
             onChange(null);
             onDone();
@@ -305,12 +306,13 @@ function TimeGrid({
         >
           지우기
         </button>
-        <button type="button" className="h-8 cursor-pointer rounded-md bg-brand-navy px-4 text-body font-bold text-white hover:bg-brand-navy-hover" onClick={() => {
+        <button type="button" className={buttonClass("md", "primary")} onClick={() => {
             if (typedFrom || typedTo) return applyTyped();
             // 시작 칸만 눌렀으면 '그 시간부터'로 저장
             if (step === "to" && from != null) onChange({ from, to: null });
             onDone();
           }}>
+
           적용
         </button>
       </div>

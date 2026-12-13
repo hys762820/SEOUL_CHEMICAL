@@ -1,3 +1,4 @@
+import { ServerSearchField } from "@/lib/shared/ui/search-field";
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
@@ -114,16 +115,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} includeClosed={includeClosed} baseQuery={href({ item: undefined, closed: undefined, status: undefined }).replace(/^\/bid\??/, "")}
         statuses={{ options: statusOptions, selected: filter.status ?? "" }}
       />
-      <form action="/bid" className="flex items-center gap-2">
-        {filter.status && <input type="hidden" name="status" value={filter.status} />}
-        {includeClosed && <input type="hidden" name="closed" value="1" />}
-        {itemText && <input type="hidden" name="item" value={itemText} />}
-        {sort === "posted" && <input type="hidden" name="sort" value="posted" />}
-        <input type="search" name="q" defaultValue={keyword} placeholder="공고명 검색" aria-label="공고명 검색" className="h-8 w-44 rounded-md border border-line bg-white px-2 text-body text-ink" />
-        <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-body font-bold text-brand-navy hover:bg-brand-sky-pale">
-          찾기
-        </button>
-      </form>
+      {/* 검색칸(2026-12-13 검색칸 통일): 공고명만 DB에서 찾는다. 0.3초 멈추거나 Enter. 상태·품목·마감 포함·정렬은 남기고 1쪽으로, 고른 공고는 푼다(예전 [찾기] 폼과 같게) */}
+      <ServerSearchField value={keyword} baseHref={href({ q: undefined, sel: undefined, tab: undefined })} placeholder="공고명 찾기" className="w-44" />
       <div className="ml-auto flex items-center gap-2">
         <span className="text-sub font-semibold text-faint">정렬</span>
         <div role="group" aria-label="정렬" className="flex h-8 divide-x divide-line overflow-hidden rounded-md border border-line">

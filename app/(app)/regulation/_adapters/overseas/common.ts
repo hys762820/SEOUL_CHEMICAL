@@ -120,6 +120,7 @@ export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object
 
 /** 사이트에서 찾은 문서 하나(원문 그대로, 요약·번역 없음). */
 export type OverseasDoc = {
+  officialAbstract?: string; // 검색어 대조용 원문 초록. 문서 본문으로 간주하지 않는다.
   docKey: string; // 사이트 안 문서 번호(없으면 원문 주소)
   title: string; // 원문 제목
   docType: string; // 사이트가 준 종류(없으면 빈 글자)
@@ -247,7 +248,7 @@ export class PoliteClient {
   readonly startedAt = Date.now();
   /** 111단계: 수집 시간 상한(ms). null 이면 상한 없음(올해 이력·손 명령) */
   readonly timeLimitMs: number | null;
-  private readonly deadlineAt: number | null;
+  private deadlineAt: number | null;
   private nextAt = 0;
   private active = 0;
   private waiting: (() => void)[] = [];
@@ -261,8 +262,14 @@ export class PoliteClient {
     this.deadlineAt = this.timeLimitMs != null ? this.startedAt + this.timeLimitMs : null;
   }
 
+  /** 수집이 끝난 뒤의 다음 단계(비교·저장)에 시간을 새로 준다(2026-12-12). 상한이 없던 실행과 이미 멈춘 사이트는 그대로 */
+  startPhase(limitMs: number): void {
+    if (this.deadlineAt == null || this.stopped) return;
+    this.deadlineAt = Date.now() + Math.max(0, limitMs);
+  }
+
   /** 111단계: 남은 시간(ms). 상한이 없으면 null */
-  private remaining(): number | null {
+  remaining(): number | null {
     return this.deadlineAt == null ? null : this.deadlineAt - Date.now();
   }
 
@@ -499,6 +506,8 @@ export interface OverseasSiteAdapter {
    * 올해 이력 쪽 넘김과 기존 줄 시행일 채우기(--backfill-effective)가 같이 쓴다
    */
   listPage?(client: PoliteClient, n: number): Promise<{ docs: OverseasDoc[]; newestIssuedOn: string | null; effective: Map<string, { raw: string | null; date: string | null }> }>;
+  /** 문서의 최초 게시일(YYYY-MM-DD, 영국 정부 안내). 검색 결과에는 마지막 수정일만 있다. 모르면 null */
+  fetchFirstPublished?(client: PoliteClient, doc: { docKey: string }): Promise<string | null>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }

@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { LIST_DEFAULT_PERIOD, rangeButtonText, viewHref } from "./view";
 import type { ViewState } from "./view";
+import { buttonClass } from "@/lib/shared/button-style";
 
 /** 날짜 칸 범위(연도 4자리) */
 export const DATE_MIN = "2000-01-01";
@@ -76,7 +77,7 @@ export function RangeForm({ view, onDone, className = "", id }: { view: ViewStat
         <button
           type="submit"
           disabled={badRange || reversed}
-          className="rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-40"
+          className={buttonClass("md", "primary")}
         >
           적용
         </button>
@@ -140,7 +141,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
         </button>
       )}
       {open && (
-        <div role="dialog" aria-label="기간 설정" className="absolute top-9 right-0 z-30 w-[260px] rounded-lg border border-line bg-white p-3 shadow-md">
+        <div role="dialog" aria-label="기간 설정" className="absolute top-full right-0 z-30 mt-1 max-h-[75dvh] w-[260px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-line bg-white p-3 shadow-md">
           {/* 전체 기간(2026-12-08): 누르면 바로 적용·상자 닫힘. 골라져 있으면 굵게 + 앞에 ✓ */}
           <button
             type="button"

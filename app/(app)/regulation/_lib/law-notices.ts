@@ -10,7 +10,7 @@
 //     (「관세법 제71조에 따른 할당관세의 적용에 관한 규정」이 "관세법"으로 걸리지 않게).
 //   행정예고: 예고명 안에 감시 고시 이름(또는 검색어)이 있으면 건다.
 //   둘 다 「」·따옴표·띄어쓰기·가운뎃점을 지우고 비교한다. 품목 이름만 들어 있는 예고는 넣지 않는다(2026-12-04 결정). 예외: 덤핑방지관세 예고는 품목 이름으로 맞춘다(28단계, planNotices extra).
-// 상태: 사이트 status "수정"이면 같은 줄(kind + notice_seq)의 값을 고친다. "취소"면 줄을 남기고 status = '취소'(화면 "예고 취소", 알림 없음).
+// 상태: 사이트 status "수정"이면 같은 줄(kind + notice_seq)의 값을 고친다. "취소"면 줄을 남기고 status = '취소'(화면 "예고 취소", 기존 예고의 취소를 알림).
 // 처음 본 날(first_seen_at) = 공고일 09:00(서울). 올해 이력을 넣어도 카드·최근 7일에 몰리지 않게.
 // 우리가 요약하지 않는다: 예고명·기간·원문 링크, 예고 내용은 원문 글자 그대로(content_text).
 
@@ -24,6 +24,8 @@ export const NOTICES_TABLE = "regulation_law_notices";
 /** 매일: 종료된 예고는 최근 며칠 안에 수정(입법)·시작(행정)된 것까지 받는다. */
 export const NOTICE_RECENT_DAYS = 30;
 
+import { noticeEvent, trackedStatus } from "./notice-view";
+
 // ---- 맞추기 ----
 
 function norm(s: string): string {
@@ -34,13 +36,20 @@ function norm(s: string): string {
 const LAW_NAMES = LAW_WATCH.filter((w) => w.kind === "law")
   .map((w) => ({ w, n: norm(w.name) }))
   .sort((a, b) => b.n.length - a.n.length);
-const RULE_NAMES = LAW_WATCH.filter((w) => w.kind === "admrul").map((w) => ({ w, ns: [...new Set([norm(w.name), norm(w.query)])] }));
+// 지정 고시 확정본은 별도 수집한다. 예고 단계에서도 정식명과 축약명을 인식한다.
+const designationNotices: LawWatch[] = [
+  ["인체급성유해성물질, 인체만성유해성물질 및 생태유해성물질의 지정고시", "인체등유해성물질의 지정고시"],
+  ["제한물질·금지물질의 지정", "제한물질·금지물질의 지정"],
+  ["사고대비물질의 지정", "사고대비물질의 지정"],
+].map(([name, query]) => ({ kind: "admrul", name, query, applies: "확인 필요", appliesNote: null, why: "화학물질 지정 변경 예고" }));
+const supplyNotice: LawWatch = { kind: "admrul", name: "공급망 안정화 업무 위탁기관 지정고시", query: "공급망 안정화 업무 위탁기관 지정", applies: "확인 필요", appliesNote: null, why: "공급망 안정화 업무 위탁기관 변경 예고" };
+const RULE_NAMES = [...LAW_WATCH, ...designationNotices, supplyNotice].filter((w) => w.kind === "admrul").map((w) => ({ w, ns: [...new Set([norm(w.name), norm(w.query)])] }));
 /** 법령 이름 바로 뒤에 와야 하는 말(이름이 더 이어지는 다른 규정을 거르려고) */
 const AFTER_LAW_NAME = /^(일부|전부|제정|폐지|개정|안|령안|규칙안|및|등|\()/;
 
 /** 예고명 → 감시 법령. 안 걸리면 null. */
 export function matchNoticeLaw(n: Pick<LawNotice, "kind" | "title">): LawWatch | null {
-  const t = norm(n.title);
+  const t = norm(n.title.normalize("NFKC")).replace(/^(?:\((?:철회|취소|정정|재예고|기간연장)\)|(?:재입법예고|입법예고|정정공고)[:：-]?)+/, "");
   if (n.kind === "입법") {
     for (const { w, n: name } of LAW_NAMES) {
       if (!t.startsWith(name)) continue;
@@ -48,7 +57,7 @@ export function matchNoticeLaw(n: Pick<LawNotice, "kind" | "title">): LawWatch |
     }
     return null;
   }
-  return RULE_NAMES.find(({ ns }) => ns.some((x) => t.includes(x)))?.w ?? null;
+  return RULE_NAMES.find(({ ns }) => ns.some((x) => t.replaceAll(",", "").includes(x.replaceAll(",", ""))))?.w ?? null;
 }
 
 // ---- 줄 ----
@@ -130,6 +139,8 @@ export type NoticePlanLine = {
   id: number | null; // 있는 줄 id
   /** 83단계: 관보로 먼저 받은 줄(notice_seq "관보:…")을 이 예고 값으로 채운다(새 예고가 아니라 메일 없음) */
   fillGazette?: boolean;
+  /** 2026-12-12: 이미 있던 예고의 마감일이 바뀌었거나 취소됨. 메일·기록에 쓰는 말(없으면 알릴 정정이 아님) */
+  correction?: string;
 };
 
 export type NoticePlan = {
@@ -137,13 +148,21 @@ export type NoticePlan = {
   lines: NoticePlanLine[]; // 우리 법령에 걸린 것
 };
 
-/** 같은 예고가 진행·종료 목록에 다 오면 진행 쪽을 쓴다. */
+/** 같은 예고가 진행·종료 목록에 다 오면 취소와 최신 수정을 우선한다. */
 function dedupe(notices: LawNotice[]): LawNotice[] {
   const m = new Map<string, LawNotice>();
   for (const n of notices) {
     const k = `${n.kind}:${n.seq}`;
     const had = m.get(k);
-    if (!had || (n.open && !had.open)) m.set(k, n);
+    if (!had) {
+      m.set(k, n);
+      continue;
+    }
+    // 진행/종료 목록이 겹치는 날에는 취소가 우선이다. 이후 수정일, 진행 목록 순.
+    const canceled = (x: LawNotice) => Number(trackedStatus(x.title, x.status) === "취소");
+    const order = canceled(n) - canceled(had) || (n.modifiedOn ?? "").localeCompare(had.modifiedOn ?? "") || Number(n.open) - Number(had.open);
+    const [winner, other] = order > 0 ? [n, had] : [had, n];
+    m.set(k, { ...winner, endsOn: winner.endsOn ?? other.endsOn });
   }
   return [...m.values()];
 }
@@ -175,9 +194,11 @@ export async function planNotices(
       for (const r of (data ?? []) as unknown as Existing[]) existing.set(`${r.kind}:${r.notice_seq}`, r);
     }
   }
-  // 83단계: 관보로 먼저 받은 같은 예고(부처 + 공고번호, 부처 이름이 다르면 같은 법령)
-  const gz = new Map<string, Existing & { ministry: string }>();
-  const newNos = [...new Set(hits.filter((h) => !existing.has(`${h.notice.kind}:${h.notice.seq}`) && h.notice.noticeNo).map((h) => h.notice.noticeNo))];
+  // 83단계: 관보로 먼저 받은 같은 예고(부처 + 공고번호, 같은 법령, 부처 충돌 제외)
+  const gz: Existing[] = [];
+  const ministryKey = (name: string | null) => (name ?? "").replace(/\s+/g, "");
+  const numberKey = (no: string) => no.trim().replace(/^제\s*(\d{4})\s*-\s*(\d+)\s*호$/, "$1-$2");
+  const newNos = [...new Set(hits.filter((h) => !existing.has(`${h.notice.kind}:${h.notice.seq}`) && h.notice.noticeNo).map((h) => numberKey(h.notice.noticeNo)))];
   for (let i = 0; i < newNos.length; i += 200) {
     const { data, error } = await db
       .from(NOTICES_TABLE)
@@ -185,25 +206,52 @@ export async function planNotices(
       .like("notice_seq", "관보:%")
       .in("notice_no", newNos.slice(i, i + 200));
     if (error) throw new Error(`예고 표 읽기 실패: ${error.message}`);
-    for (const r of (data ?? []) as unknown as (Existing & { ministry: string })[]) gz.set(`${r.kind}:${r.notice_no}:${r.ministry.replace(/\s+/g, "")}:${r.law_name}`, r);
+    gz.push(...((data ?? []) as unknown as Existing[]));
   }
-  const gazetteRow = (n: LawNotice, law: LawWatch) =>
-    [...gz.values()].find((r) => r.kind === n.kind && r.notice_no === n.noticeNo && (r.ministry.replace(/\s+/g, "") === n.ministry.replace(/\s+/g, "") || r.law_name === law.name)) ?? null;
+  // 같은 이름의 다른 회차나 타 부처의 공고에 마감일을 붙이지 않는다.
+  const gazetteRow = (n: LawNotice, law: LawWatch) => {
+    if (!n.noticeNo) return null;
+    const candidates = gz.filter(r => r.kind === n.kind && r.notice_no === numberKey(n.noticeNo)
+      && r.law_name === law.name && (!r.ministry || !n.ministry || ministryKey(r.ministry) === ministryKey(n.ministry)));
+    const exact = candidates.filter(r => n.ministry && ministryKey(r.ministry) === ministryKey(n.ministry));
+    const matches = exact.length ? exact : candidates;
+    return matches.length === 1 ? matches[0] : null;
+  };
 
-  const lines = hits.map(({ notice, law }): NoticePlanLine => {
+  const lines = hits.map(({ notice: raw, law }): NoticePlanLine => {
+    const notice = { ...raw };
     const had = existing.get(`${notice.kind}:${notice.seq}`);
+    const prior = had ?? gazetteRow(notice, law);
+    notice.status = trackedStatus(notice.title, notice.status, prior?.status);
+    if (prior) {
+      notice.noticedOn ??= prior.noticed_on;
+      notice.startsOn ??= prior.starts_on;
+      notice.endsOn ??= prior.ends_on;
+    }
     if (!had) {
-      const g = gazetteRow(notice, law);
-      if (g) return { notice, law, action: "고침", changed: ["관보로 받은 예고에 마감일·상태 채움"], needDetail: true, id: g.id, fillGazette: true };
-      return { notice, law, action: "새로", changed: [], needDetail: true, id: null };
+      const g = prior;
+      if (g) return { notice, law, action: "고침", changed: ["관보로 받은 예고에 마감일·상태 채움"], needDetail: true, id: g.id, fillGazette: true, correction: noticeCorrection(g, listValues(notice, law)) ?? (notice.endsOn && notice.status !== "취소" ? "마감일 확인(" + notice.endsOn + ")" : undefined) };
+      return { notice, law, action: "새로", changed: [], needDetail: true, id: null, correction: noticeEvent(notice.title) === "취소" ? "취소됨" : undefined };
     }
     const now = listValues(notice, law);
     const changed = LIST_FIELDS.filter((f) => (had[f] ?? null) !== (now[f] ?? null)).map((f) => FIELD_WORDS[f]);
-    const needDetail = had.content_at == null || (had.modified_on ?? null) !== (notice.modifiedOn ?? null);
-    return { notice, law, action: changed.length ? "고침" : "그대로", changed, needDetail, id: had.id };
+    const needDetail = had.content_at == null || had.title !== notice.title || had.ends_on !== notice.endsOn || (had.modified_on ?? null) !== (notice.modifiedOn ?? null);
+    return { notice, law, action: changed.length ? "고침" : "그대로", changed, needDetail, id: had.id, correction: noticeCorrection(had, now) };
   });
   lines.sort((a, b) => (b.notice.noticedOn ?? "").localeCompare(a.notice.noticedOn ?? ""));
   return { received: all.length, lines };
+}
+
+/**
+ * 이미 알린 예고에서 사람이 알아야 할 정정만: 취소(철회), 의견 마감일 바뀜. 제목·수정일·상태 "수정"만 바뀐 것은 null(거짓 알림이 되지 않게).
+ * 앞 마감일을 몰랐다가 채운 것은 정정이 아니다.
+ */
+export function noticeCorrection(had: { title?: string; ends_on: string | null; status: string | null }, now: { title?: string; ends_on: string | null; status: string | null }): string | undefined {
+  if (now.status === "취소") return had.status === "취소" ? undefined : "취소됨";
+  if (had.ends_on && now.ends_on && had.ends_on !== now.ends_on) return `마감일 바뀜(${had.ends_on} → ${now.ends_on})`;
+  const event = noticeEvent(now.title ?? "");
+  if (event && event !== noticeEvent(had.title ?? "")) return event;
+  return undefined;
 }
 
 // ---- 저장 ----
@@ -256,7 +304,7 @@ export async function saveNotices(db: SupabaseClient, adapter: LawmakingAdapter,
       const patch = {
         ...(line.action === "고침" ? listValues(n, line.law) : {}),
         ...(line.fillGazette ? { notice_seq: n.seq, url: noticePageUrl(n.kind, n.seq) } : {}),
-        ...detailCols,
+        ...(line.needDetail && !detail ? { content_at: null } : detailCols),
         last_seen_at: nowIso,
       };
       const { error } = await db.from(NOTICES_TABLE).update(patch).eq("id", line.id);

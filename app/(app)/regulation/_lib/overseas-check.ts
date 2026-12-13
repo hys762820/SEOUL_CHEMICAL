@@ -36,7 +36,8 @@
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
 import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList, isBroadTerms } from "./chem-broad";
-import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoBodyTitle, loadCongbaoLastId, loadVanbanRows, vanbanPatchFromAnnex, planCongbaoBackfill } from "./vn-congbao";
+import { checkVietnamDate } from "./vn-effective-check";
+import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoBodyTitle, loadCongbaoLastId, loadVanbanRows, vanbanDateFromGazette, vanbanPatchFromAnnex, planCongbaoBackfill } from "./vn-congbao";
 import { HS6_ONLY_LABEL, bodyNoneTerms, enWordIn, euBodyHits, isHsTerm } from "./body-read";
 import { congbaoListPage, normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import { isBisUpcomingKey, markEnforcementChange } from "../_adapters/overseas/in-bis/real";
@@ -65,6 +66,7 @@ import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import type { ListItem } from "./item-list";
 import { docKindInfo, unnamedKinds } from "./overseas-doc-kinds";
 import { TRANSLATE_RUN_SOURCE, translateOverseasTitles } from "./overseas-translate";
+import { abstractPrefix, chemicalIn } from "./chemical-match";
 import { NAME_SEARCH_OFF, TITLE_NAME_OR_CAS, itemOverseasTerms, siteExtraTerms, type OverseasLang } from "./overseas-names";
 import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
 import { applyBroadRematch, planBroadRematch } from "./broad-rematch";
@@ -99,6 +101,7 @@ import { UK_HSE_RUN_SOURCE, runHseCheck, type HseRunResult } from "./uk-hse";
 import { createHseReal } from "../_adapters/overseas/uk-hse";
 import { FSANZ_RUN_SOURCE, runFsanzCheck, type FsanzRunResult } from "./au-fsanz";
 import { createFsanzReal } from "../_adapters/overseas/au-fsanz";
+import { FIRST_PUBLISHED_RUN_SOURCE, FIRST_PUBLISHED_SOURCE, fillFirstPublished, firstPublishedNote } from "./first-published";
 import { DRAFT_RUN_SOURCE, DRAFT_TIME_LIMIT_MS, runDraftCheck, type DraftRunResult } from "./vn-drafts";
 import { createDraftReal } from "../_adapters/overseas/vn-chinhphu";
 
@@ -112,6 +115,10 @@ export const DAILY_LOOKBACK_DAYS = 30;
  * 제목에 단어 단위로 있는 줄만 남긴다. 관련 품목은 비워 두고(화면 "확인 필요 (i)") matched_terms 에 단어를 적는다. ko 는 화면 (i)의 한국어 뜻.
  */
 export const TITLE_RULE_WORDS: Readonly<Partial<Record<OverseasSource, readonly { word: string; ko: string }[]>>> = {
+  "us-fr": [
+    { word: "potassium phosphate salts", ko: "인산칼륨염 품목군 · 개별 물질 구분 필요" },
+    { word: "phosphate fertilizers", ko: "인산비료 품목군 · 적용 품목 확인 필요" },
+  ],
   "vn-vanban": [
     { word: "tiền chất", ko: "전구물질" },
     { word: "hóa chất", ko: "화학물질" },
@@ -254,6 +261,10 @@ export type OverseasRunOptions = {
 
 /** 106단계: 해외 확인 전체 270초 상한(예약 경로 maxDuration 300초 안에서 기록·응답할 여유 30초) */
 export const OVERSEAS_TIME_LIMIT_MS = 270_000;
+/** 비교·저장 단계에서 사이트 하나가 시행일·본문을 더 묻는 시간 상한(2026-12-12) */
+const SAVE_PHASE_LIMIT_MS = 30_000;
+/** 최초 게시일 채우기를 시작해도 되는 마지막 시각(실행 시작부터). 넘으면 오늘은 건너뛴다(번역·전체 상한에 자리를 남김) */
+const FIRST_PUBLISHED_START_LIMIT_MS = 220_000;
 /** 시간 부족으로 건너뛴 사이트·번역의 실행 기록 글자 */
 export const OVERSEAS_TIME_SKIP_NOTE = "시간 부족, 다음 날 이어서";
 
@@ -358,7 +369,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** 목록 제목에 품목 이름이 있는지. 중국어·일본어는 글자 포함, 그 밖에는 단어 단위(대소문자 무시). */
 export function titleHas(title: string, term: string, lang: string): boolean {
-  if (lang === "zh" || lang === "ja") return title.includes(term);
+  if (lang === "zh" || lang === "ja") return chemicalIn(title, term);
   return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(term)}(?![\\p{L}\\p{N}])`, "iu").test(title);
 }
 
@@ -367,6 +378,7 @@ export function titleHas(title: string, term: string, lang: string): boolean {
  * "mixtures of …" 구절 안에서 나오면 "mixture"(관련 품목 없이 확인 필요). 없으면 null.
  */
 export function euTitleMatch(title: string, term: string): "name" | "mixture" | null {
+  if (!chemicalIn(title, term) && !chemicalIn(title, term + "s")) return null;
   const re = new RegExp(`(?<![\\p{L}\\p{N})\\]\\-,])${escapeRe(term)}s?(?![\\p{L}\\p{N}\\-(])`, "iu");
   const m = re.exec(title);
   if (!m) return null;
@@ -407,7 +419,7 @@ function itemQueries(site: SiteInfo, items: ListItem[]): { queries: ItemQuery[];
       skipped.push(it.no);
       continue;
     }
-    queries.push({ no: it.no, terms, cas: byCode ? it.cas : "", hs6: site.source === "us-fr" ? it.hs6 : "" });
+    queries.push({ no: it.no, terms, cas: byCode ? it.cas : "", hs6: site.source === "us-fr" && it.hs6 !== "283524" ? it.hs6 : "" });
   }
   return { queries, skipped };
 }
@@ -426,7 +438,11 @@ function markHsOnly(doc: FoundDoc | undefined, itemTerms: readonly string[]): vo
 function addFound(map: Map<string, FoundDoc>, doc: OverseasDoc, itemNo: number, terms: string[]): void {
   const cur = map.get(doc.docKey) ?? { ...doc, itemNos: [], matchedTerms: [] };
   if (!cur.itemNos.includes(itemNo)) cur.itemNos.push(itemNo);
-  for (const t of terms) if (!cur.matchedTerms.includes(t)) cur.matchedTerms.push(t);
+  const abstract = doc.officialAbstract;
+  const confirmed = abstract
+    ? terms.filter(t => !isHsTerm(t) && chemicalIn(abstract, t)).map(t => abstractPrefix + t)
+    : [];
+  for (const t of [...terms, ...confirmed]) if (!cur.matchedTerms.includes(t)) cur.matchedTerms.push(t);
   map.set(doc.docKey, cur);
 }
 
@@ -777,7 +793,7 @@ async function collectSite(
         errors.push(`${q.no}: ${errText(e)}`);
       }
     }
-    // 제목 규제 단어(베트남): 품목 이름으로 이미 잡힌 문서는 그대로 두고, 나머지는 관련 품목 없이 남긴다
+    // 베트남 규제 단어·미국 인산염 품목군. 개별 물질로 확정하지 않는다.
     const ruleSince = since > TITLE_RULE_FROM ? since : TITLE_RULE_FROM;
     for (const { word } of TITLE_RULE_WORDS[site.source] ?? []) {
       if (client.stopped) break; // 위에서 이미 "멈춤" 한 줄을 남겼다
@@ -788,7 +804,7 @@ async function collectSite(
       }
       try {
         for (const d of await adapter.search(client, { terms: [word], cas: "", hs6: "" }, ruleSince)) {
-          if (!viTitleHas(d.title, word)) continue;
+          if (!(site.source === "us-fr" ? titleHas(d.title, word, "en") : viTitleHas(d.title, word))) continue;
           const cur = found.get(d.docKey);
           if (!cur) found.set(d.docKey, { ...d, itemNos: [], matchedTerms: [word] });
           else if (cur.itemNos.length === 0 && !cur.matchedTerms.includes(word)) cur.matchedTerms.push(word);
@@ -999,6 +1015,9 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
   let changed = 0;
   for (const l of laws) {
     const row = rows.get(l.lawId);
+    if (source === "ca-justice" && row?.last && (!l.lastAmendedOn || l.lastAmendedOn < row.last)) {
+      throw new Error("캐나다 공개 XML 개정일이 기존보다 오래되거나 누락됨: " + l.lawId);
+    }
     if (!row) baseline += 1;
     const isChange = Boolean(row && l.lastAmendedOn && row.last !== l.lastAmendedOn);
     if (isChange) changed += 1;
@@ -1065,7 +1084,7 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
 async function compareAndSave(
   db: SupabaseClient,
   run: SiteRun,
-  opts: { dryRun: boolean; loadHistory: boolean; since: string; seenAt: string; firstSearch: Set<number>; partialItems: boolean },
+  opts: { dryRun: boolean; loadHistory: boolean; since: string; seenAt: string; firstSearch: Set<number>; partialItems: boolean; crossCheck?: boolean },
 ): Promise<void> {
   const source = run.site.source;
   const { dryRun, loadHistory, since, seenAt, firstSearch, partialItems } = opts;
@@ -1086,6 +1105,7 @@ async function compareAndSave(
   }
   // 베트남 정부 전자관보(63단계): vn-vanban 에 같은 문서 번호가 켜진 줄로 있으면 넣지 않는다(한 줄로 보이게, 화면도 같은 번호면 숨김)
   // 70단계: 같은 번호 문서를 부속표까지 읽었으면 그 결과로 vn-vanban 줄(단어로만 걸린 줄)을 고친다(vanbanPatchFromAnnex)
+  const vanbanDates = new Map<number, string | null>();
   const vanbanPatches: { id: number; patch: { item_nos: number[]; matched_terms: string[] } }[] = [];
   if (source === "vn-congbao") {
     const vanban = await loadVanbanRows(db);
@@ -1093,6 +1113,8 @@ async function compareAndSave(
     run.found = run.found.filter((d) => {
       const row = vanban.get(normDocNo(congbaoNumberOf(d.docType)));
       if (!row) return true;
+      const date = vanbanDateFromGazette(row, d.docType, d.effectiveOn);
+      if (date && !opts.crossCheck) vanbanDates.set(row.id, vanbanDates.has(row.id) && vanbanDates.get(row.id) !== date ? null : date);
       const patch = vanbanPatchFromAnnex(row, d);
       if (patch) vanbanPatches.push({ id: row.id, patch });
       return false;
@@ -1165,10 +1187,18 @@ async function compareAndSave(
   // 9단계: 베트남 전자관보는 기존 시행일을 지우거나 덮지 않는다(빈 칸만, 목록에서 읽은 올바른 날짜로). 처음 본 날은 그대로라 카드·메일에 다시 오르지 않는다
   const congbaoEff = (row: ExistingRow, d: OverseasDoc): Record<string, unknown> => congbaoEffectivePatch(row.effective_on, d);
   const effFill =
-    source === "vn-congbao" && !loadHistory ? congbaoEffectiveFill(run.found, existing, new Set([...back, ...revised].map((d) => d.docKey))) : [];
+    source === "vn-congbao" && !loadHistory && !opts.crossCheck ? congbaoEffectiveFill(run.found, existing, new Set([...back, ...revised].map((d) => d.docKey))) : [];
   if (source === "vn-congbao") run.effectiveFilled = effFill.length;
   if (dryRun) return;
 
+  for (const [id, date] of vanbanDates) {
+    if (!date) continue;
+    const { data, error } = await db.from(OVERSEAS_TABLE)
+      .update({ effective_on: date, effective_source: "베트남 전자관보", effective_on_multi: false })
+      .eq("id", id).eq("source", "vn-vanban").eq("is_active", true).is("effective_on", null).select("id");
+    if (error) throw new Error("베트남 전자관보 시행일 보완 실패: " + error.message);
+    run.effectiveFilled = (run.effectiveFilled ?? 0) + (data?.length ?? 0);
+  }
   for (const { id, patch } of vanbanPatches) {
     const { error } = await db.from(OVERSEAS_TABLE).update(patch).eq("id", id);
     if (error) throw new Error(`베트남 법령문서 줄 고치기 실패: ${error.message}`);
@@ -1235,7 +1265,8 @@ async function compareAndSave(
       const row = existing.get(d.docKey)!;
       const { error } = await db
         .from(OVERSEAS_TABLE)
-        .update({ last_seen_at: seenAt, published_on: d.publishedOn, ...effectiveCols(d) })
+        .update({ last_seen_at: seenAt, published_on: d.publishedOn,
+          ...(source === "vn-vanban" && row.effective_on ? {} : effectiveCols(d)) })
         .eq("id", row.id);
       if (error) throw new Error(`공포일이 바뀐 줄 고치기 실패: ${error.message}`);
     }
@@ -1791,7 +1822,36 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         } else if (run.adapter.fetchMeasures) {
           // EU 수입 조치 조회가 통째로 실패(갱신 시각부터 실패·사이트가 막음): 비교하지 않는다(실패는 실행 기록에 남는다)
         } else if (run.laws) await compareLaws(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt });
-        else await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt, firstSearch, partialItems });
+        else {
+          // 2026-12-12: 사이트 수집 상한은 수집 시작부터 재므로, 다른 사이트를 기다린 뒤 여기서 묻는 시행일·본문이 늘 시간 초과가 될 수 있었다. 이 단계만의 시간을 새로 준다
+          if (timeLimit != null) run.client.startPhase(Math.min(SAVE_PHASE_LIMIT_MS, timeLimit - (Date.now() - t0)));
+          // 두 출처가 함께 성공한 정기 실행에서만 기존 문서의 빈 날짜를 교차 확인한다.
+          const portal = run.site.source === "vn-congbao" && !loadHistory && !partialItems
+            ? runs.find(r => r.site.source === "vn-vanban") : undefined;
+          const crossCheck = !!portal && [portal, run].every(r => r.mode === "real" && !r.skippedReason
+            && !r.timeSkipped && !r.siteTimedOut && !r.errors.length && !r.client.stopped && !r.client.capReached);
+          const recent = crossCheck ? [...run.found] : [];
+          await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt, firstSearch, partialItems, crossCheck: !!portal && run.mode === "real" });
+          if (portal && crossCheck && !outOfTime()) {
+            const budget = Math.min(SAVE_PHASE_LIMIT_MS, timeLimit == null ? Infinity : timeLimit - (Date.now() - t0));
+            portal.client.startPhase(budget);
+            run.client.startPhase(budget);
+            const before = portal.client.calls;
+            const start = Date.now();
+            try {
+              const note = await checkVietnamDate(db, OVERSEAS_TABLE, portal.client, run.client, today, opts.dryRun, recent);
+              if (note) run.effectiveNote = [run.effectiveNote, note].filter(Boolean).join("; ");
+            } catch {
+              run.errors.push("베트남 시행일 교차 조회 실패");
+            } finally {
+              run.calls = run.client.calls;
+              run.retries = run.client.retries;
+              run.seconds += Math.round((Date.now() - start) / 100) / 10;
+              if (portal.client.calls > before) run.effectiveNote = [run.effectiveNote,
+                `정부 포털 추가 요청 ${portal.client.calls - before}회`].filter(Boolean).join("; ");
+            }
+          }
+        }
       } catch (e) {
         run.errors.push(`DB: ${errText(e)}`);
       }
@@ -1899,6 +1959,28 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     else log(`표 ${OVERSEAS_TABLE} 에 저장하고 collection_runs 에 ${runs.filter((r) => !r.skippedReason).length}줄 기록했습니다.`);
   } else {
     log("DB 없이 실행했습니다(비교·저장 없음).");
+  }
+  // 최초 게시일 채우기(2026-12-12, first-published.ts): 모든 사이트의 비교·저장 뒤. 실패해도 해외 확인 결과에는 영향이 없다
+  if (db && !opts.sample && !opts.itemNos?.length && !loadHistory && sites.some((x) => x.source === FIRST_PUBLISHED_SOURCE)) {
+    const ukRun = runs.find((x) => x.site.source === FIRST_PUBLISHED_SOURCE);
+    const fpStart = new Date();
+    if (ukRun?.client.stopped || Date.now() - t0 > FIRST_PUBLISHED_START_LIMIT_MS) {
+      log("최초 게시일 채우기: 오늘은 건너뜀(사이트가 막았거나 시간이 모자람)");
+    } else {
+      let fpError: string | undefined;
+      let fpNote = "";
+      let filled = 0;
+      try {
+        const r = await fillFirstPublished({ db, table: OVERSEAS_TABLE, adapter: getOverseasAdapter(FIRST_PUBLISHED_SOURCE, false), today, dryRun: opts.dryRun });
+        fpNote = firstPublishedNote(r);
+        filled = r.filled;
+        fpError = [...r.failed, ...(r.stopped ? [r.stopped] : [])].join("\n").slice(0, 2000) || undefined;
+      } catch (e) {
+        fpError = errText(e);
+      }
+      log(`최초 게시일 채우기: ${fpNote || "실패"}${fpError ? ` / ${fpError.split("\n")[0]}` : ""}`);
+      if (!opts.dryRun) await recordCollectionRun({ source: FIRST_PUBLISHED_RUN_SOURCE, startedAt: fpStart, success: !fpError, error: fpError, itemCount: filled, note: fpNote }).catch((e) => log(errText(e)));
+    }
   }
   // 끝으로 제목 번역: 번역이 빈 문서(새 문서, 지난번 실패)만, 하루 상한 안에서(overseas-translate.ts).
   // 시험 실행(--item 등으로 품목·사이트를 줄인 실행)·dry-run·올해 이력 불러오기에서는 하지 않는다(이력은 --translate-titles --limit 로 따로).

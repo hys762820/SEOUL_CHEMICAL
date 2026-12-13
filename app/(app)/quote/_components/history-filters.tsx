@@ -3,6 +3,7 @@
 // 이력관리의 검색 블록. 통합 검색, 접수일 기간(빠른 선택 1주·1달·3달·1년·전체, 기본 1달), 출처, 진행 단계 버튼만 둔다.
 // 항목별 필터는 목록 표의 머리글(ColumnFilterButton)에 있다.
 
+import { SearchField } from "@/lib/shared/ui/search-field";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { DateInput } from "./date-input";
@@ -214,33 +215,16 @@ export function HistoryFilters({
           applyRange();
         }}
       >
-        {/* 맨 왼쪽의 돋보기로 검색창임을 바로 알 수 있게 한다. */}
-        <span className="relative flex min-w-0 flex-[1_1_200px]">
-          {/* 회색 선 돋보기(이모지 대신, 2026-12-05 담당자 요청) */}
-          <svg
-            aria-hidden="true"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input
-            type="search"
-            aria-label="통합 검색"
-            className={`${controlClass} w-full pl-9 ${stateClass(Boolean(values.q))}`}
-            placeholder="견적번호, 거래처명, 전화번호, 주소, 품목, 담당자"
-            value={values.q ?? ""}
-            onChange={(e) => change({ ...values, q: e.target.value }, 300)}
-          />
-        </span>
+        {/* 통합 검색: 팀 공용 검색칸(2026-12-13 검색칸 통일). 왼쪽 회색 선 돋보기(2026-12-05 담당자 요청), 값이 있으면 다른 거르기 칸처럼 남색.
+            0.3초 멈추면 찾는다(한글 조합 중이어도). ✕·Esc로 지우면 바로 푼다. */}
+        <SearchField
+          className="flex-[1_1_200px]"
+          ariaLabel="통합 검색"
+          placeholder="견적번호, 거래처명, 전화번호, 주소, 품목, 담당자"
+          value={values.q ?? ""}
+          highlight={Boolean(values.q)}
+          onChange={(q) => change({ ...values, q }, q ? 300 : 0)}
+        />
         {/* 접수일 기간을 직접 고르는 칸. 연도나 달력으로 고른 뒤 '조회'를 눌러야 반영한다. 빠른 선택(1주~전체)은 단계 카드 위 줄에 있다. */}
         <span className="flex flex-wrap items-center gap-1.5 text-sub font-semibold whitespace-nowrap text-muted">
           접수일
@@ -282,7 +266,7 @@ export function HistoryFilters({
           className={rangeChanged ? smallPrimaryButtonClass : smallSecondaryButtonClass}
           title={rangeChanged ? "고른 기간으로 목록을 봅니다" : "지금 조건으로 다시 봅니다"}
         >
-          {pending ? "조회 중" : "조회"}
+          {pending ? "조회 중…" : "조회"}
         </button>
         <button
           type="button"

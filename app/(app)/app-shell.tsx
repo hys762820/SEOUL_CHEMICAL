@@ -7,7 +7,26 @@ import { useState } from "react";
 import { SettingsButton } from "./settings/_components/settings-button";
 import { GlobalBell } from "./weather/_components/global-bell";
 
-export type SubMenuIcon = "snow" | "clock" | "sliders" | "chart" | "news" | "list" | "award" | "doc" | "truck" | "clipboard";
+/** 왼쪽 메뉴 아이콘. 이름은 Lucide(lucide.dev)의 아이콘 이름과 같다. */
+export type SubMenuIcon = LucideMenuIcon | OldMenuIcon;
+type LucideMenuIcon =
+  | "snowflake"
+  | "bell-ring"
+  | "history"
+  | "newspaper"
+  | "tags"
+  | "scale"
+  | "megaphone"
+  | "trophy"
+  | "chart-line"
+  | "building-2"
+  | "inbox"
+  | "file-text"
+  | "truck"
+  | "user-cog"
+  | "settings-2";
+/** 예전에 직접 그린 아이콘. 다른 브랜치에서 메뉴를 더할 때 깨지지 않게 남겨 둔다. 새 메뉴에는 쓰지 않는다. */
+type OldMenuIcon = "snow" | "clock" | "sliders" | "chart" | "news" | "list" | "award" | "doc" | "clipboard";
 
 export type MenuItem = {
   /** 상단 메뉴를 눌렀을 때 가는 주소 */
@@ -149,7 +168,102 @@ export function AppShell({
   );
 }
 
+// Lucide 아이콘(ISC). 그림은 lucide.dev 의 같은 이름 아이콘을 옮겼다(2026-12-12, 병합 담당 승인).
 const ICON_PATHS: Record<SubMenuIcon, React.ReactNode> = {
+  snowflake: (
+    <>
+      <path d="m10 20-1.25-2.5L6 18M10 4 8.75 6.5 6 6M14 20l1.25-2.5L18 18M14 4l1.25 2.5L18 6" />
+      <path d="m17 21-3-6h-4M17 3l-3 6 1.5 3M2 12h6.5L10 9M20 10l-1.5 2 1.5 2" />
+      <path d="M22 12h-6.5L14 15M4 10l1.5 2L4 14M7 21l3-6-1.5-3M7 3l3 6h4" />
+    </>
+  ),
+  "bell-ring": (
+    <path d="M10.268 21a2 2 0 0 0 3.464 0M22 8c0-2.3-.8-4.3-2-6M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326M4 2C2.8 3.7 2 5.7 2 8" />
+  ),
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5M12 7v5l4 2" />
+    </>
+  ),
+  newspaper: (
+    <>
+      <path d="M15 18h-5M18 14h-8M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2" />
+      <rect width="8" height="4" x="10" y="6" rx="1" />
+    </>
+  ),
+  tags: (
+    <>
+      <path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1zM2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193" />
+      <circle cx="10.5" cy="6.5" r=".5" />
+    </>
+  ),
+  scale: (
+    <>
+      <path d="M12 3v18M19 8l3 8a5 5 0 0 1-6 0zV7" />
+      <path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1M5 8l3 8a5 5 0 0 1-6 0zV7M7 21h10" />
+    </>
+  ),
+  megaphone: (
+    <>
+      <path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" />
+      <path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14M8 6v8" />
+    </>
+  ),
+  trophy: (
+    <>
+      <path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3M4 22h16" />
+      <path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" />
+      <path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" />
+    </>
+  ),
+  "chart-line": (
+    <>
+      <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+      <path d="m19 9-5 5-4-4-3 3" />
+    </>
+  ),
+  "building-2": (
+    <>
+      <path d="M10 12h4M10 8h4M14 21v-3a2 2 0 0 0-4 0v3" />
+      <path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2" />
+      <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+      <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11" />
+    </>
+  ),
+  "file-text": (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8" />
+    </>
+  ),
+  truck: (
+    <>
+      <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+      <circle cx="17" cy="18" r="2" />
+      <circle cx="7" cy="18" r="2" />
+    </>
+  ),
+  "user-cog": (
+    <>
+      <path d="M10 15H6a4 4 0 0 0-4 4v2M14.305 16.53l.923-.382M15.228 13.852l-.923-.383M16.852 12.228l-.383-.923M16.852 17.772l-.383.924M19.148 12.228l.383-.923M19.53 18.696l-.382-.924M20.772 13.852l.924-.383M20.772 16.148l.924.383" />
+      <circle cx="18" cy="15" r="3" />
+      <circle cx="9" cy="7" r="4" />
+    </>
+  ),
+  "settings-2": (
+    <>
+      <path d="M14 17H5M19 7h-9" />
+      <circle cx="17" cy="17" r="3" />
+      <circle cx="7" cy="7" r="3" />
+    </>
+  ),
+  // 아래는 예전에 직접 그린 아이콘(OldMenuIcon)
   snow: <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5" />,
   clock: (
     <>
@@ -187,13 +301,6 @@ const ICON_PATHS: Record<SubMenuIcon, React.ReactNode> = {
     <>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
       <path d="M14 3v5h5M9 13h6M9 17h4" />
-    </>
-  ),
-  truck: (
-    <>
-      <path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z" />
-      <circle cx="7.5" cy="17.5" r="1.8" />
-      <circle cx="17.5" cy="17.5" r="1.8" />
     </>
   ),
   clipboard: (

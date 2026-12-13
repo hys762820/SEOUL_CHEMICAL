@@ -1,3 +1,4 @@
+import { buttonClass } from "@/lib/shared/button-style";
 import Link from "next/link";
 import { buildConditions } from "../_lib/conditions";
 import { formatWon } from "../_lib/format";
@@ -80,11 +81,11 @@ export async function NoticeSidePanel({
           <StatusBadge status={notice.review_status} />
           <div className="ml-auto flex flex-none items-center gap-1.5">
             {notice.detail_url && (
-              <a href={notice.detail_url} target="_blank" rel="noreferrer" className="rounded-md bg-brand-navy px-2 py-1 text-body font-bold whitespace-nowrap text-white hover:bg-brand-navy-hover">
+              <a href={notice.detail_url} target="_blank" rel="noreferrer" className={buttonClass("md", "primary")}>
                 나라장터 ↗
               </a>
             )}
-            <Link href={`/bid/detail?id=${notice.id}`} className="rounded-md border border-brand-navy/30 bg-white px-2 py-1 text-body font-bold whitespace-nowrap text-brand-navy hover:bg-brand-sky-pale">
+            <Link href={`/bid/detail?id=${notice.id}`} className={buttonClass("md", "outline")}>
               전체 화면
             </Link>
           </div>

@@ -26,7 +26,8 @@ import type { Applies } from "./applicability";
 import { buildChemBaseline } from "./chem-baseline";
 import { CHEM_SOURCES_SHORT, SOURCE_INFO } from "./change-words";
 import { activeCodes, loadItemSettings, writeLog } from "./item-settings";
-import { CUSTOM_ITEMS_TABLE, loadCustomItems, loadItemList } from "./item-list";
+import { loadCustomItems, loadItemList } from "./item-list";
+import { sameNameKey, storeNewItem, storeRemoval, type OwnFacts } from "./item-store";
 import type { ListItem } from "./item-list";
 import type { RegulationItem } from "./items";
 import { unwatchedLawNames } from "./law-items";
@@ -103,7 +104,7 @@ export function casProblem(cas: string): string | null {
 function normalize(raw: NewItemInput): { input: NewItemInput; errors: string[] } {
   const errors: string[] = [];
   const nameKo = String(raw.nameKo ?? "").trim().slice(0, 100);
-  const cas = String(raw.cas ?? "").trim();
+  const cas = String(raw.cas ?? "").replace(/\s+/g, "");
   const use = ITEM_USES.includes(raw.use) ? raw.use : "미확인";
   const note = String(raw.note ?? "").trim().slice(0, 300);
   const seen = new Set<string>();
@@ -155,11 +156,11 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
   };
   let reviveNames: FoundOverseasNames | null = null; // 되살리는 품목의 예전 이름(다시 찾지 않을 때)
 
-  // CAS 중복: 지금 품목 목록(켜진 것). 뺀 추가 품목과 같으면 되살린다.
+  // 이름·CAS 중복: 지금 품목 목록(켜진 것). 이름은 공백·대소문자를 무시한다. 뺀 추가 품목과 CAS 가 같으면 되살린다.
   if (!casProblem(input.cas)) {
     const list = await loadItemList(db);
-    const dup = list.find((it) => it.cas === input.cas);
-    if (dup) errors.push(`이미 있는 품목입니다: ${dup.no}. ${dup.nameKo} (CAS ${dup.cas})`);
+    const dup = list.find((it) => it.cas === input.cas || (input.nameKo !== "" && sameNameKey(it.nameKo) === sameNameKey(input.nameKo)));
+    if (dup) errors.push(`이미 있는 품목입니다: ${dup.nameKo} (CAS ${dup.cas})`);
     else {
       const removed = (await loadCustomItems(db, { includeInactive: true })).find((r) => !r.isActive && r.cas === input.cas);
       if (removed) out.revive = { itemNo: removed.itemNo, nameKo: removed.nameKo };
@@ -189,7 +190,8 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
         out._reqs.set(c.code, reqs);
         check.requirements = requirementLines(c.code, reqs);
       } catch (e) {
-        check.requirementsError = `세관장확인 조회에 실패했습니다: ${e instanceof Error ? e.message : e}`.slice(0, 200);
+        console.error(`[규제] 세관장확인 조회 실패(${c.code}):`, e instanceof Error ? e.message : e); // 원문은 서버 로그에만
+        check.requirementsError = "세관장확인 조회에 실패했습니다. 잠시 뒤 다시 해 주세요.";
         errors.push(`세관장확인 조회 실패: ${c.code}`);
       }
     }
@@ -245,11 +247,6 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
   return out;
 }
 
-/** 해외 검색 이름 칸이 아직 없을 때(표 파일 반영 전)의 오류: 이름 없이 다시 저장한다 */
-function isMissingColumn(error: { code?: string; message: string }): boolean {
-  return error.code === "42703" || error.code === "PGRST204" || /column .* does not exist|Could not find the .* column/i.test(error.message);
-}
-
 /** 저장: 다시 확인하고 품목 + 지금 기준 + 기록. */
 export async function saveNewItem(db: SupabaseClient, raw: NewItemInput, user: string): Promise<SaveNewItemResult> {
   const p = await previewNewItem(db, raw);
@@ -266,33 +263,13 @@ export async function saveNewItem(db: SupabaseClient, raw: NewItemInput, user: s
     hsk10: p.input.codes,
     use: p.input.use,
     note: p.input.note,
-    is_active: true,
     updated_at: now,
   };
 
   // 해외 검색 이름 칸(되살리는 품목이 예전 이름을 그대로 쓰면 고치지 않는다). 칸이 아직 없으면(표 파일 반영 전) 이름 없이 저장
   const names = p.overseasNames && !p.overseasNames.kept ? namesToColumns(p.overseasNames) : {};
 
-  // 1) 품목 저장(같은 CAS의 뺀 품목이면 되살림, 번호 그대로)
-  let itemNo: number;
-  if (p.revive) {
-    let { error } = await db.from(CUSTOM_ITEMS_TABLE).update({ ...row, ...names }).eq("item_no", p.revive.itemNo).eq("is_active", false);
-    if (error && isMissingColumn(error)) ({ error } = await db.from(CUSTOM_ITEMS_TABLE).update(row).eq("item_no", p.revive.itemNo).eq("is_active", false));
-    if (error) {
-      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
-      console.error("[규제] 품목 관리:", error.message);
-      return { ok: false, error: `품목을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.` };
-    }
-    itemNo = p.revive.itemNo;
-  } else {
-    const insert = (cols: Record<string, unknown>) => db.from(CUSTOM_ITEMS_TABLE).insert({ ...row, ...cols, created_by: user }).select("item_no").single();
-    let { data, error } = await insert(names);
-    if (error && isMissingColumn(error)) ({ data, error } = await insert({}));
-    if (error || !data) return { ok: false, error: `품목 저장 실패: ${error?.message ?? "번호를 받지 못했습니다"}` };
-    itemNo = Number(data.item_no);
-  }
-
-  // 2) 지금 기준: 세관장확인(코드 바꾸기의 "기준 다시 저장"과 같은 upsert), A·B·C(매일 비교와 같은 줄 모양)
+  // 1) 지금 기준: 세관장확인(코드 바꾸기의 "기준 다시 저장"과 같은 upsert), A·B·C(매일 비교와 같은 줄 모양)
   const customsRows = [...p._reqs.entries()].flatMap(([code, reqs]) =>
     reqs.map((r) => ({
       hs_code: code,
@@ -306,26 +283,16 @@ export async function saveNewItem(db: SupabaseClient, raw: NewItemInput, user: s
       is_active: true,
     })),
   );
-  if (customsRows.length > 0) {
-    const { error } = await db
-      .from("regulation_customs_requirements")
-      .upsert(customsRows, { onConflict: "hs_code,law_code,agency_code,document_name" });
-    if (error) {
-      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
-      console.error("[규제] 품목 관리:", error.message);
-      return { ok: false, error: `품목은 저장했지만 세관장확인 기준을 저장하지 못했어요. 다음 매일 확인에서 다시 맞춥니다.` };
-    }
-  }
-  const facts = factsFromChem(chem, buildCasLookup([{ no: itemNo, nameKo: p.input.nameKo, cas: p.input.cas }]));
-  const chemRows = facts.map((f) => ({ ...f.row, last_seen_at: now, is_active: true }));
-  if (chemRows.length > 0) {
-    const { error } = await db.from("regulation_chem_facts").upsert(chemRows, { onConflict: "cas,source,category" });
-    if (error) {
-      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
-      console.error("[규제] 품목 관리:", error.message);
-      return { ok: false, error: `품목은 저장했지만 ${CHEM_SOURCES_SHORT} 기준을 저장하지 못했어요. 다음 매일 확인에서 다시 맞춥니다.` };
-    }
-  }
+  // 다른 품목이 쓰지 않는 기준만(저장이 중간에 실패했을 때 정리할 것)
+  const [list, settings] = await Promise.all([loadItemList(db), loadItemSettings(db)]);
+  const own = ownFacts(p.input.codes.map((c) => c.code), p.input.cas, list, settings);
+
+  // 2) 품목(꺼진 채) → 기준 → 품목 켜기(item-store.ts). 같은 CAS 의 뺀 품목이면 되살림, 번호 그대로
+  const chemRowsOf = (no: number) =>
+    factsFromChem(chem, buildCasLookup([{ no, nameKo: p.input.nameKo, cas: p.input.cas }])).map((f) => ({ ...f.row, last_seen_at: now, is_active: true }));
+  const saved = await storeNewItem(db, { row, names, reviveNo: p.revive?.itemNo ?? null, user, customsRows, chemRows: chemRowsOf, own });
+  if (!saved.ok) return saved;
+  const { itemNo } = saved;
 
   // 3) 기록
   await writeLog(
@@ -339,10 +306,16 @@ export async function saveNewItem(db: SupabaseClient, raw: NewItemInput, user: s
     ok: true,
     itemNo,
     customsRows: customsRows.length,
-    chemRows: chemRows.length,
+    chemRows: saved.chemRows,
     unwatchedLaws: p.unwatchedLaws,
-    message: `${p.revive ? "되살렸습니다" : "추가했습니다"}: ${itemNo}. ${p.input.nameKo} — 세관장확인 요건 ${customsRows.length}줄, ${CHEM_SOURCES_SHORT} ${chemRows.length}줄을 지금 기준으로 넣었습니다.`,
+    message: `${p.revive ? "되살렸습니다" : "추가했습니다"}: ${itemNo}. ${p.input.nameKo} — 세관장확인 요건 ${customsRows.length}줄, ${CHEM_SOURCES_SHORT} ${saved.chemRows}줄을 지금 기준으로 넣었습니다.`,
   };
+}
+
+/** 이 HS 10자리·CAS 중 others 가 쓰지 않는 것 */
+function ownFacts(codes: string[], cas: string, others: ListItem[], settings: Awaited<ReturnType<typeof loadItemSettings>>): OwnFacts {
+  const used = new Set(others.flatMap((it) => activeCodes(it, settings.get(it.no))));
+  return { codes: codes.filter((c) => !used.has(c)), cas: others.some((it) => it.cas === cas) ? null : cas };
 }
 
 /** 빼기(추가 품목만). */
@@ -352,37 +325,9 @@ export async function removeItem(db: SupabaseClient, itemNo: number, user: strin
   const [list, settings] = await Promise.all([loadItemList(db), loadItemSettings(db)]);
   const me = list.find((it) => it.no === itemNo) as ListItem;
   const myCodes = activeCodes(me, settings.get(itemNo));
-  const otherCodes = new Set(list.filter((it) => it.no !== itemNo).flatMap((it) => activeCodes(it, settings.get(it.no))));
-  const otherCas = new Set(list.filter((it) => it.no !== itemNo).map((it) => it.cas));
-
-  const { error } = await db
-    .from(CUSTOM_ITEMS_TABLE)
-    .update({ is_active: false, updated_at: new Date().toISOString() })
-    .eq("item_no", itemNo);
-  if (error) {
-    // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
-    console.error("[규제] 품목 관리:", error.message);
-    return { ok: false, error: `빼지 못했어요. 잠시 뒤 다시 해 주세요.` };
-  }
-
-  // 지금 기준 줄 끄기(다른 품목이 쓰는 코드·CAS는 그대로). 변경 내역은 지우지 않는다.
-  const codesOff = myCodes.filter((c) => !otherCodes.has(c));
-  if (codesOff.length > 0) {
-    const { error: e1 } = await db.from("regulation_customs_requirements").update({ is_active: false }).in("hs_code", codesOff).eq("is_active", true);
-    if (e1) {
-      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
-      console.error("[규제] 품목 관리:", e1.message);
-      return { ok: false, error: `품목은 뺐지만 세관장확인 기준을 정리하지 못했어요. 잠시 뒤 다시 해 주세요.` };
-    }
-  }
-  if (!otherCas.has(me.cas)) {
-    const { error: e2 } = await db.from("regulation_chem_facts").update({ is_active: false }).eq("cas", me.cas).eq("is_active", true);
-    if (e2) {
-      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
-      console.error("[규제] 품목 관리:", e2.message);
-      return { ok: false, error: `품목은 뺐지만 ${CHEM_SOURCES_SHORT} 기준을 정리하지 못했어요. 잠시 뒤 다시 해 주세요.` };
-    }
-  }
+  // 지금 기준 줄 끄기(다른 품목이 쓰는 코드·CAS는 그대로) → 품목 끄기(item-store.ts). 변경 내역은 지우지 않는다.
+  const result = await storeRemoval(db, itemNo, ownFacts(myCodes, me.cas, list.filter((it) => it.no !== itemNo), settings));
+  if (!result.ok) return result;
   await writeLog({ db, user }, itemNo, "품목 빼기", `${me.nameKo} (CAS ${me.cas})`, "뺌");
   return { ok: true, message: `뺐습니다: ${itemNo}. ${me.nameKo}. 변경 내역 기록은 그대로 남습니다.` };
 }

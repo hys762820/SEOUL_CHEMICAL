@@ -9,7 +9,7 @@ import { formatDate } from "../../../../lib/shared/date-format";
 import { hsGoneAdvice } from "../_lib/hs-check";
 
 /** 76-2b: 새 HS 파일 안내 끝에 붙이는 말(메일 "확인할 것"도 같은 말, run-check.ts) */
-export const HS_UPLOAD_HINT = "받은 파일은 현재 적용 규제 탭 → HS 목록 파일에서 올려 주세요.";
+export const HS_UPLOAD_HINT = "받은 파일은 환경설정(왼쪽 아래 톱니) › 규제 → HS 목록 파일에서 올려 주세요.";
 
 export type Banner = { key: string; text: string; href?: string; strong?: boolean };
 

@@ -1,16 +1,15 @@
 "use client";
 
-// 이름 옆 작은 (i). 마우스를 올리거나 누르면(키보드 Enter·Space 포함) 설명 한 줄 상자가 뜬다. Esc 또는 바깥을 누르면 닫힌다.
+// 이름 옆 작은 (i). 마우스를 올리거나 누르면(키보드 Enter·Space 포함) 설명 상자가 뜬다(줄바꿈은 그대로, 길면 상자 안 스크롤). Esc 또는 바깥을 누르면 닫힌다.
 // 모양·동작은 "적용 여부" (i)(applies-info.tsx)와 같다. 품목 상세 요약 카드 이름 옆에 쓴다(items-tab.tsx Tile).
 
 import { useEffect, useId, useRef, useState } from "react";
-import { popPosition, usePopSide } from "./pop-side";
+import { TipLayer } from "./tip-layer";
 
 export function InfoTip({ label, text }: { label: string; text: string }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false); // 눌러서 연 것(마우스가 나가도 열려 있음)
   const box = useRef<HTMLSpanElement>(null);
-  const pop = usePopSide(box, 220); // (i) 오른쪽 옆, 자리가 모자라면 왼쪽 옆(휴대폰 폭은 아래)
   const id = useId();
 
   useEffect(() => {
@@ -38,7 +37,6 @@ export function InfoTip({ label, text }: { label: string; text: string }) {
       ref={box}
       className="relative inline-flex h-[1lh] items-center align-top"
       onMouseEnter={() => {
-        pop.measure();
         setOpen(true);
       }}
       onMouseLeave={() => {
@@ -52,7 +50,6 @@ export function InfoTip({ label, text }: { label: string; text: string }) {
         aria-controls={id}
         onClick={() => {
           const next = !(open && pinned);
-          if (next) pop.measure();
           setOpen(next);
           setPinned(next);
         }}
@@ -64,13 +61,9 @@ export function InfoTip({ label, text }: { label: string; text: string }) {
         </span>
       </button>
       {open && (
-        <span
-          id={id}
-          role="tooltip"
-          className={`absolute z-20 block w-[220px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-body font-normal text-ink shadow-md`}
-        >
+        <TipLayer anchor={box} id={id} className="max-h-[280px] w-[220px] p-2.5 whitespace-pre-line">
           {text}
-        </span>
+        </TipLayer>
       )}
     </span>
   );

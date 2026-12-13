@@ -4,6 +4,8 @@
 // 고객 안내 문자 끝 링크에서 [문자 그만 받기]를 누른 번호. 이 번호로는 안내 문자가 안 간다 (driver-link-db.ts).
 // [다시 받기]: 잘못 눌렀거나 다시 받겠다고 할 때 푼다. 번호는 끝 4자리만 보인다.
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { useEffect, useState } from "react";
 import { loadOptouts, undoOptout } from "../link-actions";
 import type { OptoutRow } from "../_lib/optout-db";
@@ -52,7 +54,12 @@ export function OptoutAdmin({ onCount }: { onCount?: (n: number) => void }) {
       <p className="mb-3 text-sub text-muted">
         고객 안내 문자의 [문자 그만 받기]를 누른 번호예요. 이 번호로는 안내 문자를 보내지 않아요. 담당자가 바뀌었으면 이력관리에서 현장 번호를 고치세요.
       </p>
-      {error && <p className="mb-2 text-body font-semibold text-red-700">{error}</p>}
+      {error && (
+        <p className={`mb-2 ${NOTICE_ERROR}`}>
+          <WarnIcon />
+          <span>{error}</span>
+        </p>
+      )}
       {rows == null ? (
         !error && <p className="text-body text-muted">불러오는 중…</p>
       ) : rows.length === 0 ? (

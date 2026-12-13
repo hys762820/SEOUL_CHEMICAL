@@ -4,6 +4,7 @@
 //   물질 이름으로 찾기 → CAS·HS 후보를 눌러 채움 / HS 6자리로 찾기 → 10자리 후보 / 품목 이름·CAS·HS 10자리(여러 개) → [확인](미리보기, 저장 안 함) → [저장].
 //   입력을 고치면 다시 [확인]해야 저장할 수 있다. '용도'는 받지 않는다(판단에 쓰이지 않음). 빨간색은 쓰지 않는다.
 
+import { NOTICE_OK } from "@/lib/shared/notice-style";
 import { useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import type { HsCandidates, ItemCandidates, NewItemPreview } from "../../regulation/_lib/public";
@@ -237,7 +238,7 @@ export function RegulationAddPanel({ onSaved }: { onSaved: () => void }) {
         <span className="text-sub text-faint">{busy ? "확인하는 중…" : preview ? "" : "[확인]으로 미리 본 뒤 저장할 수 있어요."}</span>
       </div>
       {note && <p className="text-body font-semibold text-brand-navy">{note}</p>}
-      {done && <p className="text-body font-semibold text-[#2c6b3f]">{done}</p>}
+      {done && <p className={NOTICE_OK}>{done}</p>}
       {preview && <Preview p={preview} />}
     </div>
   );

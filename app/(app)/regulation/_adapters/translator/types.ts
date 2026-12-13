@@ -21,5 +21,5 @@ export interface TitleTranslator {
    * 제목들을 같은 순서로 번역한다. 묶음 전체가 실패하면 TranslateError 를 던진다.
    * 항목 하나의 번역이 쓸 수 없으면(원문 제목을 통째로 되풀이하거나 한글이 없음) 그 자리는 null(저장하지 않고 다음에 다시).
    */
-  translateBatch(titles: string[]): Promise<(string | null)[]>;
+  translateBatch(titles: string[], retryQuality?: boolean): Promise<(string | null)[]>;
 }

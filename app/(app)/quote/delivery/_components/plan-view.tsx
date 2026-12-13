@@ -1,5 +1,6 @@
 "use client";
 
+import { DIALOG_OVERLAY, DIALOG_PANEL, DIALOG_PAD, DIALOG_TITLE } from "@/lib/shared/dialog-style";
 import { LineDepotsTable } from "./line-depots-table";
 import type { LineAuto, LineDepots } from "../_lib/line-depots";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -16,6 +17,7 @@ const REST_PRESETS = [30, 60, 90];
 import { formatKg } from "../_lib/stops";
 import { truckSpecOf } from "../_adapters/route/tmap";
 import type { Stop } from "../_lib/types";
+import { buttonClass } from "@/lib/shared/button-style";
 import { badge, btn, DEPART_OPTIONS, END_OPTIONS, input, sectionTitle } from "./ui";
 
 const isContract = (d: Pick<Driver, "employment">) => d.employment === "contract";
@@ -383,22 +385,22 @@ function PlanMain({
           {dateLabel} 배송 합계
           {distanceNote && <span className="ml-auto flex items-center gap-2 text-sub font-normal text-muted">{distanceNote}</span>}
         </h2>
-        {/* 네 칸 같은 크기 · 칸마다 연한 색 (배송지 파랑 · 무게 초록 · 운행 보라 · 지하·독차 주황, 없으면 회색) */}
+        {/* 이력 관리 카드 모양 · 흰 바탕 + 위 색 띠 (배송지 남색 · 무게 하늘 · 운행 연두 · 지하·독차 노랑 · 관공서 분홍, 없으면 회색) */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Tile label="총 배송지" value={`${dayStops}곳`} tone="blue" />
-          <Tile label="총 무게" value={formatKg(dayKg)} tone="green" />
-          <Tile label="운행" sub="5톤 기준" value={`${rec.trips + lockedTrips.length}개`} tone="violet" />
+          <Tile label="총 배송지" value={`${dayStops}곳`} tone="navy" />
+          <Tile label="총 무게" value={formatKg(dayKg)} tone="sky" />
+          <Tile label="운행" note="5톤 기준" value={`${rec.trips + lockedTrips.length}개`} tone="green" />
           <Tile
             label="지하 · 독차"
-            sub={daySolo.size ? [...daySolo].map((id) => stopById[id]?.apartment ?? id).join(", ") : "없음"}
+            sub={[...daySolo].map((id) => stopById[id]?.apartment ?? id).join(", ")}
             value={`${daySolo.size}곳`}
-            tone={daySolo.size ? "orange" : "gray"}
+            tone={daySolo.size ? "yellow" : "gray"}
           />
           <Tile
             label="관공서"
-            sub={dayGov.size ? [...dayGov].map((id) => stopById[id]?.apartment ?? id).join(", ") : "없음"}
+            sub={[...dayGov].map((id) => stopById[id]?.apartment ?? id).join(", ")}
             value={`${dayGov.size}곳`}
-            tone={dayGov.size ? "navy" : "gray"}
+            tone={dayGov.size ? "pink" : "gray"}
           />
         </div>
         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sub text-muted">
@@ -456,7 +458,7 @@ function PlanMain({
           </div>
             {fix.twice.length > 0 && (
               // 기사님 2번 돌기를 한 번에 적용. 용달은 사무실이 불러야 해서 버튼으로 켜지 않는다
-              <button type="button" className={`${btn.primary} h-11 shrink-0 px-5 text-body`} onClick={() => fix.twice.forEach((d) => onTripsOf(d.id, 2))}>
+              <button type="button" className={`${buttonClass("lg", "primary")} shrink-0`} onClick={() => fix.twice.forEach((d) => onTripsOf(d.id, 2))}>
                 해결하기
               </button>
             )}
@@ -852,15 +854,15 @@ function PlanMain({
         </div>
 
         {warnOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setWarnOpen(false)}>
+          <div className={`fixed inset-0 z-50 flex items-center justify-center ${DIALOG_OVERLAY} p-4`} onClick={() => setWarnOpen(false)}>
             <div
               role="alertdialog"
               aria-modal="true"
               aria-labelledby="warn-title"
-              className="w-full max-w-[520px] rounded-xl bg-white p-6 shadow-2xl"
+              className={`w-full max-w-[520px] ${DIALOG_PANEL} ${DIALOG_PAD}`}
               onClick={(e) => e.stopPropagation()}
             >
-              <h3 id="warn-title" className="flex items-center gap-2 text-card font-bold text-red-700">
+              <h3 id="warn-title" className={`flex items-center gap-2 ${DIALOG_TITLE} text-red-700`}>
                 못 가는 곳이 {leftStops.size}곳 있습니다
               </h3>
               <p className="mt-2 text-body text-ink">
@@ -1172,25 +1174,41 @@ function PickDrivers({
   );
 }
 
+/** 칸 색: band = 위 띠, ink = 숫자·단위 */
 const TILE_TONE = {
-  blue: "bg-[#eef4ff] text-[#1d3f8f] [&_.lbl]:text-[#3b5bab]",
-  green: "bg-[#ecf8f1] text-[#11603a] [&_.lbl]:text-[#2f7d52]",
-  violet: "bg-[#f3f0ff] text-[#4b2a9e] [&_.lbl]:text-[#6a4cc2]",
-  orange: "bg-[#fff3ea] text-[#9a3412] [&_.lbl]:text-[#c2410c]",
-  navy: "bg-[#eef1f7] text-brand-navy [&_.lbl]:text-[#3d4f7a]",
-  gray: "bg-canvas text-faint [&_.lbl]:text-muted",
+  navy: { band: "#1f2a61", ink: "#1f2a61" },
+  sky: { band: "#1c96cc", ink: "#13739f" },
+  green: { band: "#7cbf2f", ink: "#4c8a1c" },
+  yellow: { band: "#e6bb12", ink: "#a86200" },
+  pink: { band: "#e0457b", ink: "#c2346a" },
+  gray: { band: "#dde1ea", ink: "var(--color-faint)" },
 } as const;
 
-/** 배송 합계의 숫자 칸 (네 칸 같은 크기) */
-function Tile({ label, sub, value, tone }: { label: string; sub?: string; value: string; tone: keyof typeof TILE_TONE }) {
+/**
+ * 배송 합계의 숫자 칸 (다섯 칸 같은 크기). 견적 이력 관리의 단계 카드와 같은 배치: 왼쪽 이름, 오른쪽 큰 숫자와 그 아래 작은 글씨.
+ * note = 이름 바로 옆 작은 글씨("5톤 기준"), sub = 숫자 아래 글씨(곳 이름 목록, 없으면 그리지 않음).
+ * 높이는 이력 관리 카드와 같은 88px(위 띠 4px 포함)로 두고, 이름과 숫자를 세로 가운데에 맞춘다.
+ * 좁으면 숫자 아래 글씨만 잘린다(이름은 꺾지 않고 숫자는 그대로). 전체 글은 마우스를 올리면 보인다
+ */
+function Tile({ label, note, sub, value, tone }: { label: string; note?: string; sub?: string; value: string; tone: keyof typeof TILE_TONE }) {
+  const { band, ink } = TILE_TONE[tone];
+  // "18.4톤" → 숫자 "18.4" + 단위 "톤"
+  const [, number, unit] = value.match(/^([\d.,]+)\s*(.*)$/) ?? [null, value, ""];
   return (
-    <div className={`flex min-w-0 flex-col rounded-card px-6 py-4 ${TILE_TONE[tone]}`} title={sub}>
-      <div className="lbl flex min-w-0 items-baseline gap-1.5 text-body font-semibold">
-        {/* 이름(라벨)은 줄바꿈 없이 그대로, 길면 옆 글(아파트 이름 등)만 … 으로 줄인다 */}
-        <span className="shrink-0 whitespace-nowrap">{label}</span>
-        {sub && <span className="min-w-0 truncate text-body font-normal opacity-80">{sub}</span>}
+    <div className="flex h-full min-h-[88px] min-w-0 flex-col justify-center rounded-card border border-t-4 border-line bg-white" style={{ borderTopColor: band }} title={sub || undefined}>
+      <div className="flex items-center gap-3 px-4 py-3">
+        <span className="flex-none text-body leading-tight font-bold whitespace-nowrap text-ink">
+          {label}
+          {note && <span className="ml-1.5 text-sub font-normal text-muted">{note}</span>}
+        </span>
+        <span className="min-w-0 flex-1 text-right">
+          <span className="block text-num leading-none font-bold tracking-[-0.03em] whitespace-nowrap tabular-nums" style={{ color: ink }}>
+            {number}
+            {unit && <span className="ml-0.5 text-body font-bold tracking-normal">{unit}</span>}
+          </span>
+          {sub && <span className="mt-1 block truncate text-sub font-semibold text-faint">{sub}</span>}
+        </span>
       </div>
-      <div className="mt-1 text-num font-bold leading-none tracking-tight tabular-nums">{value}</div>
     </div>
   );
 }

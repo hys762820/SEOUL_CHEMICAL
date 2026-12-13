@@ -139,7 +139,8 @@ export async function removeCustomItem(deps: ItemManageDeps, db: SupabaseClient,
   const result = await deps.removeItem(db, no, by);
   if (!result.ok) return result;
   try {
-    const n = await deps.undoRematch(db, no);
+    // 되돌리기는 여러 번 해도 같은 결과라, 실패하면 한 번 더 해 본다
+    const n = await deps.undoRematch(db, no).catch(() => deps.undoRematch(db, no));
     if (n > 0) return { ...result, message: `${result.message} 이 품목으로 채웠던 화학 전반 ${n}건을 원래대로 돌렸습니다.` };
   } catch {
     return { ...result, message: `${result.message} (화학 전반 줄 되돌리기는 하지 못했습니다.)` };

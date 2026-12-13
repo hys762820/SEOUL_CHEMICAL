@@ -6,6 +6,7 @@
 // multi: 여러 개 고르기(해외 규제 탭 나라·관련 품목). 항목마다 그 값을 넣고 빼는 주소이고, 눌러도 상자가 닫히지 않는다(✓가 바뀐다).
 // 항목이 많으면 상자 안에서 세로로 스크롤한다.
 
+import { FILTER_PANEL } from "@/lib/shared/filter-style";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -19,6 +20,7 @@ export function HeaderMenu({
   multi = false,
   sort = false,
   head = false,
+  keepTextColor = false,
   children,
 }: {
   label: string; // 칸 이름
@@ -32,6 +34,7 @@ export function HeaderMenu({
    * children: 선택 상자 맨 아래에 붙일 것(날짜 ▼ 의 "기간 설정…" 칸)
    */
   head?: boolean;
+  keepTextColor?: boolean; // 선택값 표시 시에도 기본 글자색 유지
   children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -59,7 +62,7 @@ export function HeaderMenu({
   }, [open]);
 
   return (
-    <span ref={box} className="relative inline-block">
+    <span ref={box} className={`relative inline-block ${head ? "max-w-full align-top" : ""}`}>
       <button
         ref={button}
         type="button"
@@ -68,10 +71,10 @@ export function HeaderMenu({
         aria-controls={id}
         aria-label={sort ? `${label} (정렬 바꾸기)` : `${label} 거르기${current ? ` (지금: ${current})` : ""}`}
         onClick={() => setOpen((v) => !v)}
-        title={current ? `${label}: ${current}` : undefined}
+        title={current ? (current.startsWith(label) ? current : `${label}: ${current}`) : undefined}
         className={
           head
-            ? `inline-flex max-w-full items-center gap-1 rounded whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-ink"}`
+            ? `inline-flex max-w-full items-center gap-1 rounded whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current && !keepTextColor ? "text-[#1c6f99]" : "text-muted"}`
             : `inline-flex items-center gap-0.5 rounded px-0.5 whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
                 current ? "font-bold text-brand-navy" : ""
               }`
@@ -87,7 +90,7 @@ export function HeaderMenu({
         <span
           id={id}
           role="menu"
-          className={`absolute top-6 z-30 block max-h-[70vh] min-w-[150px] overflow-y-auto rounded-lg border border-line bg-white py-1 text-body font-normal text-ink shadow-md ${
+          className={`absolute top-6 z-30 block max-h-[70vh] min-w-[150px] overflow-y-auto py-1 text-body font-normal text-ink ${FILTER_PANEL} ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >

@@ -8,6 +8,7 @@
 //   - 규제와 달리 주소를 바꾸지 않고 화면 상태만 바꾼다(onPreset·onRange). 새 패키지 없음.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { buttonClass } from "@/lib/shared/button-style";
 
 const BTN = "cursor-pointer px-3 py-1 text-body font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky";
 const on = (active: boolean) => (active ? "bg-brand-navy text-white" : "bg-white text-ink hover:bg-canvas");
@@ -160,7 +161,7 @@ function RangeForm({ range, min, max, onApply }: { range: { from: string; to: st
         <button
           type="submit"
           disabled={badRange || reversed}
-          className="cursor-pointer rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-40"
+          className={buttonClass("md", "primary")}
         >
           적용
         </button>

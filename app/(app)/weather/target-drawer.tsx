@@ -530,7 +530,7 @@ export function TargetDrawer() {
           </div>
           <div className="search-w">
             <label className={`search ${ddOpen ? "dd-on" : ""}`}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#97A3B3" strokeWidth="2.2" strokeLinecap="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--color-faint)" strokeWidth="2.2" strokeLinecap="round">
                 <circle cx="11" cy="11" r="7" />
                 <path d="M20 20l-3.5-3.5" />
               </svg>

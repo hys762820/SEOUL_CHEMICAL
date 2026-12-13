@@ -11,6 +11,7 @@
 // 받기: 일주일에 한 번 전체(1,000건씩 7번, 약 31초). LAST_UPDT_DTM 증분은 식품안전나라가 7일 안만 받아 주고, 하루 실패가 7일 넘게
 //   이어지면 바뀐 줄을 놓친다. 받지 않는 날은 "F 출처를 오늘 보지 않음"으로 지난 기준을 그대로 둔다(지우지 않음, 변경 내역 없음).
 // 처음 받는 날은 기준만 저장(변경 내역·메일 없음, regulation-check.ts planTable baselineOnlySources).
+// 품목을 더한 뒤 처음 받는 날도 그 품목의 줄은 기준만(2026-12-12, newFoodItemCas).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FoodAdditiveAdapter, FoodSpecRow } from "../_adapters/food-additive";
@@ -37,11 +38,18 @@ const norm = (s: string) =>
  */
 const EXTRA_FOOD_NAMES: Readonly<Record<number, readonly string[]>> = { 5: ["수산화나트륨액"] };
 
-/** 품목 → 찾을 공전 이름들(정확히 같은 이름만) */
+/**
+ * 품목 → 찾을 공전 이름들(정확히 같은 이름만). 첫 이름의 줄은 이름 없이 저장되므로(foodFactRows) 차례가 바뀌면 같은 기준이 추가·삭제·값 변경으로 잡힌다.
+ * 더 거는 이름(EXTRA_FOOD_NAMES)은 다른 이름표(law-items.ts KO_EXTRA_NAMES)에 먼저 들어 있어도 늘 맨 뒤에 둔다(2026-12-12: 가성소다는 "수산화나트륨"이 먼저).
+ */
 export function foodNamesOf(items: readonly { no: number; nameKo: string; custom?: boolean }[]): Map<number, string[]> {
   const rule = ruleItemNames();
   return new Map(
-    items.map((it) => [it.no, [...new Set([it.nameKo, ...(rule.get(it.no) ?? []), ...(it.custom ? [] : (EXTRA_FOOD_NAMES[it.no] ?? []))].map(norm))]]),
+    items.map((it) => {
+      const extra = (it.custom ? [] : (EXTRA_FOOD_NAMES[it.no] ?? [])).map(norm);
+      const main = [it.nameKo, ...(rule.get(it.no) ?? [])].map(norm).filter((n) => !extra.includes(n));
+      return [it.no, [...new Set([...main, ...extra])]];
+    }),
   );
 }
 
@@ -135,7 +143,16 @@ export async function foodDueToday(db: SupabaseClient | null, now: Date): Promis
   return { due, lastSuccess: last };
 }
 
-export type FoodStep = { ran: boolean; facts: Fact[]; rows: number; matched: number; calls: number; error: string | null; note: string };
+/**
+ * 지난 성공한 받기 뒤에 더한(되살린) 품목의 CAS. 이 품목들은 식품첨가물 기준을 이번에 처음 보는 것이라, 나온 줄을 "추가"로 알리지 않고 기준으로만 저장한다.
+ * 지난 받기를 모르면(없음·읽기 실패) 추가 품목 전부.
+ */
+export function newFoodItemCas(items: readonly { cas: string; custom: boolean; addedAt?: string }[], lastSuccess: string | null): Set<string> {
+  return new Set(items.filter((it) => it.custom && (!lastSuccess || !it.addedAt || Date.parse(it.addedAt) > Date.parse(lastSuccess))).map((it) => it.cas));
+}
+
+/** lastSuccess: 이번 전의 마지막 성공한 받기(newFoodItemCas) */
+export type FoodStep = { ran: boolean; facts: Fact[]; rows: number; matched: number; calls: number; error: string | null; note: string; lastSuccess: string | null };
 
 /** 매일 확인 안 F 단계: 받을 날이면 전체를 받아 우리 품목 줄을 만든다(DB 쓰기 없음). 받지 않는 날은 ran=false */
 export async function runFoodStep(opts: {
@@ -150,11 +167,12 @@ export async function runFoodStep(opts: {
   // 키(REGULATION_FOODSAFETY_KEY)가 없어 샘플 구현이면 받지 않고 건너뛴다(2026-12-08): "(샘플)" 줄이 품목 기준으로 저장되거나
   // 지난 실제 기준이 지워지지 않게. 받지 않는 날과 같이 F 는 "오늘 보지 않음"(run-check.ts failedSources)이고, 실행 기록·실패 알림도 만들지 않는다(키 없음은 실패가 아님)
   if (opts.adapter.source === "sample") {
-    return { ran: false, facts: [], rows: 0, matched: 0, calls: 0, error: null, note: "키(REGULATION_FOODSAFETY_KEY)가 없어 받지 않고 건너뜀" };
+    return { ran: false, facts: [], rows: 0, matched: 0, calls: 0, error: null, lastSuccess: null, note: "키(REGULATION_FOODSAFETY_KEY)가 없어 받지 않고 건너뜀" };
   }
-  const due = opts.force ? { due: true, lastSuccess: null } : await foodDueToday(opts.db, opts.now);
-  if (!due.due) {
-    return { ran: false, facts: [], rows: 0, matched: 0, calls: 0, error: null, note: `오늘은 받지 않음(지난 받기 ${due.lastSuccess?.slice(0, 10) ?? "-"}, ${FOOD_FULL_EVERY_DAYS}일마다)` };
+  const due = await foodDueToday(opts.db, opts.now);
+  const { lastSuccess } = due;
+  if (!due.due && !opts.force) {
+    return { ran: false, facts: [], rows: 0, matched: 0, calls: 0, error: null, lastSuccess, note: `오늘은 받지 않음(지난 받기 ${lastSuccess?.slice(0, 10) ?? "-"}, ${FOOD_FULL_EVERY_DAYS}일마다)` };
   }
   try {
     const f = await opts.adapter.fetchAll();
@@ -167,10 +185,11 @@ export async function runFoodStep(opts: {
       matched: matches.length,
       calls: f.calls,
       error: null,
+      lastSuccess,
       note: `공전 ${f.rows.length}줄 · 우리 품목 ${matches.length}종 · 기준 ${rows.length}줄 · 요청 ${f.calls}번`,
     };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return { ran: true, facts: [], rows: 0, matched: 0, calls: 0, error: msg.slice(0, 500), note: `받기 실패: ${msg.slice(0, 200)}` };
+    return { ran: true, facts: [], rows: 0, matched: 0, calls: 0, error: msg.slice(0, 500), lastSuccess, note: `받기 실패: ${msg.slice(0, 200)}` };
   }
 }

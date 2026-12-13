@@ -5,10 +5,12 @@
 // [적용]을 눌러야 주소(?item=19,15,4)가 바뀐다(누를 때마다 다시 불러오지 않게). Esc·바깥을 누르면 바꾼 것 없이 닫힌다.
 // 단추 글자: 없으면 "품목 ▾", 1개면 "품목: 글리세린 ▾", 여러 개면 "품목: 글리세린 외 2 ▾"(번호 없이, 목록 안 품목 이름도 번호 없이). 고르면 굵은 남색. 키보드: 단추 Enter/Space로 열고, Tab으로 찾기 칸·체크 칸·단추를 오간다.
 
+import { FILTER_PANEL } from "@/lib/shared/filter-style";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { viewHref } from "./view";
 import type { ViewState } from "./view";
+import { buttonClass } from "@/lib/shared/button-style";
 
 /** align: 상자가 열리는 쪽(단추 오른쪽 끝에 맞추면 "right", 왼쪽 끝이면 "left") */
 export function ItemMultiSelect({
@@ -92,7 +94,7 @@ export function ItemMultiSelect({
         title={current ? `품목: ${current}` : undefined}
         className={
           head
-            ? `inline-flex max-w-full items-center gap-1 rounded text-left whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-ink"}`
+            ? `inline-flex max-w-full items-center gap-1 rounded text-left whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-muted"}`
             : `inline-flex max-w-full items-center gap-0.5 rounded px-0.5 text-left whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
                 current ? "font-bold text-brand-navy" : ""
               }`
@@ -108,7 +110,7 @@ export function ItemMultiSelect({
           id={id}
           role="dialog"
           aria-label="품목 고르기"
-          className={`absolute top-6 ${align === "right" ? "right-0" : "left-0"} z-30 w-[280px] rounded-lg border border-line bg-white p-2.5 text-body font-normal text-ink shadow-md`}
+          className={`absolute top-6 ${align === "right" ? "right-0" : "left-0"} z-30 w-[280px] p-2 text-body font-normal text-ink ${FILTER_PANEL}`}
         >
           <input
             ref={search}
@@ -145,11 +147,11 @@ export function ItemMultiSelect({
             {shown.length === 0 && <li className="px-1.5 py-1 text-ink">맞는 품목이 없습니다.</li>}
           </ul>
           <div className="mt-2 flex items-center justify-between border-t border-line-soft pt-2">
-            <button type="button" onClick={() => setPicked([])} className="rounded-md border border-line px-2.5 py-1 font-semibold text-ink">
+            <button type="button" onClick={() => setPicked([])} className={buttonClass("md", "secondary")}>
               전체 해제
             </button>
             <span className="text-body text-ink">{picked.length ? `${picked.length}개 고름` : "전체 품목"}</span>
-            <button type="button" onClick={apply} className="rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover">
+            <button type="button" onClick={apply} className={buttonClass("md", "primary")}>
               적용
             </button>
           </div>
