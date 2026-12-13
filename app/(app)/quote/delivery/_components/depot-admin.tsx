@@ -4,6 +4,8 @@
 // 기본 창고는 없다: 품목마다 창고를 고른다 (line-depots-table.tsx).
 // 저장할 때 주소로 위치를 찾아 보고, 못 찾으면 저장하지 않는다 (좌표는 저장 안 함).
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { useEffect, useState } from "react";
 import { geocodeAddresses, loadDepots, removeDepot, saveDepot } from "../actions";
 import type { Depot, MinRange } from "../_lib/depots";
@@ -96,7 +98,12 @@ export function DepotAdmin({ onChanged, startAdding }: { onChanged?: () => void;
         </button>
       </h2>
       {note && <p className="mb-2 text-body font-semibold text-[#1e7a3c]">{note}</p>}
-      {error && <p className="mb-2 text-body font-semibold text-red-700">{error}</p>}
+      {error && (
+        <p className={`mb-2 ${NOTICE_ERROR}`}>
+          <WarnIcon />
+          <span>{error}</span>
+        </p>
+      )}
       {!list ? (
         <p className="text-body text-muted">불러오는 중…</p>
       ) : (

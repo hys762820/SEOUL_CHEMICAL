@@ -1,5 +1,8 @@
 "use client";
 
+import { NOTICE_BOX } from "@/lib/shared/notice-style";
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { DIALOG_OVERLAY, DIALOG_PANEL, DIALOG_PAD, DIALOG_TITLE } from "@/lib/shared/dialog-style";
 import { tripLabel } from "../_lib/trip-label";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -3025,7 +3028,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
         </div>
       )}
       {(dbState === "off" || dbError) && !modeMoved && (
-        <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-2 text-body font-semibold text-red-700" title={dbError ?? undefined}>
+        <div className={`flex items-center gap-3 ${NOTICE_BOX} font-semibold`} title={dbError ?? undefined}>
           {dbState === "off" ? "DB 연결 안 됨 · 지금 고친 것은 저장 안 됨 (다시 연결되면 자동으로 저장)" : "저장 안 됨 · 5초마다 다시 시도 중"}
           <span className="font-normal">새로고침하거나 창을 닫으면 저장 안 된 것은 사라집니다.</span>
         </div>
@@ -3232,7 +3235,12 @@ ${tripNames} 확정을 풀고 다시 짤까요?
             {busy} {elapsed}
           </p>
         )}
-        {error && <p className="mt-2 text-body font-semibold text-red-700">{error}</p>}
+        {error && (
+        <p className={`mt-2 ${NOTICE_ERROR}`}>
+          <WarnIcon />
+          <span>{error}</span>
+        </p>
+      )}
         {lockMissing.length > 0 && !routed && (
           <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-body text-red-700">
             <b>확정한 운행에 들어 있던 곳이 지금 이 날짜 목록에 없어서 배차 결과를 자동으로 만들지 않았습니다.</b>

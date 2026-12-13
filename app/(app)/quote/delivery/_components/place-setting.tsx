@@ -2,6 +2,8 @@
 
 // 운영 관리 → 기사 관리 맨 위 한 줄: 도착 위치 확인 기준 거리 [1.5] km (모든 기사님 같음). 켜고 끄기는 기사님 카드마다. 규칙은 _lib/place-check.ts
 
+import { NOTICE_ERROR, NOTICE_OK } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { useEffect, useState } from "react";
 import { loadPlaceSetting, savePlaceSetting } from "../actions";
 import { parseKm, PLACE_MAX_KM, PLACE_MIN_KM, type PlaceSetting } from "../_lib/place-check";
@@ -73,7 +75,12 @@ export function PlaceSettingRow() {
       <span className="text-sub text-muted">
         켜고 끄기는 기사님 카드마다. <b>켜기 전에 기사님 위치 동의를 받으세요.</b>
       </span>
-      {msg && <span className={`text-body font-semibold ${msg.ok ? "text-[#1e7a3c]" : "text-red-700"}`}>{msg.text}</span>}
+      {msg && (
+        <span className={msg.ok ? NOTICE_OK : NOTICE_ERROR}>
+          {!msg.ok && <WarnIcon />}
+          <span>{msg.text}</span>
+        </span>
+      )}
     </div>
   );
 }

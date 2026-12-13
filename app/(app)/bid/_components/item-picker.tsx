@@ -1,5 +1,7 @@
 "use client";
 
+import { FILTER_PANEL, filterTrigger } from "@/lib/shared/filter-style";
+import { ChevronIcon } from "@/lib/shared/ui/chevron-icon";
 import { buttonClass } from "@/lib/shared/button-style";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -144,20 +146,14 @@ export function ItemPicker({
             setDraftToggles(togglesNow());
             setOpen(!open);
           }}
-          className={`flex h-8 min-w-[170px] items-center justify-between gap-3 rounded-md border px-2.5 text-body font-bold ${
-            active
-              ? "border-brand-navy bg-brand-sky-pale text-brand-navy"
-              : "border-line bg-white text-ink"
-          }`}
+          className={filterTrigger(active)}
         >
           {label}
-          <span aria-hidden className="text-tag text-faint">
-            ▼
-          </span>
+          <ChevronIcon className={active ? "" : "text-faint"} />
         </button>
         {open && (
           <div
-            className={`absolute top-9 left-0 z-20 ${side ? "w-[480px]" : "w-[280px]"} max-w-[86vw] rounded-lg border border-line bg-white p-2 shadow-lg`}
+            className={`absolute top-9 left-0 z-20 ${side ? "w-[480px]" : "w-[280px]"} max-w-[86vw] p-2 ${FILTER_PANEL}`}
           >
             {/* 검토 상태도 고르는 화면은 품목과 검토 상태를 옆으로 나란히 둔다. */}
             <div className={side ? "flex gap-2" : undefined}>
@@ -291,7 +287,7 @@ export function ItemPicker({
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="text-sub font-semibold text-muted underline"
+                className={buttonClass("sm", "secondary")}
               >
                 취소
               </button>

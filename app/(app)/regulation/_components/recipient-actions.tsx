@@ -3,6 +3,8 @@
 // 알림 받는 사람 상세의 받기 켜기/끄기·삭제 단추(111단계, 2026-12-11). 동작은 예전과 같고(서버 동작 actions.ts),
 // 실패하면 오류 화면으로 넘어가지 않고 단추 옆에 한국어 한 문장을 보인다(원문은 서버 로그에만). 빨간색은 쓰지 않는다.
 
+import { NOTICE_ERROR_NAVY } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { useState, useTransition } from "react";
 import { deleteRecipientAction, setRecipientEnabledAction } from "../_lib/actions";
 import { buttonClass } from "@/lib/shared/button-style";
@@ -31,8 +33,9 @@ export function RecipientSwitch({ id, enabled }: { id: number; enabled: boolean 
         {enabled ? "켜짐" : "꺼짐"}
       </button>
       {msg && (
-        <span role="status" className="text-body font-semibold text-brand-navy">
-          {msg}
+        <span role="status" className={NOTICE_ERROR_NAVY}>
+          <WarnIcon />
+          <span>{msg}</span>
         </span>
       )}
     </span>
@@ -58,8 +61,9 @@ export function RecipientDeleteButton({ id }: { id: number }) {
         삭제
       </button>
       {msg && (
-        <span role="status" className="text-body font-semibold text-brand-navy">
-          {msg}
+        <span role="status" className={NOTICE_ERROR_NAVY}>
+          <WarnIcon />
+          <span>{msg}</span>
         </span>
       )}
     </p>

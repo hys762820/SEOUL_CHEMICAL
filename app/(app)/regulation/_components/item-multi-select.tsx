@@ -5,6 +5,7 @@
 // [적용]을 눌러야 주소(?item=19,15,4)가 바뀐다(누를 때마다 다시 불러오지 않게). Esc·바깥을 누르면 바꾼 것 없이 닫힌다.
 // 단추 글자: 없으면 "품목 ▾", 1개면 "품목: 글리세린 ▾", 여러 개면 "품목: 글리세린 외 2 ▾"(번호 없이, 목록 안 품목 이름도 번호 없이). 고르면 굵은 남색. 키보드: 단추 Enter/Space로 열고, Tab으로 찾기 칸·체크 칸·단추를 오간다.
 
+import { FILTER_PANEL } from "@/lib/shared/filter-style";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { viewHref } from "./view";
@@ -109,7 +110,7 @@ export function ItemMultiSelect({
           id={id}
           role="dialog"
           aria-label="품목 고르기"
-          className={`absolute top-6 ${align === "right" ? "right-0" : "left-0"} z-30 w-[280px] rounded-lg border border-line bg-white p-2.5 text-body font-normal text-ink shadow-md`}
+          className={`absolute top-6 ${align === "right" ? "right-0" : "left-0"} z-30 w-[280px] p-2 text-body font-normal text-ink ${FILTER_PANEL}`}
         >
           <input
             ref={search}

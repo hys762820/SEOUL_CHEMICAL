@@ -8,6 +8,8 @@
 // [확정 풀기]는 배차 결과 탭에만 둔다.
 // 출고지시서는 여기서만 뽑는다 (확정 노선만): 위 [출고지시서 출력](전부) · 기사 줄 [출력](그 기사 노선만). 노선마다 한 쪽.
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { tripLabel } from "../_lib/trip-label";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -593,7 +595,12 @@ function FreightInput({ name, value, onSave }: { name: string; value: number | n
         }}
       />
       원
-      {msg && <span className="font-semibold text-red-700">{msg}</span>}
+      {msg && (
+        <span className={NOTICE_ERROR}>
+          <WarnIcon />
+          <span>{msg}</span>
+        </span>
+      )}
     </label>
   );
 }

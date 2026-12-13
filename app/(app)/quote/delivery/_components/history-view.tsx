@@ -5,6 +5,9 @@
 // 기간 · 기사 · 상태 · 검색으로 거르고, 칸 머리를 누르면 정렬, [엑셀 내려받기]는 거른 줄을 회사 배차 현황 양식으로(+ 도착 · 완료 · 메모).
 // 회사 이력 양식이 오면 칸만 맞춘다. 기록 보관 기한은 여기서 고른다 (기본 1년, 지난 기록 · 사진은 열 때 지움).
 
+import { filterSelect } from "@/lib/shared/filter-style";
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { SearchField } from "@/lib/shared/ui/search-field";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dispatchStatusExcel, loadDeliveryHistory, saveHistoryKeep } from "../link-actions";
@@ -239,7 +242,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
   // 운행이 바뀔 때마다 칸 제목 줄을 한 번 (견적번호 · 주소 · 품목 · 도착 → 출발 · 상태·메모 · 사진): 제목 줄이 곧 운행 나눔
   const withTrips = (list: Row[]) => list.flatMap((r, i) => (i === 0 || list[i - 1].token !== r.token ? [headRow(`${r.token}|head`), rowView(r)] : [rowView(r)]));
   const th = (label: string, cls = "") => <th className={`border-b border-line bg-[#f7f8fa] px-3 py-2 text-left text-body font-bold whitespace-nowrap text-muted ${cls}`}>{label}</th>;
-  const sel = `${input} py-1.5 text-body`;
+  const sel = `${input} h-8 text-body`; // 날짜 칸. 옆 선택 상자(공용 filterSelect, 32px)와 높이를 맞춘다
   /** 칸 제목 한 줄 */
   const headRow = (key: string) => (
     <tr key={key}>
@@ -383,7 +386,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
 
       {/* 거르기 */}
       <div className="mb-3 flex flex-wrap items-center gap-2 text-body">
-        <select className={`${sel} font-semibold`} value={period} onChange={(e) => pickPeriod(e.target.value as Period)} aria-label="기간">
+        <select className={`${filterSelect(false)} font-semibold`} value={period} onChange={(e) => pickPeriod(e.target.value as Period)} aria-label="기간">
           {PERIODS.map((p) => (
             <option key={p.id} value={p.id}>
               {p.id === "custom" ? "직접 날짜" : p.label}
@@ -396,7 +399,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
             <input type="date" className={sel} value={to === LATER ? today : to} onChange={(e) => setTo(e.target.value)} aria-label="끝 날짜" />
           </span>
         )}
-        <select className={sel} value={driver} onChange={(e) => setDriver(e.target.value)} aria-label="기사">
+        <select className={filterSelect(driver !== "")} value={driver} onChange={(e) => setDriver(e.target.value)} aria-label="기사">
           <option value="">기사 전체</option>
           {drivers.map((d) => (
             <option key={d} value={d}>
@@ -412,7 +415,12 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
         </button>
       </div>
 
-      {error && <p className="mb-3 text-body font-semibold text-red-700">{error}</p>}
+      {error && (
+        <p className={`mb-3 ${NOTICE_ERROR}`}>
+          <WarnIcon />
+          <span>{error}</span>
+        </p>
+      )}
       {exp && (
         <ReleaseDialog
           title="배차 이력 내보내기"

@@ -3,6 +3,8 @@
 // 운영 관리 → 문자 수신거부 탭 맨 위 한 줄: 지연 안내 기준 [30]분.
 // 고객에게 알려 준 도착 시각보다 이만큼 넘게 늦어지면 그 배송지에 '지연' 문자를 1번 보낸다. 규칙은 _lib/driver-core.ts lateCheck
 
+import { NOTICE_ERROR, NOTICE_OK } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { useEffect, useState } from "react";
 import { loadLateMsgMin, saveLateMsgMin } from "../link-actions";
 import { LATE_MSG_MAX_MIN, LATE_MSG_MIN_MIN } from "../_lib/driver-core";
@@ -67,7 +69,13 @@ export function LateMsgRow() {
         />
         분
       </label>
-      {msg && <span className={`text-sub font-semibold ${msg.ok ? "text-[#1e7a3c]" : "text-red-700"}`}>{msg.text}</span>}
+      {msg && (
+        // 좁은 줄이라 글 크기는 13px 그대로
+        <span className={`${msg.ok ? NOTICE_OK : NOTICE_ERROR} !text-sub`}>
+          {!msg.ok && <WarnIcon />}
+          <span>{msg.text}</span>
+        </span>
+      )}
     </div>
   );
 }

@@ -1448,6 +1448,8 @@
 
 색은 `globals.css`의 색 이름만 쓴다(조건 칩의 옅은 남색은 `brand-navy`에 투명도를 준 것). 빨간색이 없어서 '확인 필요'와 조회 실패 팝업은 가장 진한 `brand-navy`를 쓴다.
 동작 단추(적용·추가·저장·삭제·다시 해 보기 등)는 공용 `buttonClass`(`lib/shared/button-style.ts`)를 쓴다(2026-12-13). 대부분 md(32px), HS 목록 [저장]만 lg. 받는 사람 [삭제]는 빨간색 대신 회색 테두리(secondary). 처리 중 글자는 "추가 중…".
+알림 받는 사람 켜기·끄기·삭제의 실패 한 줄은 공용 모양(`lib/shared/notice-style.ts NOTICE_ERROR_NAVY` + ⚠, 2026-12-13): 남색 그대로. 받는 사람 [삭제]는 지금도 묻지 않고 지운다(바꾸지 않음).
+머리 메뉴(`header-menu.tsx`)·품목 거르기(`item-multi-select.tsx`)의 펼친 창은 공용 모양(`lib/shared/filter-style.ts FILTER_PANEL`: 그림자 하나, 품목 창 여백 8, 2026-12-13). 머리 글자·하늘색 #1c6f99·[전체 해제][적용]은 그대로.
 코드 미리 보기의 "요건 없음" 노란 경고만 공용 `layout.tsx`의 "로그인 생략 중" 표시와 같은 노란색(`#e0a100`, `#fff7e0`, `#7a5200`)을 쓴다.
 
 `_lib/`

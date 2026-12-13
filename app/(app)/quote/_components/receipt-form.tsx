@@ -3,6 +3,7 @@
 // 직원이 통화하면서 입력하는 접수 화면.
 // 입력 순서: 01 거래처(전화번호 → 아파트 확인) → 02 품목·수량 → 03 배송 조건·결제(결제일, 특이사항, 비고)
 
+import { NOTICE_FIELD } from "@/lib/shared/notice-style";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -526,7 +527,7 @@ export function ReceiptForm({ today }: { today: string }) {
               </Link>
             </div>
           )}
-          {result?.status === "error" && <p className="text-red-700">{result.message}</p>}
+          {result?.status === "error" && <p className={NOTICE_FIELD}>{result.message}</p>}
           {result?.status === "duplicate" && (
             <div className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-3 py-2 text-[#7a5200]">
               <p className="font-bold">같은 전화번호를 가진 거래처가 있습니다.</p>

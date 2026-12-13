@@ -6,6 +6,7 @@
 //   - 기본값이 아닌 값을 고르면 칸 이름 자리에 고른 값을 굵게·하늘색으로 보인다(예: "미국 ▼", "오래된 순 ▼").
 //   - 주소를 바꾸지 않고 화면 상태만 바꾼다(onChange). 새 패키지 없음.
 
+import { FILTER_PANEL } from "@/lib/shared/filter-style";
 import { useEffect, useId, useRef, useState } from "react";
 
 export type HeadOption = { value: string; label: string; count?: number };
@@ -80,7 +81,7 @@ export function HeadMenu({
         <span
           id={id}
           role="menu"
-          className={`absolute top-6 z-30 block max-h-[60vh] min-w-[150px] overflow-y-auto rounded-lg border border-line bg-white py-1 text-body font-normal text-ink shadow-md ${
+          className={`absolute top-6 z-30 block max-h-[60vh] min-w-[150px] overflow-y-auto py-1 text-body font-normal text-ink ${FILTER_PANEL} ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >

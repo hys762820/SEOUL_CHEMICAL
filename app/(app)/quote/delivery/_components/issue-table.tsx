@@ -1,5 +1,7 @@
 "use client";
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { useEffect, useState } from "react";
 import { findPlaceAddress, geocodeAddresses } from "../actions";
 import { REGION_BY_ID, REGIONS } from "../_lib/regions";
@@ -233,7 +235,12 @@ function IssueRow({
             ))}
           </p>
         )}
-        {msg && <p className="mt-1 text-body text-red-700">{msg}</p>}
+        {msg && (
+        <p className={`mt-1 ${NOTICE_ERROR}`}>
+          <WarnIcon />
+          <span>{msg}</span>
+        </p>
+      )}
         {found === "searching" && <p className="mt-1 text-sub text-muted">주소 찾는 중…</p>}
         {found && typeof found === "object" && (
           <p className="mt-1 max-w-[220px] text-body text-brand-navy">

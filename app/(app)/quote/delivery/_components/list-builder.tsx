@@ -1,5 +1,6 @@
 "use client";
 
+import { filterSelect } from "@/lib/shared/filter-style";
 import { SearchField } from "@/lib/shared/ui/search-field";
 import { buttonClass } from "@/lib/shared/button-style";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -222,7 +223,7 @@ export function ListBuilder({
         {/* 찾기: 한 줄 (검색 · 권역 · 긴급만 · 발주일). 고른 것이 있으면 버튼이 남색 */}
         <div className="relative flex items-center gap-2 border-b border-line px-4 py-2.5">
           <SearchField className="min-w-0 flex-1" placeholder="거래처·주소 찾기" value={query} onChange={(v) => setQuery(v)} />
-          <select className={`${input} h-8 w-[130px] ${region ? "border-brand-navy font-semibold text-brand-navy" : ""}`} value={region} onChange={(e) => setRegion(e.target.value)} aria-label="권역">
+          <select className={`w-[130px] ${filterSelect(Boolean(region))}`} value={region} onChange={(e) => setRegion(e.target.value)} aria-label="권역">
             <option value="">전체 보기</option>
             <option value={GROUP_ALL}>권역별로 보기</option>
             {regionsInWaiting.map((g) => (

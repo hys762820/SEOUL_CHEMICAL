@@ -1,5 +1,7 @@
 "use client";
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { buttonClass } from "@/lib/shared/button-style";
 import { startTransition, useActionState } from "react";
 import { setReviewAction, type ActionState } from "../_lib/actions";
@@ -31,7 +33,12 @@ export function ReviewSelect({ id, status }: { id: number; status: ReviewStatus 
           </option>
         ))}
       </select>
-      {state && !state.ok && <span className="text-body font-semibold text-red-700">{state.message}</span>}
+      {state && !state.ok && (
+        <span className={NOTICE_ERROR}>
+          <WarnIcon />
+          <span>{state.message}</span>
+        </span>
+      )}
     </span>
   );
 }
@@ -69,8 +76,9 @@ export function ReviewForm({ id, status, memo }: { id: number; status: ReviewSta
           {pending ? "저장 중…" : "저장"}
         </button>
         {state && (
-          <span role="status" className={`text-body ${state.ok ? "text-muted" : "font-semibold text-red-700"}`}>
-            {state.message}
+          <span role="status" className={state.ok ? "text-body text-muted" : NOTICE_ERROR}>
+            {!state.ok && <WarnIcon />}
+            <span>{state.message}</span>
           </span>
         )}
       </div>

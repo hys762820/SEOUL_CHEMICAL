@@ -6,6 +6,7 @@
 // multi: 여러 개 고르기(해외 규제 탭 나라·관련 품목). 항목마다 그 값을 넣고 빼는 주소이고, 눌러도 상자가 닫히지 않는다(✓가 바뀐다).
 // 항목이 많으면 상자 안에서 세로로 스크롤한다.
 
+import { FILTER_PANEL } from "@/lib/shared/filter-style";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -87,7 +88,7 @@ export function HeaderMenu({
         <span
           id={id}
           role="menu"
-          className={`absolute top-6 z-30 block max-h-[70vh] min-w-[150px] overflow-y-auto rounded-lg border border-line bg-white py-1 text-body font-normal text-ink shadow-md ${
+          className={`absolute top-6 z-30 block max-h-[70vh] min-w-[150px] overflow-y-auto py-1 text-body font-normal text-ink ${FILTER_PANEL} ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >

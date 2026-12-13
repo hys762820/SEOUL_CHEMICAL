@@ -16,6 +16,9 @@
 // 필요 없는 기사는 품목·키워드 화면의 공통 제외어로 뺀다.
 // AI 가 "업무 관련 적음"으로 본 기사에는 작은 회색 "관련 적음(AI)" 표시가 붙고 목록 맨 뒤로 간다 (keywords.ts AI_FILTER_MODE = "mark" 동안).
 
+import { filterSelect } from "@/lib/shared/filter-style";
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { SearchField } from "@/lib/shared/ui/search-field";
 import { pressText } from "../_lib/paywall";
 import { useRouter } from "next/navigation";
@@ -167,7 +170,7 @@ function ProductSelect({ filters, value, onChange }: { filters: ProductFilter[];
       value={value}
       onChange={(e) => onChange(e.target.value)}
       // 폭을 고정한다: 목록의 긴 이름(HS 코드 포함)에 맞춰 넓어지면 탭 줄에 안 들어간다 (2026-12-12 뉴스 6)
-      className="w-[116px] cursor-pointer rounded-md border border-line bg-white px-2 py-1 text-body font-semibold text-ink outline-none focus:border-brand-sky"
+      className={`w-[116px] font-semibold ${filterSelect(value !== ALL)}`}
     >
       <option value={ALL}>전체 품목</option>
       {filters.map((p) => (
@@ -1292,7 +1295,12 @@ function ScrapButton({ article }: { article: NewsArticle }) {
 
   return (
     <>
-      {error && <span className="text-body text-red-700">{error}</span>}
+      {error && (
+        <span className={NOTICE_ERROR}>
+          <WarnIcon />
+          <span>{error}</span>
+        </span>
+      )}
       <button
         type="button"
         onClick={toggle}

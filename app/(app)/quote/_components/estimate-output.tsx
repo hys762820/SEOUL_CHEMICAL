@@ -4,6 +4,8 @@
 // 양식은 회사 견적서의 필수 항목을 따른다: 로고, 견적번호, 받는 곳, 공급자(대표자 직인), 견적명, 합계금액,
 // 품목별 공급가액·세액·합계, 발주 회신 안내, 견적조건, 비고(입금계좌), 견적 담당자, 유효기간.
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
@@ -305,7 +307,12 @@ export function FaxButton({
             </button>
           </span>
         </label>
-        {digits.length < 7 && <p className="mt-1.5 text-body font-semibold text-red-700">팩스번호가 없습니다. 접수의 팩스 칸을 채우거나 여기에 적어 주세요.</p>}
+        {digits.length < 7 && (
+          <p className={`mt-1.5 ${NOTICE_ERROR}`}>
+            <WarnIcon />
+            <span>팩스번호가 없습니다. 접수의 팩스 칸을 채우거나 여기에 적어 주세요.</span>
+          </p>
+        )}
         <ol className="mt-4 grid gap-1.5 rounded-lg bg-[#f6f8fb] px-4 py-3 text-body text-ink">
           <li>
             <b className="text-brand-navy">1.</b> 아래 버튼을 누르면 팩스번호가 복사되고 인쇄 창이 열립니다.

@@ -1,5 +1,7 @@
 "use client";
 
+import { NOTICE_ERROR } from "@/lib/shared/notice-style";
+import { WarnIcon } from "@/lib/shared/ui/warn-icon";
 import { buttonClass } from "@/lib/shared/button-style";
 import { useState } from "react";
 import { rebuildAnalysisStepAction } from "../_lib/company-actions";
@@ -42,8 +44,9 @@ export function AnalysisRebuild({ steps }: { steps: number }) {
         {running ? `전체 다시 집계하는 중… ${done}/${steps}` : "전체 다시 집계"}
       </button>
       {message && (
-        <span role="status" className={`text-body ${message.ok ? "text-muted" : "font-semibold text-red-700"}`}>
-          {message.text}
+        <span role="status" className={message.ok ? "text-body text-muted" : NOTICE_ERROR}>
+          {!message.ok && <WarnIcon />}
+          <span>{message.text}</span>
         </span>
       )}
     </span>
