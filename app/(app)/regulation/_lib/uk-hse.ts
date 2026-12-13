@@ -9,6 +9,7 @@
 // 상태: 실행 기록 note "STATE:" 뒤 JSON(목록마다 날짜·지문·본문 글·품목). STATE 있는 가장 최근 기록(성공·실패 상관없이, 못 받은 목록은 지난 값을 이어 씀).
 // 같은 줄은 열쇠 uk-hse:<목록>@<꼬리말 날짜>:<지문> 으로 한 번만.
 
+import { FOUND_DATE } from "./overseas-dates";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { seoulDaysAgo, timeLimitText } from "../_adapters/overseas/common";
 import { HSE_LISTS, hseUrl, type HseListKey, type HsePage } from "../_adapters/overseas/uk-hse/parse";
@@ -75,6 +76,7 @@ export type HseDocRow = {
   doc_type: string;
   issuer: string;
   published_on: string;
+  date_basis?: string | null;
   effective_on: null;
   url: string;
   item_nos: number[];
@@ -159,6 +161,7 @@ export function planHse(opts: {
       doc_type: UK_HSE_KIND,
       issuer: "Health and Safety Executive",
       published_on: published,
+      date_basis: now.date && published === now.date ? "화면 수정일" : FOUND_DATE,
       effective_on: null,
       url: hseUrl(l),
       item_nos: itemNos,

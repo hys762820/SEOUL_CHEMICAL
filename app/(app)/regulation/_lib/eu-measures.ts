@@ -8,6 +8,7 @@
 //   → 해외 규제 목록·"새 해외 문서" 카드. 조회가 실패한 HS6 × 원산지의 줄은 끝남으로 보지 않는다.
 // - 원문 링크: 근거 규정 번호를 CELEX 로 바꾸고(regulationCelex), CELLAR 에 그 번호가 있다고 확인된 것(celex_ok)만 EUR-Lex 링크.
 
+import { FOUND_DATE } from "./overseas-dates";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SITE_BY_SOURCE, SiteStopError, type EuMeasure, type OverseasSiteAdapter, type PoliteClient } from "../_adapters/overseas";
 import { EU_A2M_ORIGINS, ORIGIN_KO, eurLexCelexUrl, measureKo, regulationCelex, shortRate } from "./eu-measures-view";
@@ -87,6 +88,11 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).rep
  */
 async function runCelexCheck(adapter: OverseasSiteAdapter, client: PoliteClient, list: string[], out: MeasureCollect): Promise<void> {
   if (!list.length || !adapter.checkCelex) return;
+  // 링크 검증 때문에 이미 수집한 조치 비교를 버리지 않는다.
+  if ((client.remaining() ?? Infinity) < 10_000 + list.length * 1100) {
+    out.celexError = "남은 시간 부족, 다음 실행에서 링크 확인";
+    return;
+  }
   try {
     const r = await adapter.checkCelex(client, list);
     out.celexOk = r.found;
@@ -118,6 +124,10 @@ export async function collectEuMeasures(
   }
   for (const hs6 of hs6s) {
     for (const origin of EU_A2M_ORIGINS) {
+      if ((client.remaining() ?? Infinity) < 10_000) {
+        out.failedCombos.push(`${hs6} ${origin}: 시간 부족으로 미조회`);
+        continue;
+      }
       out.asked += 1;
       try {
         out.measures.push(...(await adapter.fetchMeasures(client, hs6, origin)));
@@ -180,6 +190,8 @@ export async function compareEuMeasures(
   if (error && !opts.dryRun) throw new Error(`EU 수입 조치 표 읽기 실패: ${error.message}`);
   const existing = (error ? [] : (data ?? [])) as DbRow[];
   const firstRun = existing.length === 0;
+  // 첫 기준이 일부만 저장되면 다음 실행에서 나머지를 신설로 잘못 알린다.
+  if (firstRun && collect.failedCombos.length) throw new Error("EU 최초 기준 수집 미완료, 다음 실행에서 다시 확인");
   const byKey = new Map(existing.map((r) => [keyOf({ hs6: r.hs6, origin: r.origin, measureType: r.measure_type, regulationId: r.regulation_id, goodsDesc: r.goods_desc }), r]));
   const itemsOf = (hs6: string) => items.filter((i) => i.hs6 === hs6).map((i) => i.no).sort((a, b) => a - b);
   const failed = new Set(collect.failedCombos.map((f) => f.split(":")[0]));
@@ -198,6 +210,7 @@ export async function compareEuMeasures(
       doc_type: MEASURE_DOC_KIND[kind],
       issuer: "European Commission",
       published_on: publishedOn,
+      date_basis: kind === "변경" || publishedOn === opts.today ? FOUND_DATE : kind === "신설" ? "조치 시작일" : "조치 종료일",
       effective_on: kind === "신설" ? m.startOn : null,
       url: m.celexOk ? eurLexCelexUrl(m.celex) : SITE_BY_SOURCE["eu-a2m"].home,
       item_nos: m.itemNos,

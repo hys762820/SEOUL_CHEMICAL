@@ -10,6 +10,7 @@ import { COUNTRY_LANG, OverseasDetail, WithdrawnBadge, kindShort, overseasDate }
 import { ListToolbar, PeriodButtons } from "./list-toolbar";
 import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
 import { searchTerms } from "../_lib/list-search";
+import { matchEvidence } from "../_lib/match-evidence";
 import { isHs6Only } from "../_lib/match-labels";
 import { inAltNotesOf } from "../_lib/overseas-names";
 import { draftItemWord } from "../_lib/vn-drafts";
@@ -17,7 +18,7 @@ import { OVERSEAS_COUNTRIES, OVERSEAS_DEFAULT_PERIOD, viewHref } from "./view";
 import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
 // 해외 규제 탭(2026-12-05 왼쪽 표 + 오른쪽 상세, master-detail.tsx): 해외 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서.
-// 왼쪽 표: 품목 | 번역 제목(없으면 원문 제목) + 작은 줄 "나라 · 문서 종류" | 공포일(없으면 시행일, 둘 다 없으면 "-"). 한 쪽 10줄.
+// 왼쪽 표: 품목 | 번역 제목(없으면 원문 제목) + 작은 줄 "나라 · 문서 종류" | 문서 날짜(무슨 날인지는 overseas-dates.ts, 없으면 "-"). 한 쪽 10줄.
 // 표 위 한 줄 오른쪽: 기간 버튼 [최근 7일][최근 30일][최근 90일(기본, 62단계)][기간 설정(전체 기간·직접 지정)](처음 본 날 기준, list-toolbar.tsx).
 // 머리줄: 품목 ▼ · 제목 · 나라 ▼(?country=, 여러 나라) · 날짜 칸 ▼ = 정렬(공포일 최신 기본 / 공포일 오래된 순 / 시행일 최신 / 시행일 오래된 순, ?sort=).
 // 위쪽 나라 버튼 줄·문서 종류 ▾ 는 없앴다. 예전 주소(?dtype=)로 오면 그대로 걸리고 조건 칩 + [조건 지우기]로 보인다.
@@ -28,24 +29,26 @@ import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 // (2026-12-08, 61단계) 검색창(?q=): 표 위 줄 바로 위. 제목(원문·번역)·나라·사이트·문서 종류·발행 기관·걸린 말·품목으로 서버에서 거른다
 //   (overseas-screen.ts loadOverseasPage match). 나라 메뉴 건수도 검색 결과 안에서 센다. 걸린 글자는 굵게.
 
-const OVERSEAS_SORT_TEXT: Record<OverseasSort, string> = { pub: "공포일 최신", pub_old: "공포일 오래된 순", eff: "시행일 최신", eff_old: "시행일 오래된 순" };
+const OVERSEAS_SORT_TEXT: Record<OverseasSort, string> = { pub: "문서 날짜 최신", pub_old: "문서 날짜 오래된 순", eff: "시행일 최신", eff_old: "시행일 오래된 순" };
 
 export function OverseasTab({
   data,
   view,
   items,
+  removed,
   today,
   auAccessedOn,
 }: {
   data: OverseasPage;
   view: ViewState;
   items: { no: number; nameKo: string }[];
+  removed: Map<number, string>; // 뺀 품목 번호 → "이름 (뺀 품목)"
   today: string;
   auAccessedOn: string; // 호주 CC BY 표기 날짜(상세 맨 아래 출처)
 }) {
   const { rows, total, page, pageCount } = data;
   const terms = searchTerms(view.q);
-  const nameOf = new Map(items.map((it) => [it.no, it.nameKo]));
+  const nameOf = new Map([...removed, ...items.map((it) => [it.no, it.nameKo] as const)]);
   const sel = rows.find((r) => String(r.id) === view.sel) ?? rows[0] ?? null;
 
   // 화면에서 뺀 거르기(문서 종류·정렬)가 예전 주소로 걸려 왔을 때, 그리고 "새 문서만"(111단계)일 때 칩
@@ -57,6 +60,11 @@ export function OverseasTab({
 
   const itemText = (nos: number[], fallback: string) =>
     nos.length === 0 ? fallback : `${nameOf.get(nos[0]) ?? nos[0]}${nos.length > 1 ? ` 외 ${nos.length - 1}` : ""}`;
+  const evidenceLabel = (r: (typeof rows)[number]) => {
+    const evidence = matchEvidence(r);
+    if (evidence.where !== "body") return null;
+    return evidence.confirmed ? "원문 언급" : "검색 후보";
+  };
   const masterRows: MasterRow[] = rows.map((r) => ({
     key: String(r.id),
     href: viewHref(view, { sel: String(r.id) }),
@@ -76,7 +84,7 @@ export function OverseasTab({
         {[r.countryKo, kindShort(r)].filter(Boolean).join(" · ")} <WithdrawnBadge on={r.withdrawnOn} />
       </>
     ) : (
-      [r.countryKo, kindShort(r)].filter(Boolean).join(" · ")
+      [r.countryKo, kindShort(r), evidenceLabel(r), r.isReference ? "참고" : null].filter(Boolean).join(" · ")
     ),
     date: (() => {
       // 날짜 칸 = 정렬 기준 날짜(공포일 정렬이면 공포일, 시행일 정렬이면 시행일). 앞에 작은 글자로 어떤 날짜인지

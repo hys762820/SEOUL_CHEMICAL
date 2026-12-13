@@ -83,7 +83,7 @@ function toNotice(kind: NoticeKind, r: Record<string, string>, open: boolean): L
     seq: (lm ? r.ogLmPpSeq : r.ogAdmPpSeq) ?? "",
     mappingId: (lm ? r.mappingLbicId : r.mappingAdmRulSeq) ?? "",
     announceType: r.announceType ?? "",
-    title: ((lm ? r.lsNm : r.admRulNm) ?? "").replace(/^\[[^\]]*\]\s*/, "").trim(),
+    title: ((lm ? r.lsNm : r.admRulNm) ?? "").replace(/^\s*\[(?:진행|종료|마감|진행중|진행 중)\]\s*/, "").trim(),
     lawClass: r.lsClsNm ?? "",
     ministry: r.asndOfiNm ?? "",
     noticeNo: r.pntcNo ?? "",

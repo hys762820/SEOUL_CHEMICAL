@@ -14,6 +14,7 @@ import { GAZETTE_AD_FIELD, GAZETTE_SUPPLY_FIELD, isGazetteField } from "./gazett
 import { isBroadChangeField } from "./chem-broad";
 import { withChangeItems } from "./change-items";
 import { SUPPLY_NEW_FIELD } from "./supply-view";
+import { TELL_AGAIN_DAYS, toldIdsOf, toldMark, type ToldFailure } from "./failure-mail";
 
 export const CHECK_RUN_SOURCE = "regulation-check";
 export const RUNNING_ERROR = "진행 중";
@@ -53,12 +54,15 @@ export function checkRunNote(r: {
   mailedUpTo: number | null;
   /** 메일에 넣은 입법·행정예고 줄(regulation_law_notices) 번호의 끝 */
   mailedNoticesUpTo?: number | null;
+  /** 이번 메일로 알린 수집 장애(failure-mail.ts failureId) */
+  toldFailures?: readonly string[];
   extra?: string;
 }): string {
   return [
     stepTimesText(r.steps),
     r.lanes?.length ? `묶음 시간: ${r.lanes.map((l) => `${l.name} ${l.seconds}초`).join(" · ")}` : "",
     `전체 ${r.totalSeconds}초`,
+    toldMark(r.toldFailures ?? []), // 끝 기록이 4000자에서 잘려도 남게 앞쪽에
     r.extra,
     r.mailNote,
     r.mailedUpTo != null ? `메일 줄 ~${r.mailedUpTo}` : "",
@@ -145,6 +149,22 @@ export async function loadLastMail(db: SupabaseClient, now: Date): Promise<LastM
   if (!top) return null;
   const r = rows.find((x) => x.started_at === top.started_at && x.source === CHECK_RUN_SOURCE) ?? top;
   return { startedAt: String(r.started_at), finishedAt: String(r.finished_at), upToId: mailedUpToOf(String(r.note ?? "")), noticeUpToId: mailedNoticesUpToOf(String(r.note ?? "")), basis: r.source === CHECK_RUN_SOURCE ? "지난 메일 줄 번호 뒤" : "지난 메일 실행이 끝난 뒤" };
+}
+
+/** 최근 메일로 알린 수집 장애(묶음 기록 note). 다시 알리는 간격(TELL_AGAIN_DAYS)보다 하루 넉넉히 읽는다 */
+export async function loadToldFailures(db: SupabaseClient, now: Date): Promise<ToldFailure[]> {
+  const { data, error } = await db
+    .from("collection_runs")
+    .select("started_at, note")
+    .eq("source", CHECK_RUN_SOURCE)
+    .gte("started_at", new Date(now.getTime() - (TELL_AGAIN_DAYS + 1) * 86_400_000).toISOString())
+    .lt("started_at", now.toISOString())
+    .like("note", "%알린 장애%")
+    .order("started_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(`알린 장애 기록 읽기 실패: ${error.message}`);
+  const seoulDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" });
+  return (data ?? []).flatMap((r) => toldIdsOf(String(r.note ?? "")).map((id) => ({ id, day: seoulDay.format(new Date(String(r.started_at))) })));
 }
 
 // ---------- 메일에 안 들어간 변경 내역 ----------

@@ -14,6 +14,7 @@
 // 기준: 짝 표가 비어 있는 첫 실행, 또는 그 문서를 처음 보는 날(짝 표에 줄이 없음)·처음 상세를 읽는 날은 기준만 저장하고 알림을 만들지 않는다.
 // 효력 종료일·개정/대체 문서는 상세 HTML 에 없어(/api/ 로만 채워짐) 다루지 않는다.
 
+import { FOUND_DATE } from "./overseas-dates";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { seoulDaysAgo, timeLimitText } from "../_adapters/overseas/common";
 import { docNoSlug, sameDocNo, slugIsDoc, vbhnMatches, vbhnOfSlug, type SitemapEntry, type VbplDoc } from "../_adapters/overseas/vn-vbpl/parse";
@@ -187,6 +188,7 @@ export function planVbpl(opts: {
               doc_key: `status:${tag(d.docNo)}@${tag(got.effStatus)}@${today}`,
               doc_type: VBPL_KIND.status,
               published_on: vnDay(got.updatedAt, today),
+              date_basis: got.updatedAt ? "화면 수정일" : FOUND_DATE,
               url: row.vbpl_url,
               matched_terms: [...d.matchedTerms, `효력: ${vbplStatusText(prev?.eff_status ?? null)} → ${vbplStatusText(got.effStatus)}`],
             });
@@ -225,6 +227,7 @@ export function planVbpl(opts: {
             doc_key: `vbhn:${tag(d.docNo)}`,
             doc_type: VBPL_KIND.vbhn,
             published_on: v.lastmod ?? today,
+            date_basis: v.lastmod ? "화면 수정일" : FOUND_DATE,
             url: v.url,
             matched_terms: [...d.matchedTerms, `통합본 ${no ?? ""}(개정됐을 수 있음, 원문 확인)`],
           });
@@ -357,7 +360,10 @@ export async function runVbplCheck(opts: {
       sitemap = await opts.adapter.centralSitemap();
       result.sitemapCount = sitemap.length;
     } catch (e) {
-      result.errors.push(`사이트맵: ${errText(e)}`);
+      const message = `사이트맵: ${errText(e)}`;
+      // 중단 신호는 상세 조회·저장 없이 아래 공통 실패 기록으로 보낸다.
+      if (e instanceof VbplStopError) throw new VbplStopError(message);
+      result.errors.push(message);
     }
     result.picks = pickVbplDetails({ docs, links: links.rows, sitemap, weekly });
     const details = new Map<string, VbplDoc | null | Error>();

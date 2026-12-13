@@ -45,22 +45,33 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
               <span className="wx-no">2</span>지역별 강설 예보
             </h2>
           </div>
+          {/* 범례: 경보·주의보 점 (지도 이름표·줄의 점과 같은 뜻). 목록 아래에서 제목 줄 오른쪽 끝으로 (2026-12-13) */}
+          <div className="km-legend tiles-legend">
+            <span title="대설경보 지역">
+              <b className="wdot w" />
+              대설경보
+            </span>
+            <span title="대설주의보 지역">
+              <b className="wdot a" />
+              대설주의보
+            </span>
+          </div>
           {summary && <div className="rc-sum">{summary}</div>}
         </div>
         <div className="card-b">
           {!shown.length && <div className="empty tiles-empty">지금 {rules.pop1}% 이상 눈 예보가 있는 지역이 없습니다.</div>}
-          {/* 확률 막대 순위표(2단): 지역마다 한 줄, 막대 길이 = 눈 강수확률(특보는 꽉 참). 많아지면 이 상자 안에서만 스크롤 */}
-          {/* 세로 순서 (2026-12-08): 왼쪽 열을 위→아래로 먼저 채우고 이어서 오른쪽 열 (1~6 / 7~12)
+          {/* 확률 막대 목록(2단): 지역마다 한 줄, 확률 높은 순 (순위 숫자는 2026-12-13에 뺌), 17개 시·도까지 스크롤 없이 다 보인다 (2026-12-13) */}
+          {/* 세로 순서 (2026-12-08): 왼쪽 열을 위→아래로 먼저 채우고 이어서 오른쪽 열 (17개면 1~9 / 10~17)
               지역 이름 옆 빨간 (n) = 지역 창의 '알림 대상'과 같은 값(아직 승인 안 한 보낼 곳). 0곳이면 붙이지 않는다 (2026-12-09) */}
           <div
             className={`rk-list ${shown.some((r) => W.remainOf(r.k) > 0) ? "has-n" : ""}`}
             id="tiles"
             style={{
               gridAutoFlow: "column",
-              gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, auto)`,
+              gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, minmax(28px, 36px))`,
             }}
           >
-            {shown.map((r, i) => {
+            {shown.map((r) => {
               const l = lvOf(r),
                 bs = bundlesOf(r.k),
                 pk = bs.length > 0 && pickedIn(r.k);
@@ -80,12 +91,13 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
                   onClick={() => W.select(r.k)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && W.select(r.k)}
                 >
-                  <span className="rb-rk">{i + 1}</span>
                   <b className="rb-n">{r.n}</b>
                   <span className="rb-w">{l === 3 && (r.warn ? warnName : "대설 특보")}</span>
-                  <span className={`rb-p ${p >= rules.pop2 ? "hi" : p >= rules.pop1 ? "mid" : ""}`}>{p}%</span>
-                  {/* 최고 시각('토 오전')은 없앴다 (2026-12-12): 값이 고른 시간대 값이라 */}
-                  <span className="rb-s" />
+                  {/* 확률 막대 (2026-12-13): 길이 = 눈 강수확률, 색은 회사 남색 하나(weather.css). 특보 지역도 확률만큼만 채운다 */}
+                  <span className="rb-s" aria-hidden="true">
+                    <i style={{ width: `${p}%` }} />
+                  </span>
+                  <span className={`rb-p ${p > 0 ? "" : "z"}`}>{p}%</span>
                   {bs.length > 0 ? (
                     <span
                       className={`rb-pk ${pk ? "on" : ""}`}
@@ -119,19 +131,6 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
                 </div>
               );
             })}
-          </div>
-          {/* 범례: 강설 예보 지도와 같은 모양·문구 (60~69% / 70% 이상 / 대설 특보) */}
-          <div className="km-legend tiles-legend">
-            {/* 2026-12-12: 막대를 뺐으므로 색 칸(60~69% · 70% 이상 · 대설 특보)은 빼고 특보 점만 */}
-            {/* 경보·주의보 점 (2026-12-09): 막대형 줄·타일·지도 이름표의 점과 같은 뜻 */}
-            <span title="대설경보 지역">
-              <b className="wdot w" />
-              대설경보
-            </span>
-            <span title="대설주의보 지역">
-              <b className="wdot a" />
-              대설주의보
-            </span>
           </div>
         </div>
       </div>
@@ -189,9 +188,7 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
           <span className="wx-no">3</span>묶음 발송
         </b>
       </div>
-      {/* 2026-12-12: 빠른 선택은 '빠른 선택' 이름표 + 네모난 회색 단추로, 담은 지역 칩(흰 카드)과 모양을 다르게 */}
       <div className="bd-quick" id="bdQuick">
-        <span className="bd-lbl">빠른 선택</span>
         {(
           [
             ["all", "발송 준비 전체"],
@@ -224,7 +221,7 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
             <b>선택한 묶음이 없습니다</b>
             <span>
               발송 준비 지역 타일의 ○를 누르거나
-              <br />위 빠른 선택으로 한 번에 담아 보세요.
+              <br />위 버튼으로 한 번에 담아 보세요.
             </span>
           </div>
         }

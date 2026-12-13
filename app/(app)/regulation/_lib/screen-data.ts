@@ -11,7 +11,8 @@ import { APPLIES_ORDER } from "./alert";
 import { hsIndex, loadHsList } from "./hs-codes";
 import { activeCodes, loadSettingLog, slotsFor } from "./item-settings";
 import type { ItemSetting, SettingLogRow } from "./item-settings";
-import { loadItemList } from "./item-list";
+import { loadItemList, loadRemovedNames } from "./item-list";
+import { changeAlertsOff } from "./alert-scope";
 import type { ListItem } from "./item-list";
 import { lawPageUrl } from "../_adapters/law-go-kr";
 import { LAW_WATCH } from "./law-watch";
@@ -29,6 +30,7 @@ import { HAZMAT_FIELD, isHazmatField } from "./hazmat-view";
 import { DESIGNATION_FIELD, isDesignationField } from "./designation-view";
 import { HS_TABLE_RULE } from "./law-watch";
 import { HS_CODE_FIELD } from "./hs-check";
+import { VERSION_FIELDS, compareVersions, isLawVersionRow, versionsOfLaw } from "./law-in-force";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { CHEM_SOURCE_LIST } from "./chem-baseline";
 import type { ChemSource } from "./chem-baseline";
@@ -87,6 +89,10 @@ export type Summary = {
 export type ChangesPage = {
   rows: ChangeRow[]; // 이 페이지 줄만
   total: number; // 기간·거르기에 맞는 전체 줄 수
+  /** 상세 "판 비교": 고른 줄(없으면 이 쪽 첫 줄)과 같은 법령의 판(최근 판 먼저). inList = 지금 목록에 있는 판. 판 줄이 아니면 빈 목록 */
+  selVersions?: { row: ChangeRow; inList: boolean }[];
+  /** newerOfSel 일 때만: 고른 판보다 새 판이 있다(메일 링크로 지난 판을 연 것) */
+  selIsOld?: boolean;
   page: number; // 1부터
   pageCount: number;
   pageSize: number;
@@ -109,6 +115,8 @@ export type ItemDetail = {
   codesChanged: boolean; // items.ts 기본값과 다른지
   slots: SlotView[];
   log: SettingLogRow[];
+  /** 출처마다 마지막으로 정상 확인한 시각(그 품목 줄의 last_seen_at 중 가장 늦은 것, 2026-12-12). 조회에 실패한 날은 바뀌지 않는다 */
+  seenBySource: Partial<Record<ChemSource | "customs", string>>;
   lastSeenAt: string | null; // 이 품목 기준 줄(세관장확인·화학물질 출처)을 매일 확인에서 마지막으로 본 시각(last_seen_at 가장 늦은 것)
   customs: { hsCode: string; lawName: string; agencyName: string; documentName: string; startDate: string; applies: Applies }[];
   chem: { source: ChemSource; category: string; value: string; noticeInfo: string }[];
@@ -179,7 +187,7 @@ const BROAD_FIELDS_IN = `(${BROAD_FIELDS_ALL.map(quoteIn).join(",")})`;
 const HS_OR = `and(source.eq.law,name_ko.eq."${HS_TABLE_RULE}"),field.eq."${HS_CODE_FIELD}"`;
 
 /** 위험물·유해화학물질 지정 줄(PostgREST or): 위험물 여부 두 칸 + 지정 고시 줄(이력 앞머리 포함) */
-const HAZMAT_OR = [
+export const HAZMAT_OR = [
   `field.in.(${Object.values(HAZMAT_FIELD).map((f) => `"${f}"`).join(",")})`,
   `field.like."*${DESIGNATION_FIELD.add}*"`,
   `field.like."*${DESIGNATION_FIELD.basis}*"`, // 73단계: 기준(농도) 변경 줄
@@ -283,8 +291,12 @@ export async function loadChangesPage(
      * 검색이 있으면 기간을 빼고 한 번 읽어 "기간 밖에 N건"(outside)도 센다. 화학 전반 줄은 DB 거르기에서 이미 빠진다.
      */
     match?: (r: ChangeRow) => boolean;
+    /** 목록에서 뺄 줄(알림 끈 품목만 걸린 줄, alert-scope.ts) */
+    hide?: (r: ChangeRow) => boolean;
     /** 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽을 연다 */
     sel?: string | null;
+    /** 메일 링크(하루만 보는 목록)로 왔을 때: 고른 판보다 새 판이 있는지도 읽는다 */
+    newerOfSel?: boolean;
   },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
@@ -305,18 +317,34 @@ export async function loadChangesPage(
     if (!data || data.length < BATCH) break;
   }
   const inRange = (r: ChangeRow) => inPeriod(r.detectedAt, opts.range);
-  let rows = await withLawVersionDates(db, all);
+  const dated = await withLawVersionDates(db, opts.hide ? all.filter((r) => !opts.hide!(r)) : all);
+  let rows = dated;
   let outside: number | undefined;
   if (opts.match) {
-    const hit = rows.filter(opts.match);
+    const hit = dated.filter(opts.match);
     rows = noRange ? hit : hit.filter(inRange);
     outside = hit.length - rows.length;
   }
-  rows.sort((a, b) => compareByListDate(a, b, opts.query.sort));
+  rows = [...rows].sort((a, b) => compareByListDate(a, b, opts.query.sort));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = pageForSel(rows.map((r) => String(r.id)), opts.sel, size) ?? Math.min(Math.max(1, opts.page), pageCount);
-  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size, ...(outside == null ? {} : { outside }) };
+  const shown = rows.slice((page - 1) * size, page * size);
+  // 상세 "판 비교": 고른 줄과 같은 법령의 기간 안 판. 메일 링크면 기간 밖 새 판도
+  const picked = shown.find((r) => String(r.id) === opts.sel);
+  const sel = picked ?? shown[0];
+  let versions = sel ? versionsOfLaw(sel, noRange || !searching ? dated : dated.filter(inRange)) : [];
+  let selIsOld = false;
+  if (opts.newerOfSel && picked && isLawVersionRow(picked)) {
+    const { data } = await db.from("regulation_changes").select(CHANGE_COLUMNS).eq("source", "law").in("field", VERSION_FIELDS).eq("key", picked.key);
+    const newer = (data ?? []).map(toChangeRow).filter((v) => compareVersions(v, picked) < 0); // 못 읽으면 새 판 없음으로
+    selIsOld = newer.length > 0;
+    const missing = newer.filter((v) => !versions.some((x) => x.id === v.id));
+    versions = versionsOfLaw(picked, [...versions, ...(await withLawVersionDates(db, missing))]);
+  }
+  const listed = new Set(rows.map((r) => r.id));
+  const selVersions = versions.map((row) => ({ row, inList: listed.has(row.id) }));
+  return { rows: shown, selVersions, selIsOld, total, page, pageCount, pageSize: size, ...(outside == null ? {} : { outside }) };
 }
 
 /**
@@ -493,13 +521,14 @@ export async function loadRecentItemChangeCounts(
   today: string,
   lawItems: Map<string, LawItems>,
   itemNos: number[],
+  alertsOff: Set<number>, // 알림 끈 품목만 걸린 줄은 세지 않는다(목록과 같게)
 ): Promise<Map<number, number>> {
   const since = periodStart(SUMMARY_DAYS, today);
-  const rows: { source: string; item_no: number | null; name_ko: string | null }[] = [];
+  const rows: { source: string; item_no: number | null; name_ko: string | null; field: string }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from("regulation_changes")
-      .select("source, item_no, name_ko")
+      .select("source, item_no, name_ko, field")
       .gte("detected_at", since)
       .order("id")
       .range(from, from + 999);
@@ -509,6 +538,7 @@ export async function loadRecentItemChangeCounts(
   }
   const out = new Map<number, number>(itemNos.map((no) => [no, 0]));
   for (const r of rows) {
+    if (changeAlertsOff(r, alertsOff, lawItems)) continue;
     if (r.source === "law") {
       const li = lawItems.get(r.name_ko ?? "");
       if (!li) continue;
@@ -532,7 +562,7 @@ export const SUMMARY_DAYS = 7;
 /**
  * 요약 카드 숫자: detected_at이 최근 7일인 줄 수(DB에서 셈만). reviewed와 상관없이 센다.
  * 불러온 개정 이력 줄도 똑같이 센다(그 줄의 detected_at은 공포·발령일이라 "그 기간에 바뀐 것"과 같은 뜻).
- * 알림 꺼진 품목은 바뀐 규제에서 뺀다(목록에는 보인다). 법령은 품목 알림 규칙과 상관없다.
+ * 알림 끈 품목만 걸린 줄은 규제·법령 모두 뺀다(2026-12-13, 목록·메일과 같은 규칙 alert-scope.ts).
  */
 export async function loadSummary(
   db: SupabaseClient,
@@ -556,6 +586,7 @@ export async function loadSummary(
 
   // 해당 품목 태그: 같은 7일 줄의 품목 번호·법령 이름만 읽어 센다(카드 숫자와 같은 기준, 알림 꺼진 품목은 규제에서 뺀다).
   const tagRows: { source: string; item_no: number | null; name_ko: string | null; field: string }[] = [];
+  let lawsOff = 0; // 알림 끈 품목만 걸린 법령 줄(카드 숫자에서 뺌)
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from("regulation_changes")
@@ -564,7 +595,10 @@ export async function loadSummary(
       .order("id")
       .range(from, from + 999);
     if (error) throw new Error(`요약 읽기 실패: ${error.message}`);
-    tagRows.push(...(data ?? []));
+    for (const row of data ?? []) {
+      if (!changeAlertsOff(row, alertsOff, lawItems)) tagRows.push(row);
+      else if (row.source === "law" && !isBroadChangeField(row.field)) lawsOff += 1;
+    }
     if (!data || data.length < 1000) break;
   }
   const regTags = new Map<number, CardItemTag>();
@@ -580,6 +614,7 @@ export async function loadSummary(
         continue;
       }
       for (const it of li.items) {
+        if (alertsOff.has(it.no)) continue;
         const t = lawTagMap.get(it.no) ?? { no: it.no, label: it.nameKo, count: 0 }; // 카드 태그는 번호 없이(2026-12-03)
         t.count += 1;
         lawTagMap.set(it.no, t);
@@ -602,7 +637,7 @@ export async function loadSummary(
     m.count += t.count;
     merged.set(k, m);
   }
-  const nameOfItem = new Map((await loadItemList(db)).map((it) => [it.no, it.nameKo]));
+  const nameOfItem = new Map([...(await loadRemovedNames(db)), ...(await loadItemList(db)).map((it) => [it.no, it.nameKo] as const)]);
   const hzTags = new Map<number, CardItemTag>();
   let hzCount = 0;
   let hsCount = 0;
@@ -639,12 +674,13 @@ export async function loadSummary(
     .gte("effective_on", today);
   if (up.error) throw new Error(`요약 읽기 실패: ${up.error.message}`);
 
+  const changedLaws = Math.max(0, (l.count ?? 0) - lawsOff);
   return {
     changedRegulations: r.count ?? 0,
-    changedLaws: l.count ?? 0,
+    changedLaws,
     regulationItems: sortTags([...regTags.values()]),
     lawItems: sortTags(lawTags),
-    domestic: { count: (r.count ?? 0) + (l.count ?? 0), items: sortTags([...merged.values()]) },
+    domestic: { count: (r.count ?? 0) + changedLaws, items: sortTags([...merged.values()]) },
     hazmat: { count: hzCount, upcoming: up.count ?? 0, items: sortTags([...hzTags.values()]) },
     hs: {
       count: hsCount + hsCodeCount,
@@ -726,6 +762,12 @@ export async function loadItemDetails(
         ...(customsRes.data ?? []).filter((r) => itemCodes.has(String(r.hs_code))).map((r) => String(r.last_seen_at ?? "")),
         ...chemOfItem.map((r) => r.lastSeenAt),
       ].filter(Boolean);
+      const seenBySource: ItemDetail["seenBySource"] = {};
+      const later = (k: ChemSource | "customs", at: string) => {
+        if (at && (!seenBySource[k] || new Date(at) > new Date(seenBySource[k]!))) seenBySource[k] = at;
+      };
+      for (const r of chemOfItem) later(r.source, r.lastSeenAt);
+      for (const r of customsRes.data ?? []) if (itemCodes.has(String(r.hs_code))) later("customs", String(r.last_seen_at ?? ""));
       const lastSeenAt = seen.length ? seen.reduce((a, b) => (new Date(a) > new Date(b) ? a : b)) : null;
       return {
         item,
@@ -733,6 +775,7 @@ export async function loadItemDetails(
         codesChanged: Boolean(setting?.codeSlots),
         slots,
         log: logs.get(item.no) ?? [],
+        seenBySource,
         lastSeenAt,
         customs,
         chem,

@@ -18,9 +18,3 @@ export function changeItemNos(change: { item_no: number | null }): number[] {
   if (nos) return [...nos];
   return change.item_no == null ? [] : [change.item_no];
 }
-
-/** 메일에 넣을지: 관련 품목이 없으면 넣고, 있으면 그중 하나라도 알림이 켜져 있으면 넣는다(모두 꺼졌을 때만 뺀다. 해외 문서와 같은 규칙) */
-export function changeAlertsOn(change: { item_no: number | null }, alertsOff: ReadonlySet<number>): boolean {
-  const nos = changeItemNos(change);
-  return nos.length === 0 || nos.some((n) => !alertsOff.has(n));
-}

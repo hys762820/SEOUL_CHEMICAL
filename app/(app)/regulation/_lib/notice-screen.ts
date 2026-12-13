@@ -6,9 +6,10 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NOTICES_TABLE } from "./law-notices";
-import { GAZETTE_RUN_SOURCE } from "./gazette-view";
+import type { RunRecord } from "./failure-streak";
 import { isGazetteNoticeSeq } from "./gazette-notices";
-import { noticeMentionNote } from "./item-mention";
+import { DESIGNATION_OR } from "./designation-view";
+import { noticeMentions, type DesignationRef } from "./item-mention";
 import { loadItemList } from "./item-list";
 import { LAW_WATCH, lawApplies } from "./law-watch";
 import { noticeRole, noticeState } from "./notice-view";
@@ -18,6 +19,23 @@ import type { ListSort } from "../_components/view";
 import type { ListQuery, PeriodRange } from "./screen-data";
 
 export const NOTICE_RUN_SOURCE = "regulation-lawmaking";
+
+import { lawVersionUrls } from "../_adapters/law-go-kr";
+import { LAW_TABLE } from "./law-check";
+
+type Version = { kind: string; name: string; promulgated_on: string; promulgation_no: string; effective_on: string | null };
+
+export function nextPublication(n: NoticeView, versions: Version[], today: string) {
+  const end = n.endsOn;
+  if (!end || !n.noticedOn || end < n.noticedOn || noticeState(n, today).kind !== "closed") return;
+  const kind = n.kind === "입법" ? "law" : "admrul";
+  const v = versions.filter((v) => v.kind === kind && v.name === n.lawName && v.promulgation_no &&
+    v.promulgated_on > end && v.promulgated_on <= today)
+    .sort((a, b) => a.promulgated_on.localeCompare(b.promulgated_on))[0];
+  if (!v) return;
+  return { date: v.promulgated_on, no: v.promulgation_no, effective: v.effective_on,
+    url: lawVersionUrls(kind, n.lawName, v.promulgation_no, v.promulgated_on).page };
+}
 
 const COLUMNS = "id, kind, notice_seq, title, url, law_name, ministry, department, noticed_on, starts_on, ends_on, status, first_seen_at, content_at, agency";
 
@@ -58,6 +76,15 @@ function toView(r: Record<string, unknown>): NoticeView {
 export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
   const out: NoticeView[] = [];
   const items = await loadItemList(db);
+  const refs: DesignationRef[] = [];
+  const { data: records, error: refError } = await db.from("regulation_changes")
+    .select("item_no,key,name_ko,after_value").eq("source", "law").or(DESIGNATION_OR)
+    .not("item_no", "is", null).like("after_value", "%고유번호%");
+  if (refError) console.warn("예고 고유번호 대조 불가", refError.code);
+  for (const r of records ?? []) {
+    const id = String(r.after_value).match(/고유번호\s*(\d{4}-\d{1,2}-\d{1,6})\)/)?.[1];
+    if (id) refs.push({ no: Number(r.item_no), law: r.name_ko, cas: r.key, id });
+  }
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db.from(NOTICES_TABLE).select(`${COLUMNS}, content_text`).order("id").range(from, from + 999);
     if (error) {
@@ -67,7 +94,7 @@ export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
     out.push(
       ...(data ?? []).map((r) => ({
         ...toView(r),
-        mentionNote: noticeMentionNote(r.content_text == null ? null : String(r.content_text), String(r.title), items),
+        ...noticeMentions(r.content_text, String(r.title), String(r.law_name), items, refs),
       })),
     );
     if (!data || data.length < 1000) break;
@@ -105,6 +132,7 @@ export async function loadNoticesPage(
     page: number;
     pageSize?: number;
     match?: (n: NoticeView) => boolean; // 검색창(61단계, ?q=): true 인 예고만
+    hide?: (n: NoticeView) => boolean; // 알림 끈 품목만 걸린 예고(alert-scope.ts)
     sel?: string | null; // 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽
   },
 ): Promise<NoticesPage> {
@@ -113,7 +141,8 @@ export async function loadNoticesPage(
   const laws = new Set(opts.query.itemLawNames);
   const hits = (await loadNotices(db))
     .filter((n) => !opts.query.applies || n.applies === opts.query.applies)
-    .filter((n) => opts.query.items.length === 0 || laws.has(n.lawName))
+    .filter((n) => opts.query.items.length === 0 || laws.has(n.lawName) || n.mentionNos?.some(no => opts.query.items.includes(no)))
+    .filter((n) => !opts.hide?.(n))
     .filter((n) => !opts.match || opts.match(n));
   // 기간은 시각 값으로 비교한다(DB 글자 "+00:00" 과 기간 글자 "Z" 가 달라서, 61단계에 고침)
   const rows = hits.filter((n) => inPeriod(n.firstSeenAt, opts.range)).sort((a, b) => compareByDeadline(a, b, opts.query.sort, today));
@@ -121,8 +150,17 @@ export async function loadNoticesPage(
   const pageCount = Math.max(1, Math.ceil(total / size));
   // 75단계: 고른 줄(?sel=)이 있으면 그 줄이 있는 쪽(메일 [자세히 보기])
   const page = pageForSel(rows.map((n) => String(n.id)), opts.sel, size) ?? Math.min(Math.max(1, opts.page), pageCount);
+  const visible = rows.slice((page - 1) * size, page * size);
+  const closed = visible.filter((n) => noticeState(n, today).kind === "closed");
+  if (closed.length) {
+    const { data, error } = await db.from(LAW_TABLE).select("kind,name,promulgated_on,promulgation_no,effective_on")
+      .in("name", [...new Set(closed.map((n) => n.lawName))])
+      .gt("promulgated_on", closed.map((n) => n.endsOn!).sort()[0]).lte("promulgated_on", today).order("promulgated_on");
+    if (error) console.warn("후속 공포·발령 조회 실패", error.code);
+    else for (const n of closed) n.followUp = nextPublication(n, data ?? [], today);
+  }
   return {
-    rows: rows.slice((page - 1) * size, page * size),
+    rows: visible,
     total,
     page,
     pageCount,
@@ -131,19 +169,18 @@ export async function loadNoticesPage(
   };
 }
 
-/**
- * 화면 마지막 확인 줄의 예고 부분: 가장 최근 예고 단계 기록이 성공이면 그 시각, 아니면(등록된 IP 가 아님 등) 또는 기록이 없으면 "준비 중".
- */
-export async function loadNoticeCheck(db: SupabaseClient): Promise<{ at: string | null }> {
-  // 83단계: 예고는 전자관보(regulation-gazette, IP 제한 없음)로도 받는다. 둘 중 하나라도 그날 성공했으면 받은 것으로 본다
-  // (법제처만 실패한 날은 안내를 띄우지 않고, 관보로만 받은 예고의 마감일이 "원문 확인"으로 보인다)
-  const last = async (source: string) => {
-    const { data, error } = await db.from("collection_runs").select("finished_at, success").eq("source", source).order("started_at", { ascending: false }).limit(1);
-    if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
-    const r = data?.[0];
-    return r?.success && r.finished_at ? String(r.finished_at) : null;
-  };
-  const [lawmaking, gazette] = await Promise.all([last(NOTICE_RUN_SOURCE), last(GAZETTE_RUN_SOURCE)]);
-  const at = [lawmaking, gazette].filter((x): x is string => Boolean(x)).sort().at(-1) ?? null;
-  return { at };
+/** 최신순 실행 기록에서 출처별로 확인한다. 관보가 입법센터의 마감일을 대신하지 않는다. */
+export function noticeGaps(runs: RunRecord[], domestic: string | null, now = Date.now()) {
+  return [
+    [NOTICE_RUN_SOURCE, "국민참여입법센터"],
+    ["regulation-assembly", "국회 법률안"],
+    ["regulation-gazette", "전자관보"],
+  ].flatMap(([source, label]) => {
+    const history = runs.filter((r) => r.source === source);
+    const latest = history[0];
+    const last = history.find((r) => r.success)?.startedAt;
+    const day = (iso: string) => Math.floor((Date.parse(iso) + 9 * 3600000) / 86400000);
+    if (latest?.success && last && (!domestic || day(last) >= day(domestic)) && now - Date.parse(last) <= 26 * 3600000) return [];
+    return [{ source, label, last, reason: !latest ? "최근 기록 없음" : latest.success ? "수집 지연" : "수집 실패 또는 건너뜀" }];
+  });
 }

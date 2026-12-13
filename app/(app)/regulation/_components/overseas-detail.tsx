@@ -3,11 +3,15 @@ import { ALL_CHEM_DETAIL, ALL_CHEM_NOTE, isAllChemRow } from "../_lib/all-chem-v
 import { BodyMatchInfo } from "./body-match-info";
 import { RelatedList } from "./change-item";
 import { EffectiveMultiInfo } from "./effective-multi-info";
+import { DdayBadge, ddayTone } from "./dday-badge";
 import { InfoTip } from "./info-tip";
-import { DateBoxes, DetailSection, DetailSource, DetailTags, DetailTitle } from "./master-detail";
+import { Fold } from "./fold";
+import { DetailLinks, DetailSection, DetailSource, DetailTags, DetailTitle, SummaryBoxes } from "./master-detail";
 import { OverseasLicense } from "./site-sources";
 import { dotDate } from "./view";
-import { bodyMentions, isHs6Only } from "../_lib/match-labels";
+import { isHs6Only } from "../_lib/match-labels";
+import { itemEvidence, matchEvidence } from "../_lib/match-evidence";
+import { NATURE_NOTE } from "../_lib/overseas-dates";
 import { inAltNotesOf } from "../_lib/overseas-names";
 import { isVisibleRuleOnly, ruleNotesOf } from "../_lib/india-rules";
 import { DRAFT_LABEL, DRAFT_PHARMACOPOEIA_WORD, draftItemWord } from "../_lib/vn-drafts";
@@ -28,7 +32,11 @@ import type { OverseasSort, ViewState } from "./view";
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
 // 태그 줄(나라 · 문서 종류 + 시행 예정 D-N · 새 문서) → 번역 제목 · 원문 제목 · 원문 링크(AI 번역 안내는 맨 아래 출처 줄에만) → 발행 기관(문서 번호·처음 제정)
 // → 날짜 상자(공포(또는 개정·공개) / 시행 + 여러 시행일 (i) · 소급) → 관련 품목(확인 필요 (i), 본문에서 찾은 곳 (i), 인도 QCO (i)) → KOTRA 원문 요약 → 그 나라 출처·라이선스.
+// 2026-12-12: 순서를 국내 상세와 맞춤 — 태그·제목 → 날짜 칸 → 관련 품목 → 원문 링크까지 펼치고, 자료 내용(KOTRA 는 원문 요약)·첨부·문서 정보는 접는다.
 // 우리가 요약하지 않는다(번역 제목은 저장된 AI 번역, 요약은 KOTRA 원문 그대로).
+
+/** summary 글을 상세에 보이는 출처("자료 내용" 접는 칸) */
+const SUMMARY_SOURCES: string[] = [CUSTOMS_SOURCE, MAFF_SOURCE, MHLW_SOURCE, NITE_SOURCE, JP_CAA_SOURCE, TW_TRADE_SOURCE, TW_CUSTOMS_SOURCE, FSANZ_SOURCE, UK_HSE_SOURCE, EUFA_SOURCE, TW_CHA_SOURCE];
 
 /** 원문 제목의 언어(화면 읽기 프로그램용 lang) */
 export const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv", IN: "en", EU: "en", CA: "en", TW: "zh-Hant" };
@@ -44,7 +52,7 @@ export function DraftStatusBadge({ status, to, today }: { status: "open" | "clos
   if (status === "closed") return <span className={`${base} bg-line-soft text-muted`}>마감</span>;
   if (status !== "open") return null;
   const d = to ? Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null;
-  return <span className={`${base} bg-brand-navy text-white`}>의견수렴 중{d != null && d >= 0 ? ` D-${d}` : ""}</span>;
+  return <span className={`${base} ${ddayTone(d)}`}>의견수렴 중{d != null && d >= 0 ? ` D-${d}` : ""}</span>;
 }
 
 /** 법령 초안 관련 품목 칸 (i) */
@@ -125,22 +133,19 @@ export function kindShort(r: Pick<OverseasRow, "kindLabel" | "isKotra">): string
   return r.kindLabel === "종류 없음" ? null : r.isKotra ? r.kindLabel : r.kindLabel.replace(/\s*\([^()]*[A-Za-z][^()]*\)\s*$/, "");
 }
 
-/** 시행 예정이면 D-N(관련 법령 탭과 같은 모양): 30일 안 채운 남색, 그 뒤 하늘색 테두리. 오늘이거나 지났으면 없음 */
-const SOON_DAYS = 30;
+/** 시행 예정이면 D-N(dday-badge.tsx). 오늘이거나 지났으면 없음 */
 export function EffectiveBadge({ day, today }: { day: string; today: string }) {
   const dDay = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
-  if (!(dDay > 0)) return null;
-  const base = "inline-block w-fit rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
-  return dDay <= SOON_DAYS ? <span className={`${base} bg-brand-navy text-white`}>D-{dDay}</span> : <span className={`${base} border border-brand-sky text-brand-sky`}>D-{dDay}</span>;
+  return dDay > 0 ? <DdayBadge days={dDay} /> : null;
 }
 
 /**
  * 목록 날짜 칸(2026-12-05: 날짜 칸 = 정렬 기준 날짜). 앞에 작은 글자로 어떤 날짜인지.
- * 공포일 정렬(pub·pub_old): 공포일(KOTRA 는 "공개", 캐나다·대만 법령 개정 줄은 "개정"). 시행일 정렬(eff·eff_old): 시행일. 없으면 "-".
+ * 문서 날짜 정렬(pub·pub_old): 출처마다 무슨 날인지(overseas-dates.ts: 공포·게재·수정·게시·확인 …). 시행일 정렬(eff·eff_old): 시행일. 없으면 "-".
  */
 export function overseasDate(r: OverseasRow, sort: OverseasSort): { label: string; value: string } {
   if (sort === "eff" || sort === "eff_old") return { label: "시행", value: dotDate(r.effectiveOn) };
-  return { label: r.isKotra ? "공개" : r.dateBasis === "개정일" ? "개정" : r.dateBasis === "게시일" ? "게시" : "공포", value: dotDate(r.publishedOn) };
+  return { label: r.dateInfo.short, value: dotDate(r.publishedOn) };
 }
 
 export function OverseasDetail({
@@ -168,7 +173,7 @@ export function OverseasDetail({
           value: (
             <span className="inline-flex items-center">
               {dotDate(r.publishedOn)}
-              {r.dateNote && <InfoTip label="게시일" text={r.dateNote} />}
+              <InfoTip label={r.dateInfo.name} text={r.dateInfo.note} />
             </span>
           ),
         },
@@ -186,37 +191,53 @@ export function OverseasDetail({
     : null;
   const boxes = draftBoxes
     ? draftBoxes
-    : r.isKotra
-    ? [{ label: "공개", value: dotDate(r.publishedOn) }]
     : [
+        // 영국 정부 안내: 최초 게시일과 최종 수정일을 나눠 보인다. 최초 게시일은 매일 확인이 채운다(overseas-check.ts askFirstPublished)
+        ...(r.source === "uk-govuk" ? [{ label: "최초 게시", value: r.enactedOn ? dotDate(r.enactedOn) : <span className="font-normal text-muted">확인 전</span> }] : []),
         {
-          label: r.dateBasis === "개정일" ? "개정" : "공포",
+          label: r.dateInfo.name,
           value: (
             <span className="inline-flex items-center">
               {dotDate(r.publishedOn)}
-              {r.dateNote && <InfoTip label={r.dateBasis ?? "공포일"} text={r.dateNote} />}
+              <InfoTip label={r.dateInfo.name} text={r.dateInfo.note} />
             </span>
           ),
         },
-        {
-          label: "시행",
-          value: (
-            <span className="inline-flex items-center">
-              {dotDate(r.effectiveOn)}
-              {retro && <span className="ml-1">(소급)</span>}
-              {r.effectiveOn && r.effectiveMulti && <EffectiveMultiInfo source={r.effectiveSource} lang={COUNTRY_LANG[r.country]} />}
-            </span>
-          ),
-          badge: r.effectiveOn && !retro ? <EffectiveBadge day={r.effectiveOn} today={today} /> : undefined,
-        },
+        // 참고 자료는 시행일이 없다(안내문·동향·조사 진행). 시행일을 아는 줄만 보인다
+        ...(r.dateInfo.nature === "참고 자료" && !r.effectiveOn
+          ? []
+          : [
+              {
+                label: "시행",
+                value: (
+                  <span className="inline-flex items-center">
+                    {r.effectiveOn ? dotDate(r.effectiveOn) : <span className="font-normal text-muted">정보 없음</span>}
+                    {retro && <span className="ml-1">(소급)</span>}
+                    {r.effectiveOn && r.effectiveMulti && <EffectiveMultiInfo source={r.effectiveSource} lang={COUNTRY_LANG[r.country]} />}
+                  </span>
+                ),
+                badge: r.effectiveOn && !retro ? <EffectiveBadge day={r.effectiveOn} today={today} /> : undefined,
+              },
+            ]),
       ];
   const related = r.itemNos.length > 0 ? { all: false, reason: "", items: r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "", reason: "" })) } : null;
+
+  const links = [{ label: r.isKotra ? "첨부 보고서" : r.source === "in-bis" ? "인도 표준국(BIS) 표 화면" : `${r.siteKo} 원문`, url: r.url }];
+  const evidence = matchEvidence(r);
+  // 출처가 준 자료 글이 있는 줄(아래 "자료 내용" 접는 칸의 조건과 같은 출처들)
+  const hasSummary = Boolean(r.summary) && (r.isKotra || SUMMARY_SOURCES.includes(r.source));
 
   return (
     <article className="text-body text-ink">
       <DetailTags
         kind={r.countryKo}
-        detail={kind ? <span title={r.kindLabel}>{kind}</span> : undefined}
+        detail={
+          <span className="inline-flex items-center">
+            {kind && <span title={r.kindLabel}>{kind} ·&nbsp;</span>}
+            {r.dateInfo.nature}
+            <InfoTip label="문서 성격" text={NATURE_NOTE[r.dateInfo.nature]} />
+          </span>
+        }
         badges={
           r.isNew || r.withdrawnOn ? (
             <>
@@ -229,7 +250,6 @@ export function OverseasDetail({
       <DetailTitle
         title={r.titleKo ?? r.title}
         lang={lang}
-        links={[{ label: r.isKotra ? "첨부 보고서" : r.source === "in-bis" ? "인도 표준국(BIS) 표 화면" : `${r.siteKo} 원문`, url: r.url }]}
         note={
           r.titleKo ? (
             <div className="mt-1 space-y-0.5">
@@ -242,89 +262,7 @@ export function OverseasDetail({
           ) : null
         }
       />
-      <DetailSection title="발행 기관">
-        <p>
-          {r.issuer || (r.draft ? "부처 미확인" : r.siteKo)}
-          {r.docNumber && <span className="ml-2 text-muted">{r.source === "in-egazette" ? `관보 번호 ${r.docNumber}` : r.docNumber}</span>}
-          {r.enactedOn && <span className="ml-2 text-muted">처음 제정 {dotDate(r.enactedOn)}</span>}
-        </p>
-        {/* 인도 관보(48단계): 관보마다 고정 주소가 없어 원문 링크는 관보 첫 화면 */}
-        {r.source === "in-egazette" && r.docNumber && (
-          <p className="mt-1 text-sub text-muted">원문은 관보 화면의 Search Gazette → Search by Gazette ID 에 관보 번호를 넣어 찾을 수 있습니다.</p>
-        )}
-      </DetailSection>
-      <DateBoxes boxes={boxes} />
-      {/* 12단계: 베트남 문서의 효력 상태(베트남 국가 법률 DB 기준). 짝을 지은 문서만, 통합본이 있으면 링크도 */}
-      {r.vbpl && (
-        <DetailSection title="효력 상태(베트남 국가 법률 DB 기준)">
-          {r.vbpl.url ? (
-            <>
-              <p>
-                {vbplStatusText(r.vbpl.status)}
-                {r.vbpl.effFrom && <span className="ml-2 text-muted">시행일 {dotDate(r.vbpl.effFrom)}</span>}
-              </p>
-              <p className="mt-1 text-sub text-muted">
-                {r.vbpl.checkedAt && <>{dotDate(r.vbpl.checkedAt)} 확인 · </>}
-                <a href={r.vbpl.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
-                  vbpl.vn 에서 보기 ↗
-                </a>
-              </p>
-            </>
-          ) : (
-            <p className="text-muted">vbpl.vn 에서 이 문서를 아직 찾지 못했습니다.</p>
-          )}
-          {r.vbpl.vbhnUrl && (
-            <p className="mt-1 text-body">
-              통합본{" "}
-              <a href={r.vbpl.vbhnUrl} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
-                {r.vbpl.vbhnNo ?? "보기"} ↗
-              </a>
-              <span className="ml-1 text-muted">(개정됐을 수 있음, 원문 확인)</span>
-            </p>
-          )}
-          <p className="mt-1 text-sub text-muted">{VBPL_SOURCE_LINE}</p>
-        </DetailSection>
-      )}
-      {/* 11단계: 법령 초안 첨부(공식 파일 이름·링크만, 받지 않음) */}
-      {r.draft && (
-        <DetailSection title={`첨부 파일 ${r.draft.attachments.length}개`}>
-          {r.draft.attachments.length === 0 ? (
-            <p className="text-muted">없음</p>
-          ) : (
-            <ul className="space-y-0.5">
-              {r.draft.attachments.map((a) => (
-                <li key={a.url} className="break-all">
-                  <a href={a.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
-                    {a.name} ↗
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DetailSection>
-      )}
-      {/* 인도 표준국(86단계): IS 번호·제품 이름·QCO 이름·S.O. 번호·날짜(표 화면 그대로) */}
-      {/* 시행 예정 줄이 보이는 줄이면 명령 이름·S.O. 는 합친 명령 줄의 것 */}
-      {r.source === "in-bis" && (
-        <BisFacts
-          isProduct={r.summary}
-          qco={r.bisMate?.qco.title ?? r.title}
-          soNo={r.bisMate ? r.bisMate.qco.soNo : r.docNumber}
-          date={r.bisMate ? r.bisMate.qco.date : r.publishedOn}
-        />
-      )}
-      {r.bisMate && <BisMateSection m={r.bisMate} />}
-      {/* 인도 화학부 줄과 같은 명령인 BIS 줄(86단계, india-bis.ts): 출처 두 곳을 같이 */}
-      {r.bisTwin && (
-        <DetailSection title="인도 표준국(BIS) 표에도 있음">
-          <BisFacts isProduct={r.bisTwin.isProduct} qco={r.bisTwin.title} soNo={r.bisTwin.soNo} date={r.bisTwin.date} bare />
-          <p className="mt-1">
-            <a href={r.bisTwin.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
-              인도 표준국(BIS) 표 화면 ↗
-            </a>
-          </p>
-        </DetailSection>
-      )}
+      <SummaryBoxes boxes={boxes} />
       <DetailSection title="관련 품목">
         {isVisibleRuleOnly(r.itemNos, r.matchedTerms) ? (
           // 87단계: 인도 관보 MSIHC·화학사고 규칙 개정(규칙 이름으로만 걸림, 다루는 품목 미확인). MSIHC 2000 개정 목록 등재는 (i)의 참고 근거
@@ -382,6 +320,8 @@ export function OverseasDetail({
             {draftItemWord(0, r.matchedTerms) ?? "-"}
             <InfoTip label="법령 초안" text={draftItemNote(r.matchedTerms)} />
           </p>
+        ) : r.isReference && !evidence.confirmed && related ? (
+          <p>검색 후보 · {related.items.map(it => it.nameKo || it.no).join(", ")} (알림 제외)</p>
         ) : r.isReference ? (
           <p className="inline-flex items-center">
             없음(참고 동향)
@@ -410,83 +350,176 @@ export function OverseasDetail({
               .map((n) => (
                 <InfoTip key={n.term} label={n.term} text={n.note} />
               ))}
-            {/* 70단계: 제목에는 없고 본문에서 찾은 품목 이름(EU) */}
-            {bodyMentions(r.matchedTerms).length > 0 && (
-              <p className="basis-full text-sub text-muted">제목에는 없고 본문에서 찾음: {bodyMentions(r.matchedTerms).join(", ")}</p>
-            )}
           </div>
         )}
       </DetailSection>
-      {r.isKotra && r.summary && (
-        <DetailSection title="원문 요약(KOTRA)">
-          <p className="text-body leading-relaxed whitespace-pre-line">{r.summary}</p>
-        </DetailSection>
+      {/* 왜 이 품목에 걸렸는지(2026-12-12): 본문에만 나온 이름은 관련성이 낮을 수 있어 그대로 알린다 */}
+      {r.itemNos.length > 1 && itemEvidence(r, r.itemNos[0]) && (
+        <p className="mb-3 text-sub text-muted">
+          {r.itemNos.map(no => `${nameOf.get(no) ?? no} · ${itemEvidence(r, no)}`).join(" / ")}
+        </p>
       )}
-      {/* 88단계 일본 세관: 세번·세율·기간·근거 정령(특수관세), 세번·관세율·분류 이유·다른 법령(사전교시), 공지 분류. 원문은 일본어 그대로 */}
-      {(r.source === CUSTOMS_SOURCE || r.source === MAFF_SOURCE || r.source === MHLW_SOURCE || r.source === NITE_SOURCE || r.source === JP_CAA_SOURCE) && r.summary && (
-        <DetailSection title={r.source === MAFF_SOURCE ? "농림수산성 목록 정보" : r.source === MHLW_SOURCE ? "후생노동성 안내" : r.source === NITE_SOURCE ? "NITE-CHRIP 업데이트 이력" : r.source === JP_CAA_SOURCE ? "소비자청 식품첨가물 고시" : "세관 자료"}>
-          <p lang="ja" className="text-body leading-relaxed whitespace-pre-line break-words">
-            {r.source === MHLW_SOURCE ? mhlwSummaryText(r.summary, today) : r.summary}
+      {evidence.text && <p className="-mt-2 mb-3 text-sub text-muted">{evidence.text}</p>}
+      <DetailLinks links={links} />
+      {/* 나머지는 모두 접어 둔다(2026-12-12). 자료 글 → 첨부 → 문서 정보(발행 기관·효력 상태·나라별 표·같은 건) */}
+      {hasSummary && (
+        <Fold label={r.isKotra ? "원문 요약" : "자료 내용"}>
+          {r.isKotra && r.summary && (
+            <DetailSection title="원문 요약(KOTRA)">
+              <p className="text-body leading-relaxed whitespace-pre-line">{r.summary}</p>
+            </DetailSection>
+          )}
+          {/* 88단계 일본 세관: 세번·세율·기간·근거 정령(특수관세), 세번·관세율·분류 이유·다른 법령(사전교시), 공지 분류. 원문은 일본어 그대로 */}
+          {(r.source === CUSTOMS_SOURCE || r.source === MAFF_SOURCE || r.source === MHLW_SOURCE || r.source === NITE_SOURCE || r.source === JP_CAA_SOURCE) && r.summary && (
+            <DetailSection title={r.source === MAFF_SOURCE ? "농림수산성 목록 정보" : r.source === MHLW_SOURCE ? "후생노동성 안내" : r.source === NITE_SOURCE ? "NITE-CHRIP 업데이트 이력" : r.source === JP_CAA_SOURCE ? "소비자청 식품첨가물 고시" : "세관 자료"}>
+              <p lang="ja" className="text-body leading-relaxed whitespace-pre-line break-words">
+                {r.source === MHLW_SOURCE ? mhlwSummaryText(r.summary, today) : r.summary}
+              </p>
+            </DetailSection>
+          )}
+          {/* 93단계 대만 국제무역서: 공고 날짜·발문 번호·CCC 코드(우리 품목 HS 와 맞은 것)·규정 코드·"等N項" 안내·같은 법령(tw-moj) 연결 */}
+          {r.source === TW_TRADE_SOURCE && r.summary && (
+            <DetailSection title="국제무역서 공고 정보">
+              <p lang="zh-Hant" className="text-body leading-relaxed whitespace-pre-line break-words">
+                {r.summary}
+              </p>
+            </DetailSection>
+          )}
+          {/* 94단계 대만 세관: 사건 물품·대상국·상태·최근 공고·세율·기간(HS 는 원문 공고에서), 업무 공고·규칙 회신 */}
+          {r.source === TW_CUSTOMS_SOURCE && r.summary && (
+            <DetailSection title="대만 세관 자료">
+              <p lang="zh-Hant" className="text-body leading-relaxed whitespace-pre-line break-words">
+                {r.summary}
+              </p>
+            </DetailSection>
+          )}
+          {/* 102단계 호주·뉴질랜드 식품기준청: 번호(신청·제안)·단계·날짜(회람·관보 이름)·의견 마감(지나면 "마감 지남")·걸린 품목. 업체·직원 이름은 저장하지 않음 */}
+          {r.source === FSANZ_SOURCE && r.summary && (
+            <DetailSection title="호주·뉴질랜드 식품기준 진행">
+              <p className="text-body leading-relaxed whitespace-pre-line break-words">{fsanzSummaryText(r.summary, today)}</p>
+            </DetailSection>
+          )}
+          {/* 99단계 영국 HSE 화학물질 목록: 목록 이름·화면 수정일·본문 날짜·바뀐 것(새로 생긴 글·빠진 글 / 화면 수정일만 바뀜)·본문에 나온 우리 품목·목록 파일 이름 */}
+          {r.source === UK_HSE_SOURCE && r.summary && (
+            <DetailSection title="영국 HSE 목록 갱신">
+              <p className="text-body leading-relaxed whitespace-pre-line break-words">{r.summary}</p>
+            </DetailSection>
+          )}
+          {/* 98단계 EU 식품첨가물 DB: E번호·첨가물 이름·구분(그룹 조건)·빠진/새 사용 조건·근거 규정·같은 개정(EU 관보) */}
+          {r.source === EUFA_SOURCE && r.summary && (
+            <DetailSection title="EU 식품첨가물 사용 조건">
+              <p lang="en" className="text-body leading-relaxed whitespace-pre-line break-words">
+                {r.summary}
+              </p>
+            </DetailSection>
+          )}
+          {/* 96단계 대만 화학물질관리서: 공고·발표 날짜, 대상 물질 안내(첨부), 57종 목록 줄 내용 */}
+          {r.source === TW_CHA_SOURCE && r.summary && (
+            <DetailSection title="화학물질관리서 자료">
+              <p lang="zh-Hant" className="text-body leading-relaxed whitespace-pre-line break-words">
+                {r.summary}
+              </p>
+            </DetailSection>
+          )}
+        </Fold>
+      )}
+      {/* 11단계: 법령 초안 첨부(공식 파일 이름·링크만, 받지 않음) */}
+      {r.draft && (
+        <Fold label={`첨부 파일 ${r.draft.attachments.length}개`}>
+          {r.draft.attachments.length === 0 ? (
+            <p className="text-muted">없음</p>
+          ) : (
+            <ul className="space-y-0.5">
+              {r.draft.attachments.map((a) => (
+                <li key={a.url} className="break-all">
+                  <a href={a.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                    {a.name} ↗
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Fold>
+      )}
+      <Fold label="문서 정보">
+        <DetailSection title="발행 기관">
+          <p>
+            {r.issuer || (r.draft ? "부처 미확인" : r.siteKo)}
+            {r.docNumber && <span className="ml-2 text-muted">{r.source === "in-egazette" ? `관보 번호 ${r.docNumber}` : r.docNumber}</span>}
+            {r.enactedOn && r.source !== "uk-govuk" && <span className="ml-2 text-muted">처음 제정 {dotDate(r.enactedOn)}</span>}
           </p>
+          {/* 인도 관보(48단계): 관보마다 고정 주소가 없어 원문 링크는 관보 첫 화면 */}
+          {r.source === "in-egazette" && r.docNumber && (
+            <p className="mt-1 text-sub text-muted">원문은 관보 화면의 Search Gazette → Search by Gazette ID 에 관보 번호를 넣어 찾을 수 있습니다.</p>
+          )}
         </DetailSection>
-      )}
-      {/* 93단계 대만 국제무역서: 공고 날짜·발문 번호·CCC 코드(우리 품목 HS 와 맞은 것)·규정 코드·"等N項" 안내·같은 법령(tw-moj) 연결 */}
-      {r.source === TW_TRADE_SOURCE && r.summary && (
-        <DetailSection title="국제무역서 공고 정보">
-          <p lang="zh-Hant" className="text-body leading-relaxed whitespace-pre-line break-words">
-            {r.summary}
-          </p>
-        </DetailSection>
-      )}
-      {/* 94단계 대만 세관: 사건 물품·대상국·상태·최근 공고·세율·기간(HS 는 원문 공고에서), 업무 공고·규칙 회신 */}
-      {r.source === TW_CUSTOMS_SOURCE && r.summary && (
-        <DetailSection title="대만 세관 자료">
-          <p lang="zh-Hant" className="text-body leading-relaxed whitespace-pre-line break-words">
-            {r.summary}
-          </p>
-        </DetailSection>
-      )}
-      {/* 102단계 호주·뉴질랜드 식품기준청: 번호(신청·제안)·단계·날짜(회람·관보 이름)·의견 마감(지나면 "마감 지남")·걸린 품목. 업체·직원 이름은 저장하지 않음 */}
-      {r.source === FSANZ_SOURCE && r.summary && (
-        <DetailSection title="호주·뉴질랜드 식품기준 진행">
-          <p className="text-body leading-relaxed whitespace-pre-line break-words">{fsanzSummaryText(r.summary, today)}</p>
-        </DetailSection>
-      )}
-      {/* 99단계 영국 HSE 화학물질 목록: 목록 이름·화면 수정일·본문 날짜·바뀐 것(새로 생긴 글·빠진 글 / 화면 수정일만 바뀜)·본문에 나온 우리 품목·목록 파일 이름 */}
-      {r.source === UK_HSE_SOURCE && r.summary && (
-        <DetailSection title="영국 HSE 목록 갱신">
-          <p className="text-body leading-relaxed whitespace-pre-line break-words">{r.summary}</p>
-        </DetailSection>
-      )}
-      {/* 98단계 EU 식품첨가물 DB: E번호·첨가물 이름·구분(그룹 조건)·빠진/새 사용 조건·근거 규정·같은 개정(EU 관보) */}
-      {r.source === EUFA_SOURCE && r.summary && (
-        <DetailSection title="EU 식품첨가물 사용 조건">
-          <p lang="en" className="text-body leading-relaxed whitespace-pre-line break-words">
-            {r.summary}
-          </p>
-        </DetailSection>
-      )}
-      {/* 96단계 대만 화학물질관리서: 공고·발표 날짜, 대상 물질 안내(첨부), 57종 목록 줄 내용 */}
-      {r.source === TW_CHA_SOURCE && r.summary && (
-        <DetailSection title="화학물질관리서 자료">
-          <p lang="zh-Hant" className="text-body leading-relaxed whitespace-pre-line break-words">
-            {r.summary}
-          </p>
-        </DetailSection>
-      )}
-      {/* 93·94단계: 대만 출처끼리 같은 건(법령 ↔ 개정 공고, 국제무역서 ↔ 세관 같은 반덤핑 사건) */}
-      {(r.twLinked?.length ?? 0) > 0 && (
-        <DetailSection title="같은 건(대만 다른 출처)">
-          {r.twLinked!.map((t) => (
-            <p key={t.url} className="text-body">
-              <span className="text-muted">{t.siteKo} · </span>
-              <a href={t.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
-                {t.titleKo ?? t.title} ↗
+        {/* 12단계: 베트남 문서의 효력 상태(베트남 국가 법률 DB 기준). 짝을 지은 문서만, 통합본이 있으면 링크도 */}
+        {r.vbpl && (
+          <DetailSection title="효력 상태(베트남 국가 법률 DB 기준)">
+            {r.vbpl.url ? (
+              <>
+                <p>
+                  {vbplStatusText(r.vbpl.status)}
+                  {r.vbpl.effFrom && <span className="ml-2 text-muted">시행일 {dotDate(r.vbpl.effFrom)}</span>}
+                </p>
+                <p className="mt-1 text-sub text-muted">
+                  {r.vbpl.checkedAt && <>{dotDate(r.vbpl.checkedAt)} 확인 · </>}
+                  <a href={r.vbpl.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                    vbpl.vn 에서 보기 ↗
+                  </a>
+                </p>
+              </>
+            ) : (
+              <p className="text-muted">vbpl.vn 에서 이 문서를 아직 찾지 못했습니다.</p>
+            )}
+            {r.vbpl.vbhnUrl && (
+              <p className="mt-1 text-body">
+                통합본{" "}
+                <a href={r.vbpl.vbhnUrl} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                  {r.vbpl.vbhnNo ?? "보기"} ↗
+                </a>
+                <span className="ml-1 text-muted">(개정됐을 수 있음, 원문 확인)</span>
+              </p>
+            )}
+            <p className="mt-1 text-sub text-muted">{VBPL_SOURCE_LINE}</p>
+          </DetailSection>
+        )}
+        {/* 인도 표준국(86단계): IS 번호·제품 이름·QCO 이름·S.O. 번호·날짜(표 화면 그대로) */}
+        {/* 시행 예정 줄이 보이는 줄이면 명령 이름·S.O. 는 합친 명령 줄의 것 */}
+        {r.source === "in-bis" && (
+          <BisFacts
+            isProduct={r.summary}
+            qco={r.bisMate?.qco.title ?? r.title}
+            soNo={r.bisMate ? r.bisMate.qco.soNo : r.docNumber}
+            date={r.bisMate ? r.bisMate.qco.date : r.publishedOn}
+          />
+        )}
+        {r.bisMate && <BisMateSection m={r.bisMate} />}
+        {/* 인도 화학부 줄과 같은 명령인 BIS 줄(86단계, india-bis.ts): 출처 두 곳을 같이 */}
+        {r.bisTwin && (
+          <DetailSection title="인도 표준국(BIS) 표에도 있음">
+            <BisFacts isProduct={r.bisTwin.isProduct} qco={r.bisTwin.title} soNo={r.bisTwin.soNo} date={r.bisTwin.date} bare />
+            <p className="mt-1">
+              <a href={r.bisTwin.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                인도 표준국(BIS) 표 화면 ↗
               </a>
             </p>
-          ))}
-        </DetailSection>
-      )}
+          </DetailSection>
+        )}
+        {/* 93·94단계: 대만 출처끼리 같은 건(법령 ↔ 개정 공고, 국제무역서 ↔ 세관 같은 반덤핑 사건) */}
+        {(r.twLinked?.length ?? 0) > 0 && (
+          <DetailSection title="같은 건(대만 다른 출처)">
+            {r.twLinked!.map((t) => (
+              <p key={t.url} className="text-body">
+                <span className="text-muted">{t.siteKo} · </span>
+                <a href={t.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                  {t.titleKo ?? t.title} ↗
+                </a>
+              </p>
+            ))}
+          </DetailSection>
+        )}
+      </Fold>
       <DetailSource>
         <OverseasLicense source={r.source} auAccessedOn={auAccessedOn} />
       </DetailSource>

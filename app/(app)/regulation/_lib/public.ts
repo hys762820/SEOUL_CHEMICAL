@@ -15,8 +15,10 @@ import type { ViewState } from "../_components/view";
 import { seoulDate } from "./alert";
 import { loadAntidumpingView } from "./antidumping-screen";
 import { AD_GROUP_NAME, adDaysLeft, adPeriod } from "./antidumping-view";
+import { FAILURE_NOTICE_ON } from "./failure-notice";
 import { alertingStreaks, loadRecentRuns } from "./failure-streak";
-import { loadItemList } from "./item-list";
+import { loadItemList, loadRemovedNames } from "./item-list";
+import { allAlertsOff, lawAlertsOff, noticeAlertsOff } from "./alert-scope";
 import { alertsOffItemNos, loadItemSettings } from "./item-settings";
 import { groupLaws, hasUpcoming } from "./law-groups";
 import type { LawGroup } from "./law-groups";
@@ -27,8 +29,11 @@ import type { NoticeView } from "./notice-view";
 import { OVERSEAS_NEW_DAYS, loadOverseasSummary } from "./overseas-screen";
 import { SUMMARY_DAYS, loadLawView, loadSummary } from "./screen-data";
 import { DESIGNATION_OR, designationShort } from "./designation-view";
+import { pendingVersions } from "./deadlines";
 import { addItemFor, listItemsView, previewItemFor, removeCustomItem, searchCandidates, searchHs6, setItemAlerts, type RegulationItemView, type RegulationNewItemInput } from "./item-manage";
 import { REAL_ITEM_DEPS } from "./item-manage-deps";
+import { hsUploadGate } from "./hs-admin";
+import { loadHsListStatus, type HsListStatus } from "./hs-upload";
 import type { HsCandidates, ItemCandidates, NewItemPreview, SaveNewItemResult } from "./custom-items";
 import type { SaveResult as RegulationSaveResult } from "./item-settings";
 
@@ -65,9 +70,10 @@ export async function getRegulationSummary(): Promise<RegulationSummary> {
   const db = createSupabaseAdminClient();
   const today = seoulDate(new Date());
   const [settings, lawItems, runs] = await Promise.all([loadItemSettings(db), loadLawItems(db), loadRecentRuns(db)]);
-  const [summary, overseas] = await Promise.all([loadSummary(db, alertsOffItemNos(settings), today, lawItems), loadOverseasSummary(db, today)]);
+  const off = alertsOffItemNos(settings);
+  const [summary, overseas] = await Promise.all([loadSummary(db, off, today, lawItems), loadOverseasSummary(db, today, off)]);
   const base = parseView({});
-  const streaks = alertingStreaks(runs);
+  const streaks = FAILURE_NOTICE_ON ? alertingStreaks(runs) : []; // 이관 전까지 꺼 둠(failure-notice.ts)
   return {
     cards: SCREEN_CARD_LINKS.map((c) => ({
       key: c.key,
@@ -115,19 +121,25 @@ function lawsHref(base: ViewState, li: ItemSet, soon: boolean): string {
 /** 오늘(서울) 이후의 기한 전부(가까운 날짜 순). getRegulationDeadlines 가 기간으로 자른다 */
 async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
   const db = createSupabaseAdminClient();
-  const [lawView, notices, ad, items] = await Promise.all([loadLawView(db), loadNotices(db), loadAntidumpingView(db, today), loadItemList(db)]);
+  const [lawView, notices, ad, items, removed, settings, lawItems] = await Promise.all([
+    loadLawView(db), loadNotices(db), loadAntidumpingView(db, today), loadItemList(db), loadRemovedNames(db), loadItemSettings(db), loadLawItems(db),
+  ]);
+  const off = alertsOffItemNos(settings); // 알림 끈 품목만 걸린 기한은 뺀다(2026-12-13, alert-scope.ts)
   const base = parseView({});
   const out: RegulationDeadline[] = [];
   const pushNotice = (n: NoticeView, li: ItemSet) => {
+    if (noticeAlertsOff(n, off, lawItems)) return;
     const s = noticeState(n, today);
     // 111단계: 의견 마감 줄은 그 예고를 바로 연다(예전에는 관련 법령 전체 목록 ?watch=1)
     if (s.kind === "open" && n.endsOn) out.push({ kind: "의견 마감", name: n.title, items: itemsText(li), date: n.endsOn, dDay: s.dDay, href: noticeHref(base, n.id) });
   };
 
+  const lawRows = new Map(lawView.rows.map((r) => [r.watch.name, r]));
   // 관련 법령 탭 묶음: 시행 예정(묶음 상태) + 묶음에 걸린 예고의 의견 마감
   for (const g of groupLaws(lawView.rows, today, notices)) {
     if (!counts(g) || !g.related) continue;
-    if (hasUpcoming(g) && g.status.date && g.status.dDay != null) {
+    const lawOff = lawAlertsOff(g.related, off);
+    if (!lawOff && hasUpcoming(g) && g.status.date && g.status.dDay != null) {
       out.push({
         kind: g.status.kind === "partial" ? "일부 조항 시행" : "시행 예정",
         name: g.name,
@@ -137,15 +149,24 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
         href: lawsHref(base, g.related, true),
       });
     }
+    // 2026-12-13: 같은 법령에 먼저 시행될 공포 판이 더 있으면 시행일마다 한 줄(규제 시행·대응 일정과 같은 계산, deadlines.ts)
+    for (const m of lawOff ? [] : g.members) {
+      const row = lawRows.get(m.name);
+      for (const v of row ? pendingVersions(row, today) : []) {
+        if (out.some((d) => d.name === m.name && d.date === v.effectiveOn)) continue;
+        const dDay = Math.round((Date.parse(v.effectiveOn) - Date.parse(today)) / 86_400_000);
+        out.push({ kind: "시행 예정", name: m.name, items: itemsText(g.related), date: v.effectiveOn, dDay, href: lawsHref(base, g.related, true) });
+      }
+    }
     for (const n of g.notices) pushNotice(n, g.related);
   }
 
   // 덤핑방지관세 묶음: 우리 품목에 "걸림"인 규칙의 부과 종료 + 그 묶음 예고의 의견 마감("확인 필요"만인 규칙은 뺀다)
-  const nameOf = new Map(items.map((it) => [it.no, it.nameKo]));
+  const nameOf = new Map([...removed, ...items.map((it) => [it.no, it.nameKo] as const)]);
   const adItems = new Map<number, string>();
   for (const r of ad?.hits ?? []) {
     const hit = r.matched.filter((m) => m.level === "걸림");
-    if (!hit.length) continue;
+    if (!hit.length || allAlertsOff(hit.map((m) => m.no), off)) continue;
     for (const m of hit) adItems.set(m.no, nameOf.get(m.no) ?? String(m.no));
     const li = { all: false, items: hit.map((m) => ({ no: m.no, nameKo: nameOf.get(m.no) ?? String(m.no) })) };
     const p = adPeriod(r);
@@ -168,7 +189,7 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
     .gte("effective_on", today)
     .limit(200);
   for (const r of dz.data ?? []) {
-    if (r.item_no == null || !r.effective_on) continue;
+    if (r.item_no == null || !r.effective_on || off.has(Number(r.item_no))) continue;
     const li = { all: false, items: [{ no: Number(r.item_no), nameKo: nameOf.get(Number(r.item_no)) ?? String(r.item_no) }] };
     const date = String(r.effective_on).slice(0, 10);
     const dDay = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
@@ -234,4 +255,27 @@ export async function addRegulationItem(input: RegulationNewItemInput, by: strin
 /** 추가 품목 빼기. 기본 28종·없는 품목은 { ok: false } */
 export async function removeRegulationItem(itemNo: number, by: string): Promise<RegulationSaveResult> {
   return removeCustomItem(REAL_ITEM_DEPS, createSupabaseAdminClient(), itemNo, by);
+}
+
+// ---------- 4. HS 목록 파일(2026-12-12, 현재 적용 규제 탭에서 환경설정으로 옮김) ----------
+// 화면은 환경설정 톱니 › 규제(settings/_components/regulation-hs-panel.tsx), 동작·규칙은 여기 그대로(hs-upload-actions.ts → hs-upload.ts).
+// 아래 동작은 스스로 로그인·허용 목록과 관리자(hs-admin.ts)를 확인한다. 부르는 쪽은 감싸기만 한다.
+
+export type { HsCheck as RegulationHsCheck, HsListStatus as RegulationHsStatus } from "./hs-upload";
+export {
+  abortHsSaveAction as abortRegulationHsSave,
+  checkHsUploadAction as checkRegulationHsUpload,
+  finishHsSaveAction as finishRegulationHsSave,
+  saveHsChunkAction as saveRegulationHsChunk,
+  startHsSaveAction as startRegulationHsSave,
+  startHsUploadAction as startRegulationHsUpload,
+} from "./hs-upload-actions";
+
+/** canUpload: 이 사람에게 [새 파일 올리기]를 보일지(관리자만). reason: 못 올릴 때 화면에 보일 말(관리자가 아니면 null) */
+export type RegulationHsInfo = { status: HsListStatus[]; canUpload: boolean; reason: string | null };
+
+/** HS부호·표준품명 지금 판과, 이 사람(email)이 새 파일을 올릴 수 있는지 */
+export async function getRegulationHsInfo(email: string): Promise<RegulationHsInfo> {
+  const gate = hsUploadGate(email);
+  return { status: await loadHsListStatus(createSupabaseAdminClient()), canUpload: gate.allowed, reason: gate.allowed ? null : gate.reason };
 }

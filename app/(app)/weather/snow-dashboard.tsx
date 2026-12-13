@@ -1,8 +1,7 @@
 "use client";
 
 import { KINDS, type RecipientKind } from "@/lib/weather/types";
-import { useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRef, useState } from "react";
 import { fmt } from "@/lib/weather/forecast";
 import { MapCard } from "./map-card";
 import { RegionCard } from "./region-card";
@@ -16,17 +15,6 @@ export function SnowDashboard() {
   const [timeSlot, setTimeSlot] = useState<HTMLDivElement | null>(null); // 제목 줄 가운데 ‹ 보는 시간 › 자리
   const [pulse] = useState(0); // 지도 위 '오늘 승인 대기' 칩을 빼면서 묶음 발송 강조는 쓰지 않음
   const { regions, F } = W;
-  // 사이드 탭 '알림 설정'(/weather/settings → /weather?settings=tpl)으로 들어오면 설정 창을 띄우고 주소의 ?settings 는 지운다 (2026-12-07)
-  const params = useSearchParams();
-  const router = useRouter();
-  const openSet = params.get("settings");
-  const { setSettingsOpen } = W;
-  useEffect(() => {
-    if (openSet !== "tpl" && openSet !== "rule") return;
-    setSettingsOpen(openSet);
-    router.replace("/weather", { scroll: false });
-  }, [openSet, setSettingsOpen, router]);
-
   // 알림 대상 = 아직 승인 안 한 보낼 곳 (지도 말풍선·지역 창·묶음 발송과 같은 값)
   const bundles = regions.flatMap((r) => KINDS.filter((kd) => W.sendable(r.k, kd)).map((kd) => ({ r, kd, t: W.target(r.k, kd) })));
   const sum = (kd: RecipientKind) => regions.reduce((a, r) => a + W.remainOf(r.k, kd), 0);
