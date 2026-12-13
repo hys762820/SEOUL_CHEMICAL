@@ -472,10 +472,6 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .mailtest small{display:block;font-size:var(--text-sub);color:var(--color-muted);line-height:1.55}
 .fax-logo{display:flex;align-items:center;gap:7px}
 .fax-sym{width:22px;height:auto;display:block}/* settings */
-.modal.setm{max-width:1040px;width:100%;padding:0;display:flex;flex-direction:column;max-height:calc(100vh - 32px);overflow:hidden}
-.set-h{display:flex;justify-content:space-between;align-items:flex-start;padding:22px 24px 12px}
-.set-h h3{margin:0 0 4px;font-size:var(--text-card)}
-.set-h p{margin:0;font-size:var(--text-body);color:var(--muted)}
 .set-tabs{display:flex;gap:4px;padding:0 24px;border-bottom:1px solid var(--line)}
 .set-tabs button{padding:10px 14px;font-weight:600;font-size:var(--text-body);color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
 .set-tabs button.on{color:var(--ink);border-bottom-color:var(--blue)}
@@ -835,9 +831,6 @@ table.hist{width:100%;border-collapse:collapse;font-size:var(--text-body)}
 .set-tabs{padding-left:10px}
 /* 지도를 살짝 줄여 카드 안에 여유 있게 (가로 88% · 위아래 여백) */
 #wx-map .km-map>svg{width:88%;padding:22px 0}
-/* 알림 설정 페이지: 상자를 화면 높이에 맞춰 한 화면에 들어오게. 넘치는 입력칸·미리보기는 각 칸 안에서 스크롤 */
-section>.card.setm{height:calc(100vh - var(--setm-top, 200px));min-height:380px}
-section>.card.setm .set-body{min-height:0}
 /* ───── 강설 예보 화면 한 화면 맞춤 (예시 f5_thumb, 2026-12-04) ─────
    제목 줄 촘촘하게(샘플 버튼은 제목 줄로) · 지도 카드는 오른쪽 카드 높이만큼만 · 미리보기는 작게 + '크게 보기' */
 .wx-main .pagehead{margin-bottom:10px}
@@ -863,18 +856,12 @@ section>.card.setm .set-body{min-height:0}
   .wx-main #wx-map .kmtop .km-map{height:100%;min-height:0}
   .wx-main #wx-map .km-map>svg{height:100%;width:auto;max-width:92%;padding:8px 0;margin:0 auto}
 }
-/* ───── 알림 설정 화면 한 화면 맞춤 (강설 예보 f5_thumb와 같은 방식) ─────
-   제목 줄 촘촘하게(샘플 버튼은 제목 줄로) · 미리보기는 작게 + '크게 보기' · 입력칸은 칸 안에서 스크롤 */
-.wx-set .pagehead{margin-bottom:10px}
-.wx-set .pagehead h1{font-size:var(--text-title);font-weight:800}
-.wx-set section>.card.setm,.wx-set>.card.setm{height:calc(100vh - 150px)}
 .set-prev-box.sp-fit{position:relative;flex:1;min-height:0;overflow:hidden;display:grid;place-items:center;padding:8px 0 44px}
 .set-prev-box.sp-fit .sp-fax .fax{zoom:.62}
 .set-prev-box.sp-fit .phone{zoom:.8}
 .set-prev-box.sp-fit.is-mail{display:block;padding:0 0 44px}
 .set-prev-box.sp-fit.is-mail .mailwin{height:100%;display:flex;flex-direction:column}
 .set-prev-box.sp-fit.is-mail .mw-body{max-height:none!important;flex:1;min-height:0;overflow:hidden}
-.wx-set .set-prev{overflow:hidden}
 /* 팩스 안내문 글꼴: 바탕체(명조) 대신 팀 공통 글꼴 Pretendard (globals.css 기본 글꼴과 같음) */
 .fax{font-family:Pretendard,"Malgun Gothic","맑은 고딕",sans-serif}
 /* 지역별 강설 예보 범례: 지도 범례(.km-legend)와 같은 모양으로, 타일 아래 왼쪽에 */
@@ -1078,7 +1065,6 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 .set-prev-box.sp-same{flex:1;min-height:0;background:#E9EDF2;border-radius:12px;padding:8px;display:grid;place-items:center;overflow:hidden}
 .set-prev-box.sp-same .sp-fax{display:grid;place-items:center;width:100%}
 .set-prev-box.sp-same .sp-fax .fax{max-width:360px}
-.modal .set-prev-box.sp-same .fax p{margin:0 0 7px;font-size:12px;color:inherit} /* 창(.modal) 공통 문단 글자(13.5px)가 팩스에 들어오지 않게 */
 .set-prev-box.sp-same.is-mail{display:block;padding:12px}
 .set-prev-box.sp-same.is-mail .mailwin{height:100%;display:flex;flex-direction:column}
 .set-prev-box.sp-same.is-mail .mw-body{max-height:none!important;flex:1;min-height:0;overflow:hidden}
@@ -1093,11 +1079,14 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 #wx-map .km-map .km-tip::after{display:var(--tail,block);content:"";position:absolute;top:var(--ay,20px);width:14px;height:14px;background:var(--ink);border-radius:2px;transform:rotate(45deg)}
 #wx-map .km-map .km-tip.to-r::after{left:-6px}
 #wx-map .km-map .km-tip.to-l::after{right:-6px}
-/* 알림 설정 (창 · 페이지) (2026-12-06): 강설 예보 화면처럼 연한 회색 바탕 위에 흰 상자 두 개(왼쪽 입력 · 오른쪽 미리보기).
-   상자 모양은 강설 예보 화면 카드(#wx-map>.card)와 같다 */
-.setm .set-body{background:var(--color-canvas);padding:16px;gap:16px}
-.setm .set-form,.setm .set-prev{background:#fff;border:1px solid var(--color-line);border-radius:14px;box-shadow:0 1px 2px rgba(14,26,43,.04),0 6px 20px rgba(14,26,43,.05);min-height:0}
-@media (max-width:900px){.setm .set-prev{border-top:1px solid var(--color-line)}}
+/* 알림 설정 페이지 (2026-12-13, UI세부-기상7): 흰 카드 하나 안에 왼쪽 입력 · 오른쪽 미리보기.
+   안쪽 스크롤 없이 페이지가 스크롤되고, 버튼 줄은 화면 아래에 붙는다 */
+.set-page .set-tabs{padding-top:8px}
+.set-page .set-body{padding:20px 24px 24px;gap:32px}
+.set-page .set-form{padding:0;overflow:visible}
+.set-page .set-prev{padding:0;overflow:visible;border:0}
+.set-page .set-prev-box.sp-same{min-height:520px} /* 팩스 ↔ 문자를 바꿔도 카드 높이가 움직이지 않게 */
+.set-page .set-f{position:sticky;bottom:0;z-index:2;justify-content:flex-end;border-radius:0 0 var(--radius) var(--radius)}
 /* 수신처 목록 맨 위 '묶음 발송으로 돌아가기' (target-drawer.tsx · 대상 조정으로 열었을 때만) */
 .dw-back{display:inline-flex;align-self:flex-start;align-items:center;gap:4px;margin:0 0 10px -6px;padding:6px 10px 6px 6px;border-radius:9px;background:var(--blue-soft);color:var(--blue);font-size:var(--text-body);font-weight:700;cursor:pointer}
 .dw-back:hover{background:#e3e6ef}
@@ -1204,17 +1193,8 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 /* 지도 눈 내리기 움직임 (.wx 밖에 둠: @keyframes 는 안쪽에 둘 수 없음) */
 @keyframes km-fall{0%{top:-12px;transform:translateX(0)}50%{transform:translateX(8px)}100%{top:104%;transform:translateX(-6px)}}
 @keyframes km-snow-out{0%,85%{opacity:1}100%{opacity:0}}
-/* 알림 설정 창: 탭(안내 문구·발송 규칙)·미리보기(팩스·문자·메일)를 바꿔도 창 크기가 움직이지 않게 한 크기로 고정 (팩스일 때 크기 기준, 2026-12-07) */
-.modal.setm{height:min(774px,calc(100vh - 32px))}
 /* 알림 미리보기 머리줄: 채널 버튼·설정 버튼을 시·군·구 고르기 칸과 같은 줄(아래 끝)에 맞춘다 (2026-12-07) */
 .composer .comp-head{align-items:flex-end}
-/* 알림 설정 창 4안 (2026-12-08): 창 제목 = 사이드 탭과 같은 아이콘(남색 네모) + '기상알림 › 알림 설정' */
-.set-h .set-title{display:inline-flex;align-items:center;gap:8px;margin:0}
-.set-h .set-title .st-ic{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--color-brand-navy,#1f2a61);color:#fff;flex:none}
-.set-h .set-title .st-path{font-size:var(--text-body);font-weight:600;color:#8A97A8}
-.set-h .set-title b{font-size:var(--text-card);font-weight:700;color:var(--ink)}
-/* 창이 열려 있는 동안 사이드 탭 '강설 예보'의 선택 표시를 끈다 ('알림 설정'은 overlays.tsx 가 선택된 모양으로 덧그림) */
-body.wx-set-open aside a[href="/weather"][aria-current="page"],body.wx-set-open a[href="/weather"][aria-current="page"][class*="rounded-"]{background:transparent;color:var(--color-muted,#5f6783)}
 /* 알림톡 마무리 문구 (2026-12-08) */
 .talk .tclose{margin-top:10px;font-size:13px;line-height:1.6;color:#34445A}
 /* 알림 설정 미리보기 버튼 4개(팩스·문자·알림톡·메일)를 한 줄로 (2026-12-08) */
