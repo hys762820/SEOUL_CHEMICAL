@@ -499,7 +499,8 @@ ${how}`)) return;
                         title="기사님이 마지막 버튼을 안 눌렀을 때 사무실에서 끝냄"
                         onClick={() => onFinish(link.token, `${md(date)} ${g.name} ${v.tripNo ?? ""}번째 운행`)}
                       >
-                        배송 끝
+                        {/* 상태 표시 '✓ 배송 끝'과 헷갈리지 않게 버튼은 하는 일로 */}
+                        배송 끝내기
                       </button>
                     )}
                     {!done && g.truckId && v.tripNo != null && (

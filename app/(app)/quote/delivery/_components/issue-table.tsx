@@ -59,7 +59,8 @@ export function IssueTable({
     .filter((g) => g.list.length > 0);
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[980px] border-collapse text-body">
+      {/* 1200px 화면에서도 맨 오른쪽 [반영]이 가로 스크롤 없이 보이게 칸 폭을 줄였다 (주소 260→200 · 무게 90→80 · 하차 96→88) */}
+      <table className="w-full min-w-[860px] border-collapse text-body">
         <thead>
           <tr className="border-b border-line text-left text-sub text-muted">
             <th className="py-2 pr-2 font-semibold">아파트 · 원래 주소</th>
@@ -196,7 +197,7 @@ function IssueRow({
 
   return (
     <tr className="border-b border-line-soft align-middle">
-      <td className="py-2 pr-2">
+      <td className="max-w-[200px] py-2 pr-2 break-keep">
         <div className="font-semibold">{stop.apartment}</div>
         <div className="text-sub text-faint">{stop.address || stop.regionText || "(주소 없음)"}</div>
         <div className="text-sub text-faint">{itemSummary(stop)}</div>
@@ -250,7 +251,7 @@ function IssueRow({
       </td>
       <td className="py-2 pr-2">
         <div className="flex items-center gap-1">
-          <input className={`${input} ${cell} w-[260px] ${need("no-address", "geocode-failed")}`} value={address} onChange={(e) => {
+          <input className={`${input} ${cell} w-[200px] ${need("no-address", "geocode-failed")}`} title={address || undefined} value={address} onChange={(e) => {
               setAddress(e.target.value);
               setCheck(null);
             }} placeholder="도로명주소" />
@@ -267,7 +268,7 @@ function IssueRow({
       </td>
       <td className="py-2 pr-2">
         <input
-          className={`${input} ${cell} w-[90px] text-right ${need("unknown-weight")}`}
+          className={`${input} ${cell} w-[80px] text-right ${need("unknown-weight")}`}
           value={weight}
           onChange={(e) => setWeight(e.target.value)}
           placeholder={stop.weightKg > 0 ? formatKg(stop.weightKg) : "kg"}
@@ -275,7 +276,7 @@ function IssueRow({
         />
       </td>
       <td className="py-2 pr-2">
-        <select className={`${input} ${cell} w-[96px] ${need("parcel")}`} value={unloadMethod} onChange={(e) => setUnloadMethod(e.target.value)}>
+        <select className={`${input} ${cell} w-[88px] ${need("parcel")}`} value={unloadMethod} onChange={(e) => setUnloadMethod(e.target.value)}>
           {[...new Set([stop.unloadMethod, "수작업", "지게차", "택배"].filter(Boolean))].map((m) => (
             <option key={m} value={m}>
               {m}

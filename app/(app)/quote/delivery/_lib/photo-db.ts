@@ -82,6 +82,16 @@ export async function deletePhotosOf(tokens: string[]): Promise<void> {
   check(await db.from(TABLE).delete().in("token", tokens), "사진 기록 지우기");
 }
 
+/** 링크 한 곳(seq)의 사진만 지운다 (관리자 모드 [빼기]: 뺀 곳은 기록을 남기지 않는다) */
+export async function deletePhotosOfStop(token: string, seq: number): Promise<void> {
+  const db = createSupabaseAdminClient();
+  const res = await db.from(TABLE).select("path").eq("token", token).eq("seq", seq);
+  check(res, "사진 찾기");
+  const paths = ((res.data ?? []) as { path: string }[]).map((r) => r.path);
+  if (paths.length) check(await db.storage.from(BUCKET).remove(paths), "사진 파일 지우기");
+  check(await db.from(TABLE).delete().eq("token", token).eq("seq", seq), "사진 기록 지우기");
+}
+
 /** 이 날짜보다 오래된 사진을 지운다 (배송 완료 기록 보관 기한과 같이) */
 export async function deleteOldPhotos(before: string): Promise<void> {
   const db = createSupabaseAdminClient();

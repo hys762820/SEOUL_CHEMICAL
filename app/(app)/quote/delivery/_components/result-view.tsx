@@ -7,7 +7,7 @@ import { restNote } from "../_lib/rest-note";
 import { formatKg } from "../_lib/stops";
 import { windowLabel, type TimeWindow } from "../_lib/time-window";
 import { tonLabel, type Driver, type TripSchedule } from "../_lib/fleet";
-import { driverLabel, driverWarnings, vehicleLine } from "../_lib/drivers";
+import { driverLabel, driverWarnings, EMPLOYMENT_LABEL, vehicleLine } from "../_lib/drivers";
 import type { RoutedVehicle, Stop } from "../_lib/types";
 import type { DepotNote, DepotStep } from "../_lib/depots";
 import { KakaoMap, type MapVehicle } from "./kakao-map";
@@ -140,6 +140,24 @@ export function ResultView({
   // 목록 칸 안에서는 목록만 움직이고 페이지는 위로도 아래로도 안 움직인다.
   // 지도 위 휠은 지도 확대·축소라 뺀다.
   const listRef = useRef<HTMLDivElement>(null);
+  // 배달지 줄 [⋯] 메뉴: Esc 나 메뉴 바깥을 누르면 닫는다 (날짜 메뉴 · 희망 시간 창과 같게)
+  useEffect(() => {
+    const openMenus = () => document.querySelectorAll<HTMLDetailsElement>("details[data-row-menu][open]");
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") openMenus().forEach((d) => d.removeAttribute("open"));
+    };
+    const onDown = (e: PointerEvent) => {
+      openMenus().forEach((d) => {
+        if (!d.contains(e.target as Node)) d.removeAttribute("open");
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, []);
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
@@ -272,7 +290,9 @@ export function ResultView({
                         {!driver && <option value={v.truckId}>{v.driverName ?? tripLabel(v.id)}</option>}
                         {drivers.map((d) => (
                           <option key={d.id} value={d.id}>
-                            {driverLabel(d)} ({tonLabel(d.capacityKg)}){d.active || d.id === v.truckId ? "" : " · 오늘 쉼"}
+                            {/* 용달은 괄호 하나로: 'OOO (용달 · 4.5톤)' */}
+                            {d.employment === "contract" ? `${d.name} (${EMPLOYMENT_LABEL.contract} · ${tonLabel(d.capacityKg)})` : `${driverLabel(d)} (${tonLabel(d.capacityKg)})`}
+                            {d.active || d.id === v.truckId ? "" : " · 오늘 쉼"}
                           </option>
                         ))}
                       </select>
@@ -456,11 +476,12 @@ export function ResultView({
                             <button type="button" className={ICON} disabled={editing || i === v.stops.length - 1} onClick={() => onReorder(v.id, i, 1)} aria-label={`${st.apartment} 뒤로`} title="한 칸 뒤로">
                               ▼
                             </button>
-                            <details className="relative">
+                            <details className="relative" data-row-menu>
                               <summary className={`${ICON} list-none`} aria-label={`${st.apartment} 더 보기`} title="제외 · 다른 운행으로 옮기기">
                                 ⋯
                               </summary>
-                              <div className="absolute right-0 z-20 mt-1 flex w-[200px] flex-col rounded-lg border border-line bg-white p-1 text-body shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
+                              {/* 폭: 글자 길이만큼 (200~320px). '추가 기사 1 · 1번째 운행 (5톤)'처럼 길어도 톤수까지 보이게 */}
+                              <div className="absolute right-0 z-20 mt-1 flex w-max max-w-[320px] min-w-[200px] flex-col rounded-lg border border-line bg-white p-1 text-body shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
                                 <button
                                   type="button"
                                   className="cursor-pointer rounded px-2 py-1.5 text-left text-red-700 hover:bg-red-50"
@@ -479,6 +500,7 @@ export function ResultView({
                                       key={o.id}
                                       type="button"
                                       className="cursor-pointer truncate rounded px-2 py-1.5 text-left hover:bg-canvas"
+                                      title={`${tripLabel(o.id)} (${formatKg(o.loadKg)})`}
                                       disabled={editing}
                                       onClick={(e) => {
                                         e.currentTarget.closest("details")?.removeAttribute("open");

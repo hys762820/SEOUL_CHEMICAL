@@ -502,7 +502,8 @@ function shortAddress(addr: string): string {
   const parts = (addr ?? "").trim().split(/\s+/).filter(Boolean);
   const area = parts.filter((p) => /(시|군|구)$/.test(p) && !/(특별시|광역시|특별자치시)$/.test(p)).slice(0, 2);
   if (area.length) return area.join(" ");
-  return parts.slice(0, 2).join(" ");
+  // 주소가 비면 빈 괄호 '()' 대신 (주소 확인 필요 탭과 같은 말)
+  return parts.slice(0, 2).join(" ") || "주소 없음";
 }
 
 /** 품목 한 줄: 첫 품목 + '외 N건' (전체는 마우스를 올리면) */
@@ -544,7 +545,7 @@ function StopDetail({ stop }: { stop: Stop }) {
   return (
     <div ref={box} className="mt-1.5 mb-0.5 flex flex-col gap-1 rounded-card border border-line-soft bg-canvas px-3 py-2 text-body">
       {row(
-        "접수",
+        "견적번호", // 줄 안에 '접수 날짜'가 있어 줄 이름은 '견적번호' ('접수'가 두 번 나오던 것)
         <div className="flex flex-col gap-0.5">
           {stop.orders.map((o, i) => (
             <div key={i} className="tabular-nums">

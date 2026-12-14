@@ -41,6 +41,9 @@ function loadKakao(): Promise<void> {
   return loading;
 }
 
+/** 지도를 못 띄웠을 때 화면 문구 */
+const MAP_FAIL = "지도를 불러오지 못했습니다. 배차는 그대로 쓸 수 있어요.";
+
 type Placed = { x: number; y: number; w: number; h: number };
 const hit = (a: Placed, b: Placed) => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
 
@@ -107,7 +110,11 @@ export function KakaoMap({
   const drawn = useRef<any[]>([]);
   // 겹침 풀기 대상 이름표 (놓는 순서 = 먼저 자리 잡는 순서)
   const labels = useRef<{ el: HTMLElement; pos: any }[]>([]);
-  const [error, setError] = useState<string | null>(KEY ? null : "지도 키(NEXT_PUBLIC_KAKAO_MAP_KEY)가 없어 지도를 표시하지 않습니다.");
+  // 화면에는 담당자용 쉬운 말만. 원인(키 · SDK 도메인 등록)은 개발자 콘솔에 남긴다
+  const [error, setError] = useState<string | null>(KEY ? null : MAP_FAIL);
+  useEffect(() => {
+    if (!KEY) console.warn("지도 키(NEXT_PUBLIC_KAKAO_MAP_KEY)가 없어 지도를 표시하지 않습니다.");
+  }, []);
   const [ready, setReady] = useState(false);
   const pick = useRef(onPickVehicle);
   useEffect(() => {
@@ -127,7 +134,10 @@ export function KakaoMap({
         k.event.addListener(map.current, "idle", () => spreadLabels(map.current, labels.current));
         setReady(true);
       })
-      .catch((e: Error) => !cancelled && setError(e.message));
+      .catch((e: Error) => {
+        console.warn(e.message);
+        if (!cancelled) setError(MAP_FAIL);
+      });
     return () => {
       cancelled = true;
     };
