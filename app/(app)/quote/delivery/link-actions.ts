@@ -7,14 +7,14 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { dayTripTokens, ensureDayLink } from "./_lib/day-link-db";
 import { photosOf } from "./_lib/photo-db";
 import { modeMismatch, type DeliveryMode } from "./_lib/sample-mode";
-import { finishAllByOffice, handle, isCancelled, kstDate, sendDayBefore } from "./_lib/driver-core";
+import { finishAllByOffice, handle, kstDate, sendDayBefore } from "./_lib/driver-core";
 import { ackPlaceAlert } from "./_lib/place-check-db";
 import { optoutList, optoutUndo, type OptoutRow } from "./_lib/optout-db";
 import { dispatchStatusRows, STATUS_HEADER, STATUS_NUMBER_COLS, STATUS_TIME_COLS, STATUS_TIME_OPTIONS } from "./_lib/dispatch-status";
 import { readOrderLines } from "./_lib/history-db";
 import type { OrderLine } from "./_lib/history";
 import { readDrivers } from "./_lib/store-db";
-import { cancelRoutes, company, createLink, attentionDates, historyState, linksWithQuotes, loadLink, officeState, lateMsgSetting, returnCancelledStop, runOnLink, sendLink, setKeepMonths, setLateMsgMin, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
+import { cancelRoutes, company, createLink, attentionDates, historyState, linksWithQuotes, loadLink, officeState, lateMsgSetting, removeStopFromRoute, runOnLink, sendLink, setKeepMonths, setLateMsgMin, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
 import { driverLinkBase, driverPath, linkMessage, TOKEN_RE, type HistoryRoute, type NewLinkInput, type OfficeState } from "./_lib/driver-view";
 
 type Done = { ok: true; notice?: string } | { ok: false; error: string };
@@ -302,16 +302,20 @@ export async function officePress(token: string, type: "arrive" | "leave" | "fai
   try {
     const r = await runOnLink(token, (l, ctx) => handle(l.route, type === "leave" ? "done" : type, seq, reason ? String(reason).slice(0, 100) : null, "office", ctx));
     if (!r.ok) return { ok: false, error: r.error };
-    // [빼기]: 뺀 곳을 대기 목록으로 돌려놓는다 (배차 이력의 '빠짐' 기록은 그대로)
-    if (type === "fail" && isCancelled(reason) && r.loaded.route.stops.some((s) => s.seq === seq && isCancelled(s.failReason))) {
-      const back = await returnCancelledStop(token, seq).catch((e) => {
-        console.error("[배차] 뺀 곳 대기 목록으로 돌리기 실패", e);
-        return null;
-      });
-      if (!back) return { ok: true, notice: "뺐습니다. 대기 목록으로는 돌리지 못했습니다. 배차 화면에서 배송일을 직접 지워 주세요." };
-      if (!back.returned) return { ok: true, notice: "뺐습니다. 같은 날 다른 운행에도 실린 곳이라 배송일은 그대로 두었습니다." };
-    }
     return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 관리자 모드 [빼기]: 보낸 운행에서 그 곳을 기록째 지우고 배차 대기 목록으로 돌려놓는다 (기사님 화면에서도 사라짐) */
+export async function officeRemoveStop(token: string, seq: number): Promise<Done> {
+  await requireAllowedUser();
+  if (!TOKEN_RE.test(token) || !Number.isInteger(seq)) return { ok: false, error: "잘못된 입력입니다." };
+  try {
+    const r = await removeStopFromRoute(token, seq);
+    if (!r.ok) return r;
+    return { ok: true, notice: r.returned ? `${r.apt}: 뺐습니다. 배차 대기 목록으로 돌아갔습니다.` : `${r.apt}: 뺐습니다. 같은 날 다른 운행에도 실린 곳이라 배송일은 그대로 두었습니다.` };
   } catch (e) {
     return fail(e);
   }

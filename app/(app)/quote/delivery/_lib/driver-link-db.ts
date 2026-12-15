@@ -12,7 +12,7 @@ import { getTmapKey } from "../_adapters/route";
 import { tmapTruckLeg, truckSpecOf } from "../_adapters/route/tmap";
 import { coordOf } from "./driver-geo";
 import { estimateLeg } from "./dispatch";
-import { deleteOldPhotos, photoCounts } from "./photo-db";
+import { deleteOldPhotos, deletePhotosOf, deletePhotosOfStop, photoCounts } from "./photo-db";
 import { freightOfHistory } from "./freight-db";
 import { openPlaceAlerts } from "./place-check-db";
 import { shareKey } from "./freight";
@@ -41,7 +41,7 @@ import {
   CANCEL_MARK,
   isCancelled,
 } from "./driver-core";
-import { driverView, finishedRoute, last4, maskPhone, routeChanges, liveStopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeLinkView, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
+import { driverView, dropStopFromSnapshot, finishedRoute, last4, maskPhone, routeChanges, liveStopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeLinkView, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -965,36 +965,79 @@ export async function cancelledSeqs(tokens: string[]): Promise<Map<string, Set<n
 }
 
 /**
- * 관리자 모드 [빼기] 뒤: 뺀 곳을 대기 목록으로 돌려놓는다.
- * - 확정 노선에는 지우지 않고 '뺌' 표시만 붙인다 (보낸 링크와 계속 같은 노선으로 보이게, 대기 목록에 '빠짐에서 돌아옴'을 보이게)
- * - 배송일(확정일)은 그 날짜일 때만 지운다 (그새 다른 날로 옮겼으면 두기)
- * - 같은 날 다른 운행에도 같은 견적이 실려 있으면(5톤 넘어 나뉜 곳) 배송일은 지우지 않는다
- * 배차 이력('빠짐')과 진행 기록은 건드리지 않는다.
+ * 관리자 모드 [빼기] (2026-12-14 바꿈): 보낸 운행에서 그 곳을 처음부터 없던 것처럼 지우고 대기 목록으로 돌려놓는다.
+ * - 기사 링크의 운행 내용에서 그 곳을 뺀다 (기사님 화면에서도 사라짐). 남은 곳이 없으면 링크째 지운다
+ * - 확정 노선에서도 그 곳을 뺀다 (남은 곳이 없으면 그 확정 운행을 지운다)
+ * - 그 곳의 진행 · 도착/출발 기록 · 고객 문자 기록 · 사진 · 위치 확인 · 사무실 알림 · 배차 이력 줄을 지운다
+ * - 배송일(확정일)은 그 날짜일 때만 지운다. 같은 날 다른 운행에도 같은 견적이 실려 있으면(5톤 넘어 나뉜 곳) 두기
+ * 이미 도착했거나 끝난 곳은 빼지 않는다 (그런 곳은 [못 내림] · [출발]로).
  */
-export async function returnCancelledStop(token: string, seq: number): Promise<{ returned: boolean }> {
-  const db = createSupabaseAdminClient();
-  const link = must<{ delivery_date: string; truck_id: string | null; trip_id: string; route: RouteSnapshot }[]>(
-    await db.from("quote_delivery_driver_links").select("delivery_date, truck_id, trip_id, route").eq("token", token),
-    "링크 읽기",
-  )[0];
-  const quoteNos = link?.route?.stops?.find((s) => s.seq === seq)?.quoteNos?.filter(Boolean) ?? [];
-  if (!link || !quoteNos.length) return { returned: false };
-  const date = link.delivery_date;
-  const tripNo = Number(/(\d+)(?:노선|회전|번째 운행)/.exec(link.trip_id)?.[1] ?? 0);
-  const has = (keys: string[]) => keys.some((k) => quoteNos.includes(k));
-  const rows = must<{ truck_id: string; trip_no: number; stops: LockedTrip["stops"] | null }[]>(
-    await db.from("quote_delivery_locks").select("truck_id, trip_no, stops").eq("delivery_date", date),
-    "확정 운행 읽기",
-  );
-  const mine = rows.find((r) => r.truck_id === link.truck_id && r.trip_no === tripNo);
-  if (mine?.stops?.some((x) => !x.cancelled && has(x.keys))) {
-    const stops = mine.stops.map((x) => (!x.cancelled && has(x.keys) ? { ...x, cancelled: true as const } : x));
-    must(await db.from("quote_delivery_locks").update({ stops }).eq("delivery_date", date).eq("truck_id", mine.truck_id).eq("trip_no", mine.trip_no), "확정 운행 고치기");
-  }
-  const elsewhere = rows.some((r) => r !== mine && (r.stops ?? []).some((x) => !x.cancelled && has(x.keys)));
-  if (elsewhere) return { returned: false };
-  must(await db.from("quote_delivery_dates").delete().in("quote_no", quoteNos).eq("delivery_date", date), "배송일 지우기");
-  return { returned: true };
+export async function removeStopFromRoute(token: string, seq: number): Promise<{ ok: true; apt: string; returned: boolean } | { ok: false; error: string }> {
+  return serial(token, async () => {
+    const db = createSupabaseAdminClient();
+    const link = must<{ delivery_date: string; truck_id: string | null; trip_id: string; route: RouteSnapshot }[]>(
+      await db.from("quote_delivery_driver_links").select("delivery_date, truck_id, trip_id, route").eq("token", token),
+      "링크 읽기",
+    )[0];
+    const stop = link?.route?.stops?.find((s) => s.seq === seq);
+    if (!link || !stop) return { ok: false as const, error: "없는 배송지입니다. 화면을 새로 고쳐 주세요." };
+    const status = must<{ arrived_at: string | null; done_at: string | null; failed_at: string | null; fail_reason: string | null }[]>(
+      await db.from("quote_delivery_stop_status").select("arrived_at, done_at, failed_at, fail_reason").eq("token", token).eq("seq", seq),
+      "진행 읽기",
+    )[0];
+    if (status && (status.done_at || status.arrived_at || (status.failed_at && !isCancelled(status.fail_reason))))
+      return { ok: false as const, error: `${stop.apt}은(는) 이미 도착했거나 끝난 곳이라 뺄 수 없습니다.` };
+
+    const quoteNos = stop.quoteNos.filter(Boolean);
+    const date = link.delivery_date;
+    const tripNo = Number(/(\d+)(?:노선|회전|번째 운행)/.exec(link.trip_id)?.[1] ?? 0);
+    const has = (keys: string[]) => keys.some((k) => quoteNos.includes(k));
+
+    // 1) 기사 링크: 운행 내용에서 빼기 (남은 곳이 없으면 링크째 지움 · 딸린 기록은 연결 삭제로 같이 지워짐)
+    const route = dropStopFromSnapshot(link.route, seq);
+    if (route.stops.length) must(await db.from("quote_delivery_driver_links").update({ route }).eq("token", token), "운행 고치기");
+
+    // 2) 그 곳의 기록 지우기
+    must(await db.from("quote_delivery_stop_status").delete().eq("token", token).eq("seq", seq), "진행 기록 지우기");
+    must(await db.from("quote_delivery_stop_events").delete().eq("token", token).eq("seq", seq), "도착·출발 기록 지우기");
+    must(await db.from("quote_delivery_messages").delete().eq("token", token).eq("seq", seq), "문자 기록 지우기");
+    must(await db.from("quote_delivery_place_checks").delete().eq("token", token).eq("seq", seq), "위치 확인 지우기");
+    // 알림에는 배송지 번호가 없어 이름으로 찾는다 ('기사 · A-1 도착', '창고 → A-1' 등)
+    if (stop.apt) must(await db.from("quote_delivery_alerts").delete().eq("token", token).like("text", `%${stop.apt}%`), "알림 지우기");
+    await deletePhotosOfStop(token, seq);
+    const hist = must<{ stops: { seq?: number; quoteNo?: string | null }[] | null }[]>(
+      await db.from("quote_delivery_history").select("stops").eq("token", token),
+      "배차 이력 읽기",
+    )[0];
+    if (hist) {
+      const left = (hist.stops ?? []).filter((x) => x.seq !== seq);
+      if (left.length) must(await db.from("quote_delivery_history").update({ stops: left }).eq("token", token), "배차 이력 고치기");
+      else must(await db.from("quote_delivery_history").delete().eq("token", token), "배차 이력 지우기");
+    }
+    if (!route.stops.length) {
+      await deletePhotosOf([token]);
+      must(await db.from("quote_delivery_history").delete().eq("token", token), "배차 이력 지우기");
+      must(await db.from("quote_delivery_driver_links").delete().eq("token", token), "링크 지우기");
+    }
+
+    // 3) 확정 노선에서 빼기 (예전 '뺌' 표시가 남은 것도 같이 정리)
+    const rows = must<{ truck_id: string; trip_no: number; stops: LockedTrip["stops"] | null }[]>(
+      await db.from("quote_delivery_locks").select("truck_id, trip_no, stops").eq("delivery_date", date),
+      "확정 운행 읽기",
+    );
+    const mine = rows.find((r) => r.truck_id === link.truck_id && r.trip_no === tripNo);
+    if (mine?.stops?.some((x) => has(x.keys))) {
+      const stops = mine.stops.filter((x) => !has(x.keys));
+      const q = db.from("quote_delivery_locks");
+      if (stops.some((x) => !x.cancelled)) must(await q.update({ stops }).eq("delivery_date", date).eq("truck_id", mine.truck_id).eq("trip_no", mine.trip_no), "확정 운행 고치기");
+      else must(await q.delete().eq("delivery_date", date).eq("truck_id", mine.truck_id).eq("trip_no", mine.trip_no), "확정 운행 지우기");
+    }
+
+    // 4) 배송일: 같은 날 다른 운행에도 실려 있으면 두기
+    const elsewhere = rows.some((r) => r !== mine && (r.stops ?? []).some((x) => !x.cancelled && has(x.keys)));
+    if (!elsewhere && quoteNos.length) must(await db.from("quote_delivery_dates").delete().in("quote_no", quoteNos).eq("delivery_date", date), "배송일 지우기");
+    return { ok: true as const, apt: stop.apt, returned: !elsewhere };
+  });
 }
 
 /** 취소한 링크 표시 (quote_delivery_replaced_links.changes). 새 토큰 칸에는 자기 토큰을 넣는다 */

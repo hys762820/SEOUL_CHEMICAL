@@ -416,7 +416,7 @@ function PlanMain({
 
       {/* ④ 추천 + 조정 */}
       <section className="rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
-        <h2 className={sectionTitle}>오늘 필요한 기사</h2>
+        <h2 className={sectionTitle}>이날 필요한 기사</h2>
         {fix ? (
           // 지금 켠 기사로는 다 못 가거나 약속에 늦음: 몇 톤 기사가 몇 명 더 필요한지 + 이유. 누구를 켤지는 아래 표에서 담당자가 고른다
           // 순서: 꺼진 기사님 켜기 → 기사님 2번 돌기 → 용달 부르기. 기사를 늘려도 늦는 곳은 배차 결과에서 빨갛게 보이고 담당자가 정한다
@@ -440,7 +440,7 @@ function PlanMain({
             </span>
             {fix.twice.length > 0 && (
               <span>
-                ① <b>{fix.twice.map(driverLabel).join(", ")}</b>이 오늘 <b>2번</b> 돌면 (배달 끝나고 창고로 돌아와 다시 싣고 한 번 더)
+                ① <b>{fix.twice.map(driverLabel).join(", ")}</b>이 이날 <b>2번</b> 돌면 (배달 끝나고 창고로 돌아와 다시 싣고 한 번 더)
                 {fix.short === 0 ? " 다 갈 수 있어요. 오른쪽 [해결하기]를 누르면 바로 바뀌어요." : " 조금 나아져요. [해결하기]를 누르면 바로 바뀌어요."}
               </span>
             )}
@@ -471,7 +471,7 @@ function PlanMain({
             </span>
 
             {plan.fewer != null && (
-              <button type="button" className={`${btn.secondary} ml-auto`} onClick={onAutoFit} title="오늘 최대·톤수·배송 마감·약속까지 보고, 이 수로 줄여도 다 도는지 확인한 값입니다">
+              <button type="button" className={`${btn.secondary} ml-auto`} onClick={onAutoFit} title="이날 최대·톤수·배송 마감·약속까지 보고, 이 수로 줄여도 다 도는지 확인한 값입니다">
                 {plan.fewer}명으로도 됨 · 맞추기
               </button>
             )}
@@ -485,7 +485,7 @@ function PlanMain({
             <span className={badge.gov}>관공서</span> <b>{govStops.size}곳</b> ·{" "}
             {bigOn.length ? (
               <>
-                큰 차 기사님 <b>{bigOn.map((d) => `${d.name}(${tonLabel(d.capacityKg)})`).join(", ")}</b>이 갑니다
+                큰 차 <b>{bigOn.map((d) => `${d.name} 기사님(${tonLabel(d.capacityKg)})`).join(", ")}</b>이 갑니다
               </>
             ) : (
               <b>큰 차(25톤) 기사님을 위 표에서 켜 주세요. 관공서는 큰 차만 갑니다</b>
@@ -499,7 +499,7 @@ function PlanMain({
             !pv.unassigned.length ? "border-[#b7e4c7] bg-[#eefaf2] text-[#1e5a32]" : fix ? "border-line bg-[#f7f8fa] text-ink" : "border-red-200 bg-red-50 text-red-700"
           }`}
         >
-          오늘 기사 <b>{active.length}명</b>으로 운행 <b>{plan.trips.length - pv.unassigned.length}/{plan.trips.length}개</b> ·{" "}
+          이날 기사 <b>{active.length}명</b>으로 운행 <b>{plan.trips.length - pv.unassigned.length}/{plan.trips.length}개</b> ·{" "}
           <b>{formatKg(assignedKg)}</b> 배차 가능{lockedN > 0 && <span className="text-muted"> (🔒 확정 운행 {lockedN}번은 그대로)</span>}
           {pv.unassigned.length > 0 ? (
             <>
@@ -658,12 +658,12 @@ function PlanMain({
           </p>
         )}
         <h3 className="mb-1.5 flex items-center gap-2 text-body font-bold text-ink">
-          오늘 나오는 기사
+          이날 나오는 기사
         </h3>
         <table className="w-full border-collapse text-body">
           <thead>
             <tr className="bg-canvas text-left">
-              <th className={`${th} w-[70px] text-center`}>오늘</th>
+              <th className={`${th} w-[70px] text-center`}>이날</th>
               <th className={th} title="기사님·용달은 운영 관리 > 기사 관리에서 정합니다. 기사님은 추천 인원에 맞춰 저절로 켜지고, 용달은 연락해 본 뒤 직접 켭니다">
                 기사
               </th>
@@ -671,11 +671,11 @@ function PlanMain({
               <th className={`${th} w-[180px]`} title="운행마다 실은 양 (🔒 = 확정한 운행)">
                 실린 양
               </th>
-              <th className={`${th} w-[130px]`} title="오늘 실은 양 합계 / 운행마다 차 톤수에서 남는 양의 합">
+              <th className={`${th} w-[130px]`} title="이날 실은 양 합계 / 운행마다 차 톤수에서 남는 양의 합">
                 합계 · 남는 양
               </th>
-              <th className={`${th} w-[110px]`} title="이 기사만 오늘 몇 번까지 도는지. 줄이면 남는 운행은 다른 기사에게 갑니다 (오늘만, 다른 날짜는 기본)">
-                오늘 운행 횟수
+              <th className={`${th} w-[110px]`} title="이 기사만 이날 몇 번까지 도는지. 줄이면 남는 운행은 다른 기사에게 갑니다 (이날만, 다른 날짜는 기본)">
+                이날 운행 횟수
               </th>
               <th
                 className={th}
@@ -685,7 +685,7 @@ function PlanMain({
                     : "실제 길 시간을 받기 전이라 도로 거리 ÷ 평균 속도로 어림한 값"
                 }
               >
-                오늘 일{" "}
+                이날 일{" "}
                 {plan.realReady ? (
                   <span className="font-normal text-muted">(실제 길 시간)</span>
                 ) : (
@@ -714,18 +714,18 @@ function PlanMain({
                       checked={on}
                       disabled={!!lk}
                       onChange={(e) => update(d.id, { active: e.target.checked })}
-                      aria-label={`${d.name} 오늘 배차`}
+                      aria-label={`${d.name} 이날 배차`}
                     />
                   </td>
                   <td className={td}>
                     {/* 기사 정보는 기사 관리에서만 바꾼다 (여기서 바꾸면 기사 정보 자체가 바뀜). 여기서는 오늘 나오는지만 */}
-                    {/* 이름 길이와 상관없이 🔒 표시가 줄마다 같은 자리(칸 오른쪽 끝)에 */}
-                    <span className="flex items-center gap-1.5">
-                      <span className="font-semibold" title={[d.vehicleNo, vehicleLine(d)].filter(Boolean).join(" · ") || undefined}>
+                    {/* 이름은 한 줄로, 🔒 표시는 이름 아래 (옆에 두면 좁은 화면에서 이름이 한 글자씩 세로로 끊김) */}
+                    <span className="flex flex-col items-start gap-0.5">
+                      <span className="font-semibold whitespace-nowrap" title={[d.vehicleNo, vehicleLine(d)].filter(Boolean).join(" · ") || undefined}>
                         {driverLabel(d)}
                       </span>
                       {lk && (
-                        <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded bg-[#e4e7ec] px-1.5 py-0.5 text-tag font-bold text-[#475467]" title={LOCK_TIP}>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-[#e4e7ec] px-1.5 py-0.5 text-tag font-bold text-[#475467]" title={LOCK_TIP}>
                           🔒 확정 운행 {lockedOf(d.id)!.trips.length}번
                         </span>
                       )}
@@ -781,7 +781,7 @@ function PlanMain({
                       value={tripsOf[d.id] ?? ""}
                       disabled={!on || allLocked}
                       onChange={(e) => onTripsOf(d.id, e.target.value ? Number(e.target.value) : null)}
-                      aria-label={`${d.name} 오늘 최대 운행`}
+                      aria-label={`${d.name} 이날 최대 운행`}
                     >
                       <option value="">{tripsPerTruck}번</option>
                       {[1, 2, 3, 4, 5].filter((n) => n !== tripsPerTruck).map((n) => (
@@ -981,7 +981,7 @@ function PickDrivers({
         {!need && <p className="m-0 text-body text-muted">필요 인원은 도로 거리를 받은 뒤 나와요</p>}
         {need && need.trips > 0 && (
           <p className="m-0 text-body text-ink">
-            오늘 필요: <b>5톤 기사님 {need.small}명</b>
+            이날 필요: <b>5톤 기사님 {need.small}명</b>
             {need.big > 0 && (
               <>
                 {" "}
@@ -1026,16 +1026,16 @@ function PickDrivers({
           </a>
         </p>
       </div>
-      {fromLast && <p className="mb-1 text-body font-semibold text-[#b54708]">지난번 고른 기사님으로 미리 체크했어요. 오늘도 맞는지 확인하세요 (용달은 빼 둠).</p>}
+      {fromLast && <p className="mb-1 text-body font-semibold text-[#b54708]">지난번 고른 기사님으로 미리 체크했어요. 이날도 맞는지 확인하세요 (용달은 빼 둠).</p>}
       {govCount > 0 && !list.some((d) => on.has(d.id) && isBigTruck(tons[d.id] ?? d.capacityKg)) && (
-        <p className="mb-1 text-body font-semibold text-red-700">관공서가 {govCount}곳 있어요. 큰 차(25톤) 기사님을 켜 주세요. 없으면 기사 관리에서 추가하거나 오늘 차 톤수를 25톤으로 바꾸세요.</p>
+        <p className="mb-1 text-body font-semibold text-red-700">관공서가 {govCount}곳 있어요. 큰 차(25톤) 기사님을 켜 주세요. 없으면 기사 관리에서 추가하거나 이날 차 톤수를 25톤으로 바꾸세요.</p>
       )}
       <ul className="my-3 flex flex-col divide-y divide-line-soft rounded-card border border-line">
         {/* 칸 제목: 톤수 · 차량 높이 · 차량 길이를 한 표처럼 */}
         <li className="flex items-center gap-3 bg-[#f8f9fb] px-4 py-1.5 text-sub font-semibold text-muted">
           <span className="w-[240px]">기사님</span>
           <span className="flex items-center gap-2">
-            <span className="w-[110px]">오늘 차 톤수</span>
+            <span className="w-[110px]">이날 차 톤수</span>
             <span className="w-[90px]">차량 높이</span>
             <span className="w-[90px]">차량 길이</span>
           </span>
