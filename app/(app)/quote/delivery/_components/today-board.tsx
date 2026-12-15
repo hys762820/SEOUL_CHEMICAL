@@ -14,9 +14,9 @@ import { createClient } from "@supabase/supabase-js";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 import { OFFICE_CHANNEL, OFFICE_EVENT } from "../_lib/office-channel";
-import { ackPlaceCheck, loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
+import { ackPlaceCheck, loadOffice, makeDayLink, officeFinishAll, officePress, officeRemoveStop } from "../link-actions";
 import { distText } from "../_lib/place-check";
-import { CANCEL_MARK, hhmm, isCancelled } from "../_lib/driver-core";
+import { hhmm, isCancelled } from "../_lib/driver-core";
 import { driverLinkBase, driverPath, linkMessage, MSG_KIND_LABEL, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
 
 import { boardLine, messageState, messageTo, MSG_STATE_LABEL, type BoardLine, type Dot, type MsgState } from "../_lib/driver-board";
@@ -305,16 +305,16 @@ export function TodayBoard({
     });
   }
 
-  /** [빼기]: 일정이 바뀐 곳. 기사 화면에 '빠짐 · 안 가도 됩니다', 진행 기록은 그대로, 그곳은 배차 대기 목록으로 돌아간다 */
+  /** [빼기]: 일정이 바뀐 곳. 기사님 화면과 모든 기록에서 지우고(처음부터 없던 것처럼), 그곳은 배차 대기 목록으로 돌아간다 */
   function cancelStop(l: OfficeLinkView, seq: number, apt: string) {
     if (
       !window.confirm(
-        `${apt}을(를) 이 운행에서 뺄까요?\n\n기사님 화면에 "빠짐 · 일정이 바뀌어 이 곳은 안 가도 됩니다"로 바로 보입니다.\n이 곳은 배차 대기 목록으로 돌아가 다른 날 다시 배차할 수 있습니다.\n배차 이력에는 '빠짐'으로 남습니다.\n\n이미 실은 물건은 창고로 되돌려야 하는지 따로 챙겨 주세요.`,
+        `${apt}을(를) 이 운행에서 뺄까요?\n\n기사님 화면에서 바로 사라지고, 배차 이력·알림 등 이 곳 기록도 남지 않습니다.\n이 곳은 배차 대기 목록으로 돌아가 다른 날 다시 배차할 수 있습니다.\n\n이미 실은 물건은 창고로 되돌려야 하는지 따로 챙겨 주세요.`,
       )
     )
       return;
     void run(async () => {
-      const r = await officePress(l.token, "fail", seq, `${CANCEL_MARK}일정 변경 (사무실)`);
+      const r = await officeRemoveStop(l.token, seq);
       if (!r.ok) setNotice(r.error);
       else setNotice(r.notice ?? `${apt}: 뺐습니다. 배차 대기 목록으로 돌아갔습니다.`);
     });
@@ -536,7 +536,8 @@ export function TodayBoard({
                   return (
                     <div key={a.id} className={`border-b border-dashed border-line-soft py-1.5 text-body ${on ? "font-semibold text-red-700" : "text-ink"}`}>
                       <b className="mr-1.5 tabular-nums text-brand-navy">{t(a.at)}</b>
-                      {who && <span className="mr-1 text-muted">{who}</span>}
+                      {/* 알림 글이 이미 기사 이름으로 시작하면 이름을 또 붙이지 않는다 ('김OO 김OO 출발' 방지) */}
+                      {who && !a.text.startsWith(who) && <span className="mr-1 text-muted">{who}</span>}
                       {a.text}
                     </div>
                   );
@@ -741,7 +742,12 @@ function DriverRow({
           {g.trips.map((l, i) => (allTrips || i === g.curIndex) && (
             <div key={l.token} className={l.allDone ? "opacity-60" : ""}>
               <StopsTable
-                title={`${multi ? `${i + 1}번째 운행` : "운행"}${l.allDone ? " ✓ 끝" : i === g.curIndex ? (l.departedAt ? " · 운행 중" : "") : ""}`}
+                title={
+                  // 운행이 하나면 '운행 · 운행 중' 대신 '운행 중'
+                  !multi && !l.allDone && i === g.curIndex && l.departedAt
+                    ? "운행 중"
+                    : `${multi ? `${i + 1}번째 운행` : "운행"}${l.allDone ? " ✓ 끝" : i === g.curIndex ? (l.departedAt ? " · 운행 중" : "") : ""}`
+                }
                 now={i === g.curIndex && !l.allDone}
                 color={color}
                 l={l}
@@ -928,7 +934,10 @@ function StopsTable({
                         ...(s.status === "pending" ? [{ label: "도착", onClick: () => onPress(l, s.seq, "arrive", s.apt) }] : []),
                         { label: "출발 (완료)", onClick: () => onPress(l, s.seq, "leave", s.apt) },
                         { label: "못 내림", danger: true, onClick: () => onPress(l, s.seq, "fail", s.apt) },
-                        { label: "빼기", danger: true, title: "일정이 바뀌어 이 곳은 안 감 (기사님 화면에 바로 표시)", onClick: () => onCancel(l, s.seq, s.apt) },
+                        // 빼기: 아직 도착 전인 곳만 (도착한 곳은 [못 내림] · [출발]로). 기사님 화면과 기록에서 지우고 대기 목록으로
+                        ...(s.status === "pending"
+                          ? [{ label: "빼기", danger: true, title: "일정이 바뀌어 이 곳은 안 감 (기사님 화면에서 바로 사라지고 대기 목록으로)", onClick: () => onCancel(l, s.seq, s.apt) }]
+                          : []),
                       ]}
                     />
                   )}

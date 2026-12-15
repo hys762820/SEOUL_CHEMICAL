@@ -239,7 +239,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
       </td>
     </tr>
   );
-  // 운행이 바뀔 때마다 칸 제목 줄을 한 번 (견적번호 · 주소 · 품목 · 도착 → 출발 · 상태·메모 · 사진): 제목 줄이 곧 운행 나눔
+  // 운행이 바뀔 때마다 칸 제목 줄을 한 번 (견적번호 · 거래처 · 품목 · 도착 → 출발 · 상태·메모 · 사진): 제목 줄이 곧 운행 나눔
   const withTrips = (list: Row[]) => list.flatMap((r, i) => (i === 0 || list[i - 1].token !== r.token ? [headRow(`${r.token}|head`), rowView(r)] : [rowView(r)]));
   const th = (label: string, cls = "") => <th className={`border-b border-line bg-[#f7f8fa] px-3 py-2 text-left text-body font-bold whitespace-nowrap text-muted ${cls}`}>{label}</th>;
   const sel = `${input} h-8 text-body`; // 날짜 칸. 옆 선택 상자(공용 filterSelect, 32px)와 높이를 맞춘다
@@ -247,7 +247,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
   const headRow = (key: string) => (
     <tr key={key}>
       {th("견적번호", "pl-10")}
-      {th("주소")}
+      {th("거래처")}
       {th("품목 · 수량")}
       {th("도착 → 출발")}
       {th("상태 · 메모")}
@@ -446,8 +446,9 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
             {/* 칸 너비 고정 · 모든 칸 한 줄 (길면 '…', 마우스를 올리면 전체) */}
             <colgroup>
               <col className="w-[150px]" />
+              {/* 거래처(아파트 이름) 칸: 품목 칸을 240px로 줄인 만큼 넓힌다 (1200px 기준 약 206px) */}
               <col />
-              <col className="w-[340px]" />
+              <col className="w-[240px]" />
               <col className="w-[164px]" />
               <col className="w-[230px]" />
               <col className="w-[120px]" />

@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# 값 없이 이름만 적은 목록이라 올린다(README의 '환경 변수').
+!.env.example
 
 # 회사가 준 자료. 공개 저장소에 올리지 않는다 (AGENTS.md의 '회사 자료')
 _data/

@@ -124,6 +124,28 @@ export type RouteSnapshot = {
   end?: { name: string; addr: string } | null;
 };
 
+/**
+ * 관리자 모드 [빼기]: 보낸 운행에서 그 곳(seq)을 처음부터 없던 것처럼 뺀다.
+ * 쉬는 자리가 그 곳 뒤였으면 앞 곳 뒤로 옮기고(앞이 없으면 없앰), 창고에서 싣는 번호에서도 뺀다.
+ * 들를 곳이 없어진 추가 창고는 뺀다. 남은 곳의 seq 는 그대로 둔다 (진행 기록이 seq 로 묶여 있다).
+ */
+export function dropStopFromSnapshot(route: RouteSnapshot, seq: number): RouteSnapshot {
+  const idx = route.stops.findIndex((s) => s.seq === seq);
+  if (idx < 0) return route;
+  const stops = route.stops.filter((s) => s.seq !== seq);
+  const prev = idx > 0 ? route.stops[idx - 1].seq : null;
+  const rest = route.rest && route.rest.afterSeq === seq ? (prev != null ? { ...route.rest, afterSeq: prev } : null) : route.rest;
+  const dropSeq = (p: LoadPlace): LoadPlace => (p.seqs ? { ...p, seqs: p.seqs.filter((x) => x !== seq) } : p);
+  const pickups = route.pickups?.map(dropSeq).filter((p) => !p.seqs || p.seqs.length > 0);
+  return {
+    ...route,
+    stops,
+    ...(route.rest !== undefined ? { rest } : {}),
+    ...(route.depot ? { depot: dropSeq(route.depot) } : {}),
+    ...(route.pickups ? { pickups } : {}),
+  };
+}
+
 /** 같은 노선인지 볼 때 쓰는 열쇠 (견적번호 순서) */
 export const stopKeyOf = (stops: { quoteNos: string[] }[]) => stops.map((s) => s.quoteNos.join("+")).join("/");
 

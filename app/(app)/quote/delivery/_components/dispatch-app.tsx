@@ -327,6 +327,17 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
   const [dateMenu, setDateMenu] = useState(false);
   // 날짜 메뉴의 달력 (관리자 모드처럼 확정 · 배송 완료 · 안 끝난 날을 색으로)
   const [dateCal, setDateCal] = useState(false);
+  // 제목 줄 날짜 ▾ 메뉴 · [⋯] 메뉴: Esc 로 닫기 (희망 시간 창 · 출고지시서 창과 같게)
+  useEffect(() => {
+    if (!dateMenu && !moreOpen) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setDateMenu(false);
+      setMoreOpen(false);
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [dateMenu, moreOpen]);
   // 배차 날짜와 계획 설정
   // 처음에는 내일로 잡는다. 다른 날짜는 날짜 칸에서 바꾼다.
   // 관리자 모드 [보내기 →]는 ?date=…&send=1 로 열어, 그 날짜 확정 노선으로 배차 결과를 바로 만든다
@@ -2680,7 +2691,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
 
   /** 날짜 목록 칸 옆 표시: 작업 중 · 링크 복사 수 */
   const dateExtra = (d: string, onDark = false) => {
-    const work = draftList.find((x) => x.date === d && x.hasResult);
+    // 다 확정한 날짜는 '확정'만 (저장된 배차 결과가 남아 있어도 '작업 중'을 같이 띄우지 않는다)
+    const allLocked = dateTabs.find((x) => x.date === d)?.status === "done";
+    const work = !allLocked && draftList.find((x) => x.date === d && x.hasResult);
     const ln = linkDates.find((x) => x.date === d);
     const total = ln ? ln.sent + ln.toSend : 0;
     return (
@@ -3468,6 +3481,13 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 }}
                 footer={
                   <div className="flex flex-col gap-2">
+                    {/* 담은 곳이 없거나 모두 보낸 날짜: 누르는 버튼이 아니라 안내 글 (점선 · 회색).
+                        좁은 화면에서는 배차 목록이 아래로 내려가 '왼쪽'이 틀려서 '대기 목록'이라고 쓴다 */}
+                    {allSent || (chosen.length === 0 && datedIssueStops.length === 0) ? (
+                      <p className="rounded-lg border border-dashed border-line px-4 py-3 text-center text-body font-semibold text-muted">
+                        {allSent ? "🔒 모두 보낸 곳이에요 · 더 짜려면 대기 목록에서 [+ 넣기]" : "대기 목록에서 [+ 넣기]로 담으세요"}
+                      </p>
+                    ) : (
                     <button
                       type="button"
                       className={`${buttonClass("lg", "primary")} w-full shadow-[0_4px_12px_rgba(31,42,97,0.22)] disabled:shadow-none`}
@@ -3488,8 +3508,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                         openPlan();
                       }}
                     >
-                      {allSent ? "🔒 모두 보낸 곳이에요 · 더 짜려면 왼쪽에서 [+ 넣기]" : chosen.length || datedIssueStops.length ? `다음: 배차 계획 → (${chosen.length}곳 · ${formatKg(chosenKg)})` : "왼쪽에서 [+ 넣기]로 담으세요"}
+                      {`다음: 배차 계획 → (${chosen.length}곳 · ${formatKg(chosenKg)})`}
                     </button>
+                    )}
                   </div>
                 }
               />
